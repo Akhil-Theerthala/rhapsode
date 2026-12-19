@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Deterministic validator v3 for standalone HTML lessons.
+"""Deterministic validator v4 for standalone HTML lessons.
 
 Checks HTML self-containment, WCAG 2.2 sRGB contrast (>= 4.5:1) in light and dark
-mode, static-first accessible SVGs with arrowheads and geometry checks (viewBox
-clipping, text collisions, circle-covered arrowheads), step pacing, .innerText
-read-time traps, closed POE prediction loops, ISO 24495-1 plain language, strict
-ASD-STE100 single-action atomicity and condition-first rules, heading-to-step
-count parity, acronym expansion, and inline JS syntax.
+mode, static-first accessible SVGs with arrowheads, geometry checks (viewBox
+clipping, text collisions, circle-covered arrowheads, pixel-coordinate caption
+leaks), step pacing, .innerText read-time traps (comment-stripped), closed POE
+prediction loops, Haladyna MC option count & answer-key balance, Roediger-Karpicke
+overt recall inputs, ISO 24495-1 plain language, strict ASD-STE100 single-action
+atomicity, gerund-opener ban, warning limits, heading-to-step count parity,
+acronym expansion, and inline JS syntax.
 Uses Python standard library only (plus optional `node --check` if available).
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import math
 import re
@@ -151,7 +154,17 @@ ACRONYM_EXPANSIONS = {
     "AR": r"accounts\s+receivable",
     "COGS": r"cost\s+of\s+goods\s+sold",
     "OpEx": r"operating\s+expense",
+    "DBP": r"diastolic\s+blood\s+pressure",
+    "SBP": r"systolic\s+blood\s+pressure",
+    "QRS": r"qrs\s+complex|ventricular\s+depolarization",
 }
+
+GERUND_OPENER_RE = re.compile(
+    r"\b(?:before|when|after|while)\s+([a-z]{3,}ing)\b",
+    re.IGNORECASE,
+)
+
+PIXEL_LEAK_RE = re.compile(r"\bx\s*=\s*\d+\s*[<>]=?\s*\d+\b", re.IGNORECASE)
 
 COMPOUND_STE_ACTION_RE = re.compile(
     r"(?:,\s*or|\band)\s+"
@@ -311,6 +324,8 @@ class QuizInfo:
     qtype: str
     options: list[str] = field(default_factory=list)
     feedbacks: list[str] = field(default_factory=list)
+    correct_keys: list[str] = field(default_factory=list)
+    has_input: bool = False
 
 
 class LessonHTMLParser(HTMLParser):
@@ -424,8 +439,9 @@ class LessonHTMLParser(HTMLParser):
             itype = ad.get("type", "text").lower()
             if t == "textarea" or itype in ("text", "search"):
                 self.has_recall_input = True
-                if self._active_quiz is not None and self._active_quiz.qtype == "prediction":
-                    if ad.get("id"):
+                if self._active_quiz is not None:
+                    self._active_quiz.has_input = True
+                    if self._active_quiz.qtype == "prediction" and ad.get("id"):
                         self.prediction_input_ids.append(ad["id"])
         elif t == "ol":
             self._in_ol_depth += 1
@@ -499,6 +515,12 @@ class LessonHTMLParser(HTMLParser):
             ):
                 self._in_quiz_option = True
                 self._quiz_opt_buf = []
+                if ad.get("data-correct", "").lower() == "true" or ad.get("data-ok", "").lower() == "true":
+                    opt_key = ad.get("data-option", "").strip().lower()
+                    if not opt_key:
+                        idx_k = len(self._active_quiz.options)
+                        opt_key = chr(ord("a") + min(idx_k, 5))
+                    self._active_quiz.correct_keys.append(opt_key)
                 fb_attr = ad.get("data-feedback", "") or ad.get("data-explain", "") or ad.get("data-why", "") or ad.get("data-msg", "")
                 if fb_attr.strip():
                     self._active_quiz.feedbacks.append(clean_ws(fb_attr))
@@ -730,6 +752,8 @@ def check_ste_sentences(
     label: str,
     check_trailing_cond: bool = False,
     atomic_li: bool = False,
+    check_gerund_opener: bool = False,
+    check_compound_cmd: bool = False,
 ) -> tuple[int, list[dict[str, Any]]]:
     total_sentences = 0
     violations: list[dict[str, Any]] = []
@@ -756,14 +780,18 @@ def check_ste_sentences(
                 tc = has_trailing_condition(sent)
                 if tc:
                     issues.append(f"trailing_condition='{tc}'")
+            if check_gerund_opener:
+                mg = GERUND_OPENER_RE.search(sent)
+                if mg:
+                    issues.append(f"gerund_opener='{mg.group(0)}' (use finite verb 'Before you ...')")
+            if atomic_li or check_compound_cmd:
+                m_comp = COMPOUND_STE_ACTION_RE.search(sent)
+                if m_comp:
+                    issues.append(f"compound_action='{m_comp.group(0)}'")
             if procedural:
                 m_weak = STE_WEAK_MODALS_RE.search(sent)
                 if m_weak:
                     issues.append(f"weak_word='{m_weak.group(0)}'")
-                if atomic_li:
-                    m_comp = COMPOUND_STE_ACTION_RE.search(sent)
-                    if m_comp:
-                        issues.append(f"compound_action='{m_comp.group(0)}'")
                 low = sent.lower().lstrip("0123456789.) -")
                 starts_cond = any(low.startswith(c) for c in CONDITION_STARTERS)
                 first_word = re.match(r"([a-z]+)", low)
@@ -921,9 +949,10 @@ def validate_file(path: Path) -> dict[str, Any]:
     has_placeholder_token = bool(re.search(r"#PICK_DOMAIN|REPLACE_WITH_DOMAIN", css_text, re.IGNORECASE))
     min_wcag_ratio = min(wcag_ratios) if wcag_ratios else None
 
-    # Catch .innerText trap when .step panels use display:none
+    # Catch .innerText trap when .step panels use display:none (strip JS comments first!)
+    js_no_comments = re.sub(r"//[^\n]*|/\*.*?\*/", "", js_text, flags=re.DOTALL)
     uses_innertext_on_hidden = bool(
-        re.search(r"\.innerText\b", js_text)
+        re.search(r"\.innerText\b", js_no_comments)
         and re.search(r"\.step\s*\{[^}]*display\s*:\s*none", css_text, re.DOTALL | re.IGNORECASE)
     )
 
@@ -1006,6 +1035,7 @@ def validate_file(path: Path) -> dict[str, Any]:
     svg_geom_errors: list[str] = []
     for idx, s in enumerate(parser.svgs, start=1):
         svg_geom_errors.extend(check_svg_geometry(s, idx))
+    pixel_leaks = PIXEL_LEAK_RE.findall(body_text)
 
     # 4. Quiz, Closed POE Prediction Loop & Retention checks
     script_feedbacks = extract_script_feedback_strings(js_text)
@@ -1019,6 +1049,15 @@ def validate_file(path: Path) -> dict[str, Any]:
             imbalanced_mc.append({"quiz_index": idx + 1, "min_words": min(wcs), "max_words": max(wcs)})
 
     has_recall = parser.has_recall_input or any(q.qtype in ("recall", "prediction") for q in parser.quizzes)
+    recall_quizzes = [q for q in parser.quizzes if q.qtype == "recall"]
+    recall_without_input = [i + 1 for i, q in enumerate(recall_quizzes) if not q.has_input]
+    short_mc_options = [i + 1 for i, q in enumerate(mc_quizzes) if len(q.options) < 4]
+    mc_correct_keys = [q.correct_keys[0] for q in mc_quizzes if q.correct_keys]
+    mc_key_bias_msg = ""
+    if len(mc_correct_keys) >= 3:
+        top_key, top_cnt = Counter(mc_correct_keys).most_common(1)[0]
+        if top_cnt / len(mc_correct_keys) > 0.7:
+            mc_key_bias_msg = f"'{top_key}' used {top_cnt}/{len(mc_correct_keys)} times ({mc_correct_keys})"
     has_prediction_quiz = any(q.qtype == "prediction" for q in parser.quizzes)
     prediction_wired = parser.has_prediction_echo if has_prediction_quiz else True
     substantive_feedbacks = [f for f in all_feedbacks if count_words(f) >= 8]
@@ -1042,12 +1081,19 @@ def validate_file(path: Path) -> dict[str, Any]:
                 label=f"ste:{b.ste_type}",
                 check_trailing_cond=True,
                 atomic_li=bool(b.list_items),
+                check_gerund_opener=True,
             )
             ste_proc_total += tot
             ste_proc_violations.extend(viols)
         elif b.ste_type == "warning":
             tot, viols = check_ste_sentences(
-                items, max_words=25, procedural=False, label="ste:warning", check_trailing_cond=True
+                items,
+                max_words=20,
+                procedural=False,
+                label="ste:warning",
+                check_trailing_cond=True,
+                check_gerund_opener=True,
+                check_compound_cmd=True,
             )
             ste_desc_total += tot
             ste_desc_violations.extend(viols)
@@ -1171,16 +1217,28 @@ def validate_file(path: Path) -> dict[str, Any]:
         if svg_geom_errors:
             c -= min(4.0, 2.0 * len(svg_geom_errors))
             issues.append(f"SVG static geometry issue(s): {svg_geom_errors[:4]}")
-    scores["visuals_and_svg"] = max(0.0, c)
+        if pixel_leaks:
+            c -= 1.5
+            issues.append(f"Learner-facing prose/caption leaks SVG pixel coordinates: {pixel_leaks[:3]}")
+    scores["visuals_and_svg"] = max(0.0, round(c, 1))
 
-    # Band D: Retention, Closed POE Prediction & Explanatory Feedback (15 pts)
+    # Band D: Retention, Closed POE Prediction, Haladyna MC Balance & Overt Recall (15 pts)
     d = 15.0
     if len(mc_quizzes) < 2:
         d -= 5.0
         issues.append(f"Expected >= 2 applied multiple-choice checkpoints, found {len(mc_quizzes)}")
+    if short_mc_options:
+        d -= 1.5
+        issues.append(f"MC checkpoint(s) have < 4 options (use 4 balanced options a/b/c/d): quiz #{short_mc_options}")
+    if mc_key_bias_msg:
+        d -= 2.0
+        issues.append(f"Haladyna MC answer-key bias ({mc_key_bias_msg}); rotate correct keys across a/b/c/d")
     if not has_recall:
         d -= 4.0
         issues.append("No active free-recall or core prediction prompt detected")
+    if recall_without_input:
+        d -= 2.0
+        issues.append(f"Free-recall prompt(s) missing overt <textarea>/<input> before reveal: recall #{recall_without_input}")
     if has_prediction_quiz and not prediction_wired:
         d -= 3.0
         issues.append("Unclosed prediction loop: Step 1 prediction input is unwired or never echoed later (add data-prediction-echo)")
@@ -1190,7 +1248,7 @@ def validate_file(path: Path) -> dict[str, Any]:
     if imbalanced_mc:
         d -= 2.0 * min(2, len(imbalanced_mc))
         issues.append(f"MC option length imbalance (> 8 word spread): {imbalanced_mc}")
-    scores["retention_and_checks"] = max(0.0, d)
+    scores["retention_and_checks"] = max(0.0, round(d, 1))
 
     # Band E: ISO 24495-1 Plain Language & Unslop Discipline (15 pts)
     e = 15.0
@@ -1250,7 +1308,7 @@ def validate_file(path: Path) -> dict[str, Any]:
 
     return {
         "file": str(path),
-        "validator_version": 3,
+        "validator_version": 4,
         "total_score": total_score,
         "max_score": 100.0,
         "passed": total_score >= 95.0 and len(critical_failures) == 0,
@@ -1263,6 +1321,7 @@ def validate_file(path: Path) -> dict[str, Any]:
             "accessible_svgs": accessible_svgs,
             "svgs_with_arrows": svgs_with_arrows,
             "svg_geom_error_count": len(svg_geom_errors),
+            "pixel_leak_count": len(pixel_leaks),
             "dark_contrast_bugs": dark_contrast_bugs,
             "wcag_failure_count": len(wcag_failures),
             "min_wcag_ratio": min_wcag_ratio,
@@ -1272,6 +1331,10 @@ def validate_file(path: Path) -> dict[str, Any]:
             "uses_innertext_on_hidden": uses_innertext_on_hidden,
             "js_syntax_ok": js_syntax_err is None,
             "mc_quiz_count": len(mc_quizzes),
+            "mc_correct_keys": mc_correct_keys,
+            "mc_key_bias": bool(mc_key_bias_msg),
+            "short_mc_count": len(short_mc_options),
+            "recall_without_input_count": len(recall_without_input),
             "has_recall": has_recall,
             "prediction_wired": prediction_wired,
             "substantive_feedback_count": len(substantive_feedbacks),
@@ -1338,8 +1401,10 @@ def _self_test() -> None:
         <text x="200" y="70" font-size="14">Inductor</text>
       </svg>
       <div class="checkpoint" data-quiz="mc">
-        <button data-option="a" data-feedback="Correct. The magnetic field pushes current forward when the switch opens.">Current continues forward through the coil</button>
-        <button data-option="b" data-feedback="Incorrect. Current cannot drop to zero instantaneously in an ideal inductor.">Current stops immediately inside the coil</button>
+        <button data-option="a" data-correct="true" data-feedback="Correct. The magnetic field pushes current forward when the switch opens.">Current continues forward through the coil</button>
+        <button data-option="b" data-correct="false" data-feedback="Incorrect. Current cannot drop to zero instantaneously in an ideal inductor.">Current stops immediately inside the coil</button>
+        <button data-option="c" data-correct="false" data-feedback="Incorrect. Opening the switch disconnects the battery path instead of reversing polarity.">Current reverses backward into the battery</button>
+        <button data-option="d" data-correct="false" data-feedback="Incorrect. The coil ramps current smoothly down rather than doubling peak current.">Current doubles instantly across the load</button>
       </div>
     </section>
     <section data-step="3" data-step-type="content">
@@ -1361,29 +1426,37 @@ def _self_test() -> None:
         <li>Replace any diode that shows an open circuit.</li>
       </ol></div>
       <div class="checkpoint" data-quiz="mc">
-        <button data-option="a" data-feedback="Correct. Output equals input times duty cycle, so 12 times 0.5 equals 6 V.">Output voltage rises to six volts</button>
-        <button data-option="b" data-feedback="Incorrect. Output scales linearly with duty cycle, not inversely.">Output voltage drops to three volts</button>
+        <button data-option="a" data-correct="false" data-feedback="Incorrect. Output scales linearly with duty cycle, not inversely.">Output voltage drops to three volts</button>
+        <button data-option="b" data-correct="false" data-feedback="Incorrect. Twelve volts at fifty percent yields six volts, not nine volts.">Output voltage rises to nine volts</button>
+        <button data-option="c" data-correct="true" data-feedback="Correct. Output equals input times duty cycle, so 12 times 0.5 equals 6 V.">Output voltage rises to six volts</button>
+        <button data-option="d" data-correct="false" data-feedback="Incorrect. Output stays below input voltage in a step-down buck converter.">Output voltage rises to twelve volts</button>
       </div>
+      <div class="checkpoint" data-quiz="recall"><textarea id="rec1"></textarea><button>Reveal</button></div>
     </section>
     <section data-step="4" data-step-type="summary">
       <h2>What you can now diagnose and fix</h2>
       <span data-complete="true">Done</span>
     </section>
     <nav><button>Back</button><button class="nav-btn primary">Continue</button></nav>
-    <script>const p = document.getElementById('pred-box'); void p;</script>
+    <script>/* never use innerText */ const p = document.getElementById('pred-box'); void p;</script>
     </body></html>"""
 
-    v3_traps_html = """<!DOCTYPE html><html lang="en"><head><style>
+    v4_traps_html = """<!DOCTYPE html><html lang="en"><head><style>
     body { --fb-bg: #fff; --fb-fg: #111; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); }
     @media (prefers-color-scheme: dark) { body { --fb-bg: #111; --fb-fg: #eee; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; } }
     .step { display: none; }
     </style></head><body>
     <section data-step="1" data-step-type="intro">
-      <h1>Test AC and AC voltage</h1>
+      <h1>Test AC, AC, DBP, DBP voltage (x = 410 &gt; 404)</h1>
+      <div data-register="ste" data-ste-type="warning"><p>CAUTION: Before approving orders, turn power off and discharge the capacitor immediately.</p></div>
       <div data-register="ste" data-ste-type="recovery"><ol>
         <li>Hold the dose and check for dehydration.</li>
         <li>If voltage rises, stop. If voltage drops, wait.</li>
       </ol></div>
+      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button></div>
+      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button><button data-option="d" data-correct="false">D</button></div>
+      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button><button data-option="d" data-correct="false">D</button></div>
+      <div class="checkpoint" data-quiz="recall"><button>Show answer</button></div>
       <svg viewBox="0 0 200 100" role="img" aria-labelledby="t d">
         <title id="t">T</title><desc id="d">D</desc>
         <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>
@@ -1401,29 +1474,34 @@ def _self_test() -> None:
     with tempfile.TemporaryDirectory() as td:
         p_bad = Path(td) / "bad.html"
         p_good = Path(td) / "good.html"
-        p_v3 = Path(td) / "v3traps.html"
+        p_v4 = Path(td) / "v4traps.html"
         p_bad.write_text(bad_html, encoding="utf-8")
         p_good.write_text(good_html, encoding="utf-8")
-        p_v3.write_text(v3_traps_html, encoding="utf-8")
+        p_v4.write_text(v4_traps_html, encoding="utf-8")
         r_bad = validate_file(p_bad)
         r_good = validate_file(p_good)
-        r_v3 = validate_file(p_v3)
+        r_v4 = validate_file(p_v4)
         assert not r_bad["passed"], f"Bad HTML should fail: {r_bad}"
         assert r_bad["metrics"]["dark_contrast_bugs"] >= 1, "Should catch white on accent CSS"
         assert "RAAS" in r_bad["metrics"]["unexpanded_acronyms"], "Should catch unexpanded RAAS"
-        assert r_v3["metrics"]["step_count"] == 1, f"Button data-step should not inflate step_count: {r_v3['metrics']['step_count']}"
-        assert r_v3["metrics"]["wcag_failure_count"] >= 2, f"Should catch WCAG < 4.5:1: {r_v3['issues']}"
-        assert r_v3["metrics"]["uses_innertext_on_hidden"], "Should catch .innerText on hidden .step"
-        assert r_v3["metrics"]["svg_geom_error_count"] >= 3, f"Should catch circle-over-arrow, clip, overlap: {r_v3['issues']}"
-        assert "AC" in r_v3["metrics"]["unexpanded_acronyms"], "Should catch unexpanded AC"
-        assert r_v3["metrics"]["ste_violation_count"] >= 2, f"Should catch compound and multi-sentence <li>: {r_v3['ste_violations_sample']}"
+        assert r_v4["metrics"]["step_count"] == 1, f"Button data-step should not inflate step_count: {r_v4['metrics']['step_count']}"
+        assert r_v4["metrics"]["wcag_failure_count"] >= 2, f"Should catch WCAG < 4.5:1: {r_v4['issues']}"
+        assert r_v4["metrics"]["uses_innertext_on_hidden"], "Should catch .innerText on hidden .step"
+        assert r_v4["metrics"]["svg_geom_error_count"] >= 3, f"Should catch circle-over-arrow, clip, overlap: {r_v4['issues']}"
+        assert r_v4["metrics"]["pixel_leak_count"] >= 1, "Should catch x = 410 > 404 caption leak"
+        assert r_v4["metrics"]["mc_key_bias"], "Should catch 3/3 Option B bias"
+        assert r_v4["metrics"]["short_mc_count"] == 1, "Should catch 3-option MC"
+        assert r_v4["metrics"]["recall_without_input_count"] == 1, "Should catch recall without textarea"
+        assert "AC" in r_v4["metrics"]["unexpanded_acronyms"] and "DBP" in r_v4["metrics"]["unexpanded_acronyms"]
+        assert r_v4["metrics"]["ste_violation_count"] >= 3, f"Should catch gerund opener, compound warning, and multi-sentence <li>: {r_v4['ste_violations_sample']}"
+        assert not r_good["metrics"]["uses_innertext_on_hidden"], "Comment mentioning innerText must not trigger false positive"
         assert r_good["passed"], f"Good HTML should pass: {r_good}"
         assert r_good["total_score"] == 100.0, f"Expected 100.0 on good HTML, got {r_good['total_score']}: {r_good['issues']}"
-    print("validate_lesson.py v3 self-test passed.")
+    print("validate_lesson.py v4 self-test passed.")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v3).")
+    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v4).")
     ap.add_argument("files", nargs="*", help="HTML files to validate")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     ap.add_argument("--self-test", action="store_true", help="Run internal self-test")

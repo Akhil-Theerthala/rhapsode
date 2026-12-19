@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Raft Prevents Split-Brain Writes</title>
+  <style>
+    body {
+      /* Distributed Systems / CS WCAG-verified palette (references/visual-and-html.md) */
+      --fb-bg: #f8f9fb;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #eef1f6;
+      --fb-fg: #171b24;
+      --fb-muted: #4b5563;
+      --fb-border: #d0d7e2;
+      --fb-accent: #312e81;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #92400e;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #115e59;
+      --fb-on-ok: #ffffff;
+      --fb-accent-soft: #e0e7ff;
+      --fb-warn-soft: #fef3c7;
+      --fb-ok-soft: #ccfbf1;
+
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #111319;
+        --fb-surface: #181b24;
+        --fb-surface-alt: #212633;
+        --fb-fg: #e8ecf5;
+        --fb-muted: #a1a9b8;
+        --fb-border: #2e3545;
+        --fb-accent: #a5b4fc;
+        --fb-on-accent: #121036;
+        --fb-warn: #fbbf24;
+        --fb-on-warn: #241402;
+        --fb-ok: #5eead4;
+        --fb-on-ok: #071d1b;
+        --fb-accent-soft: #1f2242;
+        --fb-warn-soft: #2c210b;
+        --fb-ok-soft: #0c2b29;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    .lesson-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    .lesson-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--fb-border);
+    }
+
+    .lesson-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fb-fg);
+    }
+
+    .lesson-meta {
+      display: flex;
+      gap: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--fb-muted);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: var(--fb-surface-alt);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 14.28%;
+      background: var(--fb-accent);
+      transition: width 0.2s ease;
+    }
+
+    .step {
+      display: none;
+    }
+
+    .step.active {
+      display: block;
+    }
+
+    h1 {
+      font-size: 26px;
+      line-height: 1.25;
+      margin: 0 0 16px;
+      color: var(--fb-fg);
+    }
+
+    h2 {
+      font-size: 22px;
+      line-height: 1.3;
+      margin: 0 0 14px;
+      color: var(--fb-fg);
+    }
+
+    h3 {
+      font-size: 16px;
+      line-height: 1.35;
+      margin: 20px 0 8px;
+      color: var(--fb-fg);
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    code, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--fb-surface-alt);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    .formula-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .formula-eq {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fb-fg);
+      margin-bottom: 6px;
+    }
+
+    .formula-guard {
+      font-size: 14px;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    .def-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin: 16px 0;
+      font-size: 15px;
+    }
+
+    .def-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    .worked-example {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 16px;
+      margin: 18px 0;
+    }
+
+    .worked-example h3 {
+      margin-top: 0;
+      font-size: 15px;
+    }
+
+    .worked-example p:last-child {
+      margin-bottom: 0;
+    }
+
+    .poe-echo {
+      background: var(--fb-accent-soft);
+      border: 1px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 14px 16px;
+      margin: 18px 0;
+    }
+
+    .poe-echo p:last-child {
+      margin-bottom: 0;
+    }
+
+    .ste-warning {
+      background: var(--fb-warn-soft);
+      border: 1px solid var(--fb-warn);
+      border-left: 4px solid var(--fb-warn);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .ste-warning p {
+      margin: 0;
+    }
+
+    .ste-procedure {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+
+    .ste-procedure ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .ste-procedure li {
+      margin-bottom: 10px;
+    }
+
+    .ste-procedure li:last-child {
+      margin-bottom: 0;
+    }
+
+    .svg-wrap {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 12px;
+      margin: 18px 0;
+      overflow-x: auto;
+    }
+
+    .svg-wrap svg {
+      display: block;
+      width: 100%;
+      min-width: 560px;
+      height: auto;
+    }
+
+    .svg-caption {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 8px;
+      margin-bottom: 0;
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .sim-btn {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--fb-fg);
+      cursor: pointer;
+    }
+
+    .sim-btn[aria-pressed="true"] {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+      font-weight: 600;
+    }
+
+    .sim-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 8px 12px;
+      margin-top: 10px;
+      color: var(--fb-fg);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--fb-surface);
+    }
+
+    th, td {
+      border: 1px solid var(--fb-border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 600;
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px;
+      margin: 20px 0;
+    }
+
+    .checkpoint-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fb-accent);
+      margin-bottom: 6px;
+    }
+
+    .checkpoint textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px;
+      font-family: inherit;
+      font-size: 15px;
+      color: var(--fb-fg);
+      background: var(--fb-bg);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      resize: vertical;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .opt-btn {
+      text-align: left;
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.4;
+      padding: 10px 12px;
+      background: var(--fb-bg);
+      color: var(--fb-fg);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .opt-btn:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .opt-btn.selected-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+
+    .opt-btn.selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+
+    .feedback-box {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 4px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .feedback-box.visible {
+      display: block;
+    }
+
+    .feedback-box.ok {
+      background: var(--fb-ok-soft);
+      border: 1px solid var(--fb-ok);
+      color: var(--fb-fg);
+    }
+
+    .feedback-box.warn {
+      background: var(--fb-warn-soft);
+      border: 1px solid var(--fb-warn);
+      color: var(--fb-fg);
+    }
+
+    .reveal-btn {
+      margin-top: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-accent);
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      cursor: pointer;
+    }
+
+    .done-mark {
+      display: inline-block;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+    }
+
+    .summary-list {
+      padding-left: 20px;
+      margin: 12px 0;
+    }
+
+    .summary-list li {
+      margin-bottom: 8px;
+    }
+
+    .lesson-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    .nav-btn {
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--fb-fg);
+      cursor: pointer;
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .nav-btn.primary {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="lesson-shell">
+    <header class="lesson-header">
+      <div class="lesson-title">How Raft Prevents Split-Brain Writes</div>
+      <div class="lesson-meta">
+        <span id="step-pos">Step 1 of 7</span>
+        <span id="read-time">12 min</span>
+      </div>
+    </header>
+
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <!-- STEP 1: INTRO -->
+    <section class="step active" data-step="1" data-step-type="intro">
+      <h1>A broken router splits a five-node cluster into two sides</h1>
+      <div data-register="plain">
+        <p>You run a five-node key-value database cluster with servers A, B, C, D, and E. Node A is the leader, and clients send writes such as <code>SET balance=500</code> to node A. Normally, node A saves each write to a local log, copies that log to the other nodes, and applies the write to the database once enough nodes confirm.</p>
+        <p>A network router fails and cuts all links between <code>{A, B}</code> and <code>{C, D, E}</code>. This creates a network partition. If node A keeps accepting <code>SET balance=500</code> while node C takes over on the other side and accepts <code>SET balance=200</code>, the cluster splits into two conflicting histories. That failure is split-brain.</p>
+        <p>This lesson assumes servers fail only by crashing, restarting, dropping packets, or losing network links. They do not lie or forge messages. By the end of this lesson, you can predict which side of a partition can commit writes, explain how Raft deposes a stale leader, trace log conflict truncation, and run a five-step recovery procedure after the router heals.</p>
+        <p>Watch how three interlocking rules block conflicting commits: overlapping node counts, rising epoch numbers, and strict log checks.</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 200" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Five-node cluster split by a failed router</title>
+          <desc id="fig1-d">Nodes A and B are isolated on the left side with a client write SET balance=500, separated by a partition line from nodes C, D, and E on the right side.</desc>
+          <defs>
+            <marker id="arr-s1-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <!-- Left side group -->
+          <rect x="20" y="24" width="248" height="152" rx="6" fill="var(--fb-warn-soft)" stroke="var(--fb-warn)" stroke-width="1.5"/>
+          <text x="144" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Left side: 2 nodes</text>
+          <circle cx="88" cy="112" r="24" fill="var(--fb-accent)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <text x="88" y="117" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-on-accent)">A</text>
+          <text x="88" y="156" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Old leader</text>
+          <circle cx="204" cy="112" r="24" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <text x="204" y="117" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">B</text>
+          <line x1="112" y1="112" x2="178" y2="112" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s1-accent)"/>
+          <text x="144" y="102" text-anchor="middle" font-size="12" fill="var(--fb-fg)">write</text>
+
+          <!-- Partition wall -->
+          <line x1="300" y1="14" x2="300" y2="186" stroke="var(--fb-warn)" stroke-width="3" stroke-dasharray="8 6"/>
+          <rect x="272" y="84" width="56" height="28" rx="4" fill="var(--fb-warn)"/>
+          <text x="300" y="102" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-warn)">CUT</text>
+
+          <!-- Right side group -->
+          <rect x="332" y="24" width="288" height="152" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <text x="476" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Right side: 3 nodes</text>
+          <circle cx="388" cy="112" r="24" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+          <text x="388" y="117" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">C</text>
+          <circle cx="476" cy="112" r="24" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+          <text x="476" y="117" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">D</text>
+          <circle cx="564" cy="112" r="24" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+          <text x="564" y="117" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">E</text>
+          <text x="476" y="156" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Can reach each other</text>
+        </svg>
+        <p class="svg-caption">A router failure isolates node A and node B from nodes C, D, and E.</p>
+      </figure>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <div class="checkpoint-label">PREDICT BEFORE CONTINUING</div>
+        <p>When a client sends <code>SET balance=500</code> to node A on the isolated <code>{A, B}</code> side, can node A commit that write and return success to the client? Write one sentence explaining why or why not.</p>
+        <textarea id="pred-input" placeholder="Write your prediction in one sentence..."></textarea>
+      </div>
+    </section>
+
+    <!-- STEP 2: QUORUMS -->
+    <section class="step" data-step="2" data-step-type="content">
+      <h2>Overlapping majorities stop two sides from committing at once</h2>
+      <div data-register="plain">
+        <p>To commit a write, a leader must collect confirmations from strictly more than half of all nodes in the cluster. By the pigeonhole principle, if you pick two groups that each contain more than half of the nodes, their combined count exceeds the total cluster size. Therefore, the two groups share at least one node in common. Two separated sides can never both hold more than half of the cluster at the same time.</p>
+        <p>That required majority is called a <strong>quorum</strong>. A node sends a write request to other nodes over the network using a <strong>Remote Procedure Call (RPC)</strong>, which is a message asking another server to run a function and return a reply. Raft replicates entries using the <code>AppendEntries</code> RPC.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Quorum:</strong> A quorum is a strict majority of nodes in a cluster. Every commit and every leader election requires a quorum.</p>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-eq">N = 2f + 1 &nbsp;|&nbsp; Q = floor(N / 2) + 1 &nbsp;|&nbsp; Q + Q &gt; N</div>
+        <p class="formula-guard" data-register="plain">Scope guard: Valid for crash-recovery clusters with no malicious nodes. <code>N</code> is the total server count, <code>f</code> is the maximum number of crashed or isolated nodes the cluster can tolerate, and <code>Q</code> is the quorum size. Even cluster sizes also use <code>Q = floor(N / 2) + 1</code>, but add no extra fault tolerance over <code>N - 1</code>.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <h3>Worked example: why node A stalls on <code>SET balance=500</code></h3>
+        <p>For our five-node cluster, <code>N = 5</code>, so <code>f = 2</code> and <code>Q = floor(5 / 2) + 1 = 3</code>. Any two quorums sum to <code>3 + 3 = 6 &gt; 5</code>, guaranteeing at least one overlapping node.</p>
+        <p>When a client sends <code>SET balance=500</code> to node A during the split, node A appends the entry to its local log and sends <code>AppendEntries</code> RPCs to B, C, D, and E. Only node B replies. Nodes C, D, and E are unreachable.</p>
+        <p>Node A holds 2 copies (A and B). Because <code>2 &lt; 3</code>, node A cannot commit the write, does not apply it to the key-value store, and does not acknowledge success to the client. Meanwhile, <code>{C, D, E}</code> has 3 reachable nodes, which meets <code>Q = 3</code>.</p>
+      </div>
+
+      <div class="svg-wrap">
+        <div class="sim-controls" role="group" aria-label="Choose network partition split">
+          <button type="button" class="sim-btn" data-sim-step="healthy" aria-pressed="false">Healthy: 5 nodes</button>
+          <button type="button" class="sim-btn" data-sim-step="split-2-3" aria-pressed="true">Split {A,B} | {C,D,E}</button>
+          <button type="button" class="sim-btn" data-sim-step="split-1-4" aria-pressed="false">Split {A} | {B,C,D,E}</button>
+          <button type="button" class="sim-btn" data-sim-step="split-3-2" aria-pressed="false">Split {A,B,C} | {D,E}</button>
+        </div>
+        <svg id="quorum-svg" viewBox="0 0 640 190" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">Interactive five-node quorum partition diagram</title>
+          <desc id="fig2-d">Shows five nodes grouped into left and right sides across a network partition, updating quorum status and the partition wall for each selected split.</desc>
+          <rect id="q-left-box" x="24" y="24" width="240" height="140" rx="6" fill="var(--fb-warn-soft)" stroke="var(--fb-warn)" stroke-width="2"/>
+          <text id="q-left-label" x="144" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Side 1: 2 of 5 (NO quorum)</text>
+
+          <rect id="q-right-box" x="336" y="24" width="280" height="140" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="2"/>
+          <text id="q-right-label" x="476" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Side 2: 3 of 5 (QUORUM)</text>
+
+          <line id="q-wall" x1="300" y1="16" x2="300" y2="174" stroke="var(--fb-warn)" stroke-width="3" stroke-dasharray="8 6"/>
+          <rect id="q-wall-badge" x="272" y="80" width="56" height="26" rx="4" fill="var(--fb-warn)"/>
+          <text id="q-wall-text" x="300" y="98" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-warn)">CUT</text>
+
+          <g id="q-node-A" transform="translate(88, 108)">
+            <circle r="22" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <text y="5" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">A</text>
+          </g>
+          <g id="q-node-B" transform="translate(200, 108)">
+            <circle r="22" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <text y="5" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">B</text>
+          </g>
+          <g id="q-node-C" transform="translate(392, 108)">
+            <circle r="22" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <text y="5" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">C</text>
+          </g>
+          <g id="q-node-D" transform="translate(476, 108)">
+            <circle r="22" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <text y="5" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">D</text>
+          </g>
+          <g id="q-node-E" transform="translate(560, 108)">
+            <circle r="22" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <text y="5" text-anchor="middle" font-size="14" font-weight="600" fill="var(--fb-fg)">E</text>
+          </g>
+        </svg>
+        <div class="sim-readout" id="q-readout">Quorum Q = 3. Left {A, B} has 2 nodes (stalled). Right {C, D, E} has 3 nodes (can commit).</div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="q1">
+        <div class="checkpoint-label">CHECK 1 OF 3</div>
+        <p>A seven-node cluster (<code>N = 7</code>) splits into Side 1 <code>{A, B, C}</code> and Side 2 <code>{D, E, F, G}</code>. Which statement is correct?</p>
+        <div class="options-list">
+          <button type="button" class="opt-btn" data-option="a" data-correct="false" data-feedback="A seven-node cluster requires four nodes for a majority, not three. Side 1 only reaches three nodes and must wait.">Side 1 can commit writes because three nodes meet quorum.</button>
+          <button type="button" class="opt-btn" data-option="b" data-correct="true" data-feedback="For N = 7, quorum is floor(7 / 2) + 1 = 4 nodes. Side 2 holds four nodes, so only Side 2 can commit writes.">Side 2 can commit writes because four nodes meet quorum.</button>
+          <button type="button" class="opt-btn" data-option="c" data-correct="false" data-feedback="A network partition does not block a majority group. Because Side 2 has four of seven nodes, it can elect a leader and commit.">Neither side can commit writes until the router heals.</button>
+          <button type="button" class="opt-btn" data-option="d" data-correct="false" data-feedback="Two quorums must always overlap by at least one node. Side 1 and Side 2 are disjoint, so both cannot commit together.">Both sides can commit writes independently during the split.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: TERMS & ELECTION -->
+    <section class="step" data-step="3" data-step-type="content">
+      <h2>Monotonic terms and randomized timeouts elect one leader per epoch</h2>
+      <div data-register="plain">
+        <p>Now look at your Step 1 prediction beside the actual quorum mechanism before we examine how the right side picks a new leader.</p>
+      </div>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your Step 1 prediction:</strong> <span id="pred-echo-text">You skipped the Step 1 prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Node A cannot commit <code>SET balance=500</code>. Node A can reach only node B, giving 2 of 5 copies. Because <code>2 &lt; 3</code>, node A cannot form a quorum, never applies the write, and never tells the client it succeeded.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>On the majority side <code>{C, D, E}</code>, nodes stop receiving heartbeats from node A. Each follower runs an <strong>election timeout</strong> picked at random between 150 milliseconds (ms) and 300 ms. Randomizing that timer stops every follower from starting an election at the same instant, which avoids split votes where no candidate wins a majority.</p>
+        <p>To prevent two leaders from claiming authority in the same period, Raft slices time into strictly increasing integers called <strong>terms</strong> (Term 1, Term 2, Term 3, and so on). Each server stores its current epoch in <code>currentTerm</code> and casts at most one vote per term.</p>
+        <p>When a follower times out, it increments <code>currentTerm</code>, converts to candidate, votes for itself, and sends a <code>RequestVote</code> RPC carrying its new term. Because every node grants at most one vote per term and a candidate needs a quorum of 3 votes, at most one leader wins in any single term.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Term:</strong> A term is a monotonically increasing integer that acts as a logical clock. A cluster elects at most one leader in each term.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <h3>Worked example: node C wins Term 2 on <code>{C, D, E}</code></h3>
+        <p>All three nodes start in Term 1. Node C has the shortest random election timeout (178 ms), so it fires first. Node C raises <code>currentTerm</code> from 1 to 2, votes for itself (1 vote), and sends <code>RequestVote(term=2)</code> to nodes D and E. Neither D nor E has voted in Term 2, and node C's log is at least as up-to-date as theirs. Both reply with granted votes. Node C collects 3 of 5 votes (C, D, and E) and becomes leader for Term 2. It can now accept and commit <code>SET balance=200</code>.</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 220" role="img" aria-labelledby="fig3-t fig3-d">
+          <title id="fig3-t">Term 2 election sequence on nodes C, D, and E</title>
+          <desc id="fig3-d">Time flows left to right. At x=150 node C times out, sends RequestVote(term=2) to D and E, receives both votes by x=400, and begins its Leader Term 2 bar at x=410.</desc>
+          <defs>
+            <marker id="arr-s3-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-s3-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+          <!-- Swimlane labels -->
+          <text x="20" y="54" font-size="14" font-weight="600" fill="var(--fb-fg)">Node C</text>
+          <text x="20" y="114" font-size="14" font-weight="600" fill="var(--fb-fg)">Node D</text>
+          <text x="20" y="174" font-size="14" font-weight="600" fill="var(--fb-fg)">Node E</text>
+
+          <!-- Lifelines -->
+          <line x1="90" y1="50" x2="610" y2="50" stroke="var(--fb-border)" stroke-width="2"/>
+          <line x1="90" y1="110" x2="610" y2="110" stroke="var(--fb-border)" stroke-width="2"/>
+          <line x1="90" y1="170" x2="610" y2="170" stroke="var(--fb-border)" stroke-width="2"/>
+
+          <!-- Term 1 follower bars -->
+          <rect x="90" y="38" width="60" height="24" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <text x="120" y="54" text-anchor="middle" font-size="12" fill="var(--fb-muted)">T1</text>
+
+          <!-- Candidate state bar -->
+          <rect x="150" y="38" width="260" height="24" rx="3" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)"/>
+          <text x="280" y="54" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-fg)">Candidate (term=2, self-vote=1)</text>
+
+          <!-- Timeout label -->
+          <text x="150" y="26" text-anchor="middle" font-size="12" fill="var(--fb-warn)">timeout 178 ms</text>
+
+          <!-- RequestVote arrows (monotonic right) -->
+          <line x1="170" y1="62" x2="248" y2="106" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s3-accent)"/>
+          <line x1="170" y1="62" x2="262" y2="166" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s3-accent)"/>
+          <rect x="174" y="76" width="112" height="18" rx="2" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="230" y="89" text-anchor="middle" font-size="12" fill="var(--fb-accent)">RequestVote(2)</text>
+
+          <!-- Grant vote replies (monotonic right) -->
+          <line x1="270" y1="108" x2="368" y2="63" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-s3-ok)"/>
+          <line x1="290" y1="168" x2="404" y2="63" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-s3-ok)"/>
+          <rect x="330" y="122" width="84" height="18" rx="2" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="372" y="135" text-anchor="middle" font-size="12" fill="var(--fb-ok)">vote granted</text>
+
+          <!-- Leader bar starts strictly AFTER last vote arrives at x=404 -->
+          <rect x="410" y="38" width="194" height="24" rx="3" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <text x="507" y="54" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-ok)">Leader (T2, 3 votes)</text>
+
+          <!-- Time axis -->
+          <line x1="90" y1="202" x2="606" y2="202" stroke="var(--fb-muted)" stroke-width="1.5" marker-end="url(#arr-s3-accent)"/>
+          <text x="560" y="216" font-size="12" fill="var(--fb-muted)">time (ms)</text>
+        </svg>
+        <p class="svg-caption">Node C becomes Leader for Term 2 only after both granted votes arrive (x = 410 &gt; 404).</p>
+      </figure>
+
+      <div class="checkpoint" data-quiz="recall" data-qid="r1">
+        <div class="checkpoint-label">FREE RECALL 1 OF 2</div>
+        <p>Why does Raft pick each node's election timeout at random between 150 ms and 300 ms instead of giving every node the same fixed 200 ms timeout?</p>
+        <textarea placeholder="Write your answer in one or two sentences..."></textarea>
+        <button type="button" class="reveal-btn">Reveal model answer</button>
+        <div class="feedback-box ok" data-register="ste" data-ste-type="feedback">
+          <p><strong>Model answer:</strong> If all followers use the same timeout, they start elections at the same time. Each node votes for itself, which splits the votes and blocks a majority. Random timeouts let one node win quickly.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: STALE LEADER DEPOSAL -->
+    <section class="step" data-step="4" data-step-type="content">
+      <h2>Higher terms immediately depose a stale leader when the link heals</h2>
+      <div data-register="plain">
+        <p>Eventually, the failed router restarts and restores traffic between <code>{A, B}</code> and <code>{C, D, E}</code>. At that moment, node A still thinks it is the leader in Term 1. Node A is now a <strong>stale leader</strong>. It might send an <code>AppendEntries(term=1)</code> RPC toward node C, D, or E.</p>
+        <p>Every RPC in Raft carries the sender's current term. Whenever any server receives a message with a term higher than its own <code>currentTerm</code>, it immediately updates its term and switches to the follower state. When node C (in Term 2) sees <code>term=1 &lt; currentTerm=2</code>, node C rejects the RPC and replies with <code>term=2</code>. Likewise, when node C sends its regular heartbeat <code>AppendEntries(term=2)</code> to node A, node A sees <code>term=2 &gt; currentTerm=1</code>, updates its term to 2, and steps down to follower immediately.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Step-down rule:</strong> If <code>rpc.term &gt; currentTerm</code>, the server sets <code>currentTerm = rpc.term</code> and converts to follower. This rule applies to leaders, candidates, and followers.</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 200" role="img" aria-labelledby="fig4-t fig4-d">
+          <title id="fig4-t">Stale leader A deposed by higher term from leader C</title>
+          <desc id="fig4-d">Old leader A in Term 1 sends AppendEntries(term=1) to leader C in Term 2. Node C rejects and replies with term=2. Node A updates currentTerm to 2 and converts to follower.</desc>
+          <defs>
+            <marker id="arr-s4-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+            <marker id="arr-s4-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+          <!-- Swimlane labels -->
+          <text x="20" y="64" font-size="14" font-weight="600" fill="var(--fb-fg)">Node A</text>
+          <text x="20" y="144" font-size="14" font-weight="600" fill="var(--fb-fg)">Node C</text>
+
+          <!-- Lifelines -->
+          <line x1="90" y1="60" x2="610" y2="60" stroke="var(--fb-border)" stroke-width="2"/>
+          <line x1="90" y1="140" x2="610" y2="140" stroke="var(--fb-border)" stroke-width="2"/>
+
+          <!-- Node A stale leader bar -->
+          <rect x="90" y="48" width="290" height="24" rx="3" fill="var(--fb-warn-soft)" stroke="var(--fb-warn)"/>
+          <text x="235" y="64" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-fg)">Stale Leader (currentTerm=1)</text>
+
+          <!-- Node C active leader bar -->
+          <rect x="90" y="128" width="510" height="24" rx="3" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <text x="345" y="144" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-ok)">Active Leader (currentTerm=2)</text>
+
+          <!-- AppendEntries(1) stale request -->
+          <line x1="150" y1="72" x2="258" y2="126" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#arr-s4-warn)"/>
+          <rect x="148" y="88" width="144" height="18" rx="2" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="220" y="101" text-anchor="middle" font-size="12" fill="var(--fb-warn)">AppendEntries(term=1)</text>
+
+          <!-- Reply reject with term=2 -->
+          <line x1="270" y1="128" x2="378" y2="73" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-s4-ok)"/>
+          <rect x="292" y="90" width="118" height="18" rx="2" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="351" y="103" text-anchor="middle" font-size="12" fill="var(--fb-ok)">reject (term=2)</text>
+
+          <!-- Node A follower bar starts strictly AFTER reply arrives at x=378 -->
+          <rect x="384" y="48" width="216" height="24" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <text x="492" y="64" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-fg)">Follower (currentTerm=2)</text>
+        </svg>
+        <p class="svg-caption">Node A converts to follower as soon as it sees <code>term=2</code>, strictly after the reply arrives (x = 384 &gt; 378).</p>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="q2">
+        <div class="checkpoint-label">CHECK 2 OF 3</div>
+        <p>Right after the router heals, old leader A (<code>currentTerm=1</code>) receives an <code>AppendEntries</code> heartbeat from node C carrying <code>term=2</code>. What does node A do first?</p>
+        <div class="options-list">
+          <button type="button" class="opt-btn" data-option="a" data-correct="false" data-feedback="A server never ignores a higher term. Node A must update its term and step down before processing any new writes.">Reject the heartbeat and keep accepting client writes in Term 1.</button>
+          <button type="button" class="opt-btn" data-option="b" data-correct="true" data-feedback="Under the step-down rule, any server that sees rpc.term higher than currentTerm sets currentTerm to 2 and converts to follower.">Set currentTerm to 2 and convert to the follower state immediately.</button>
+          <button type="button" class="opt-btn" data-option="c" data-correct="false" data-feedback="Starting a new election is wrong because node C is already an active leader with a higher term. Node A must step down instead.">Start a new Term 3 election to reclaim leadership from node C.</button>
+          <button type="button" class="opt-btn" data-option="d" data-correct="false" data-feedback="Node A cannot commit its minority entry because it lacks a quorum of three nodes. It must yield to Term 2.">Commit its local Term 1 entry first and then convert to follower.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5: LOG MATCHING & FIGURE 8 -->
+    <section class="step" data-step="5" data-step-type="content">
+      <h2>Log matching removes conflicting uncommitted entries from minority nodes</h2>
+      <div data-register="plain">
+        <p>Stepping down stops node A from accepting new writes, but nodes A and B still carry the uncommitted <code>SET balance=500</code> entry at index 2 from Term 1. Meanwhile, leader C and nodes D and E have committed <code>SET balance=200</code> at index 2 in Term 2. To bring A and B back in line, Raft checks whether the logs agree before appending anything new.</p>
+        <p>Every <code>AppendEntries</code> RPC carries <code>(term, leaderId, prevLogIndex, prevLogTerm, entries[], leaderCommit)</code>. The fields <code>prevLogIndex</code> and <code>prevLogTerm</code> point to the entry right before the new ones being sent. If a follower's log does not contain an entry at <code>prevLogIndex</code> with term <code>prevLogTerm</code>, the follower rejects the RPC.</p>
+        <p>The leader tracks two values for each follower: <code>nextIndex</code> (the next log index the leader will send) and <code>matchIndex</code> (the highest log index known to be safely replicated on that follower). It also tracks <code>commitIndex</code> (the highest entry index known to be committed).</p>
+        <p>Whenever a follower rejects an <code>AppendEntries</code> due to a log mismatch, the leader decrements <code>nextIndex</code> for that follower and retries. Once the pair matches, the follower deletes every conflicting uncommitted entry after that point (entries with index above <code>commitIndex</code>) and appends the leader's entries.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <h3>Interactive trace: node C repairs node A's diverged log</h3>
+        <p>Both logs already agree on index 1 (<code>T1: SET x=1</code>, committed). Use the step buttons to trace how leader C forces node A to drop the uncommitted Term 1 entry <code>SET balance=500</code> and adopt Term 2's <code>SET balance=200</code>.</p>
+        <div class="sim-controls" role="group" aria-label="Step through log reconciliation">
+          <button type="button" class="sim-btn" data-sim-step="log-0" aria-pressed="true">0: Diverged</button>
+          <button type="button" class="sim-btn" data-sim-step="log-1" aria-pressed="false">1: Mismatch</button>
+          <button type="button" class="sim-btn" data-sim-step="log-2" aria-pressed="false">2: Match index 1</button>
+          <button type="button" class="sim-btn" data-sim-step="log-3" aria-pressed="false">3: Overwritten</button>
+        </div>
+        <div class="svg-wrap" style="margin: 8px 0 0;">
+          <svg id="log-svg" viewBox="0 0 640 164" role="img" aria-labelledby="fig5-t fig5-d">
+            <title id="fig5-t">Log matching and conflict truncation between leader C and follower A</title>
+            <desc id="fig5-d">Aligned log strips for leader C and follower A across index 1 and index 2, showing mismatch rejection, nextIndex decrement, truncation of SET balance=500, and append of SET balance=200.</desc>
+            <text x="16" y="48" font-size="14" font-weight="600" fill="var(--fb-fg)">Leader C</text>
+            <text x="16" y="116" font-size="14" font-weight="600" fill="var(--fb-fg)">Follower A</text>
+
+            <text x="195" y="20" text-anchor="middle" font-size="12" fill="var(--fb-muted)">index 1 (committed)</text>
+            <text x="415" y="20" text-anchor="middle" font-size="12" fill="var(--fb-muted)">index 2</text>
+            <text x="565" y="20" text-anchor="middle" font-size="12" fill="var(--fb-muted)">nextIndex[A]</text>
+
+            <!-- Leader C index 1 -->
+            <rect x="108" y="28" width="174" height="36" rx="4" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+            <text x="195" y="51" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-fg)">T1: SET x=1</text>
+            <!-- Leader C index 2 -->
+            <rect x="302" y="28" width="226" height="36" rx="4" fill="var(--fb-ok)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+            <text x="415" y="51" text-anchor="middle" font-size="13" font-weight="600" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-on-ok)">T2: SET bal=200</text>
+            <!-- nextIndex box -->
+            <rect x="542" y="28" width="76" height="36" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+            <text id="log-next-idx" x="580" y="51" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-fg)">3</text>
+
+            <!-- Follower A index 1 -->
+            <rect x="108" y="96" width="174" height="36" rx="4" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+            <text x="195" y="119" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-fg)">T1: SET x=1</text>
+            <!-- Follower A index 2 -->
+            <rect id="log-a2-rect" x="302" y="96" width="226" height="36" rx="4" fill="var(--fb-warn-soft)" stroke="var(--fb-warn)" stroke-width="2" stroke-dasharray="6 4"/>
+            <text id="log-a2-text" x="415" y="119" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-fg)">T1: SET bal=500</text>
+
+            <!-- matchIndex box -->
+            <rect x="542" y="96" width="76" height="36" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+            <text id="log-match-idx" x="580" y="119" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="var(--fb-fg)">m=0</text>
+
+            <text id="log-arrow-note" x="320" y="154" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Diverged: Follower A holds uncommitted T1 entry at index 2.</text>
+          </svg>
+        </div>
+        <div class="sim-readout" id="log-readout">State 0: Leader C starts with nextIndex[A] = 3. Follower A still holds T1: SET bal=500 at index 2.</div>
+      </div>
+
+      <h3>Why a leader never commits an old-term entry by counting replicas</h3>
+      <div data-register="plain">
+        <p>Raft adds one subtle safety rule for entries from earlier terms. A leader never commits an entry from a previous term merely by counting that it sits on a majority of servers. Instead, a leader only commits entries from its own current term by counting a majority. Once a current-term entry is committed, all earlier entries before it are indirectly committed by log matching.</p>
+        <p>Trace the exact failure sequence that makes this rule necessary. In Term 2, a leader writes entry <code>e</code> at index 2 to only 2 of 5 servers and crashes. In Term 3, a new leader writes a different entry locally at index 2 without replicating it.</p>
+        <p>In Term 4, a recovered leader holding <code>e</code> replicates <code>e</code> to 3 of 5 servers (a majority), but crashes before committing a Term 4 entry. If Term 4 had committed <code>e</code>, a Term 5 leader elected with the Term 3 entry could still win a majority and overwrite <code>e</code>. (By contrast, if <code>e</code> had reached 3 of 5 servers during Term 2 itself, Term 3 could never overwrite it because of quorum overlap.)</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 120" role="img" aria-labelledby="fig6-t fig6-d">
+          <title id="fig6-t">Previous-term entry safety timeline across Terms 2 to 5</title>
+          <desc id="fig6-d">Shows four consecutive term columns: Term 2 writes entry e to 2 of 5 nodes, Term 3 writes locally, Term 4 replicates e to 3 of 5 nodes without committing, and Term 5 overwrites e with the Term 3 entry.</desc>
+          <defs>
+            <marker id="arr-s5-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <rect x="16" y="20" width="136" height="72" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <text x="84" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Term 2</text>
+          <text x="84" y="62" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Writes e to 2/5</text>
+          <text x="84" y="79" text-anchor="middle" font-size="12" fill="var(--fb-muted)">then crashes</text>
+
+          <line x1="152" y1="56" x2="174" y2="56" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s5-accent)"/>
+
+          <rect x="176" y="20" width="136" height="72" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <text x="244" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Term 3</text>
+          <text x="244" y="62" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Writes locally</text>
+          <text x="244" y="79" text-anchor="middle" font-size="12" fill="var(--fb-muted)">at index 2</text>
+
+          <line x1="312" y1="56" x2="334" y2="56" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s5-accent)"/>
+
+          <rect x="336" y="20" width="136" height="72" rx="4" fill="var(--fb-warn-soft)" stroke="var(--fb-warn)"/>
+          <text x="404" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Term 4</text>
+          <text x="404" y="62" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Copies e to 3/5</text>
+          <text x="404" y="79" text-anchor="middle" font-size="12" fill="var(--fb-fg)">DO NOT commit e</text>
+
+          <line x1="472" y1="56" x2="494" y2="56" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-s5-accent)"/>
+
+          <rect x="496" y="20" width="130" height="72" rx="4" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)"/>
+          <text x="561" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Term 5</text>
+          <text x="561" y="62" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Can overwrite e</text>
+          <text x="561" y="79" text-anchor="middle" font-size="12" fill="var(--fb-fg)">with Term 3 entry</text>
+        </svg>
+        <p class="svg-caption">A Term 4 leader must wait to commit a Term 4 entry before old Term 2 entry <code>e</code> becomes permanently committed.</p>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="q3">
+        <div class="checkpoint-label">CHECK 3 OF 3</div>
+        <p>Why must a Term 4 leader NOT commit an old Term 2 entry merely because it now appears on 3 of 5 servers?</p>
+        <div class="options-list">
+          <button type="button" class="opt-btn" data-option="a" data-correct="false" data-feedback="Follower logs can store entries from earlier terms safely. The problem is not storage compatibility but election overwrites.">Followers reject any log entry written in an earlier term.</button>
+          <button type="button" class="opt-btn" data-option="b" data-correct="true" data-feedback="A Term 5 leader carrying a Term 3 entry can still win a majority and overwrite that Term 2 entry unless Term 4 commits a Term 4 entry.">A later leader holding a Term 3 entry can overwrite it.</button>
+          <button type="button" class="opt-btn" data-option="c" data-correct="false" data-feedback="In a five-node cluster, three servers already form a quorum. The rule exists because the entry came from a previous term.">Three of five servers do not form a majority quorum.</button>
+          <button type="button" class="opt-btn" data-option="d" data-correct="false" data-feedback="Term 2 entries do not expire on a timer. They become committed indirectly once a current-term entry after them is committed.">Old entries expire after two terms pass without a heartbeat.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 6: RECOVERY PROCEDURE -->
+    <section class="step" data-step="6" data-step-type="content">
+      <h2>Run this five-step recovery procedure after a partition heals</h2>
+      <div data-register="plain">
+        <p>When the network link between <code>{A, B}</code> and <code>{C, D, E}</code> comes back up, use this operational checklist to verify that the cluster converged to one history and deposed the stale leader cleanly.</p>
+      </div>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Never force-promote a minority node or edit Raft log files by hand. Restore damaged nodes from a verified snapshot only.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <ol>
+          <li>Check the <code>currentTerm</code> value on every node in the cluster.</li>
+          <li>If an old leader holds a lower term, send an <code>AppendEntries</code> heartbeat with the higher term.</li>
+          <li>Confirm that the old leader converts to the follower state.</li>
+          <li>Confirm that minority nodes truncate uncommitted entries with index above <code>commitIndex</code>.</li>
+          <li>Confirm that <code>matchIndex</code> on each recovered follower reaches the leader <code>commitIndex</code>.</li>
+        </ol>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall" data-qid="r2">
+        <div class="checkpoint-label">FREE RECALL 2 OF 2</div>
+        <p>After the router heals, which two log checks confirm that node A will never apply the old <code>SET balance=500</code> entry from Term 1?</p>
+        <textarea placeholder="Write your answer in one or two sentences..."></textarea>
+        <button type="button" class="reveal-btn">Reveal model answer</button>
+        <div class="feedback-box ok" data-register="ste" data-ste-type="feedback">
+          <p><strong>Model answer:</strong> Confirm that node A truncated uncommitted entries above <code>commitIndex</code>. Then confirm that node A's <code>matchIndex</code> equals leader C's <code>commitIndex</code> with matching Term 2 entries.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 7: SUMMARY -->
+    <section class="step" data-step="7" data-step-type="summary">
+      <div class="done-mark" data-complete="true">Lesson complete</div>
+      <h2>What you can now predict and verify in a Raft cluster</h2>
+      <div data-register="plain">
+        <ul class="summary-list">
+          <li><strong>Quorum overlap:</strong> For any crash-recovery cluster of size <code>N = 2f + 1</code>, quorum <code>Q = floor(N / 2) + 1</code> guarantees two majorities share at least one node (<code>Q + Q &gt; N</code>).</li>
+          <li><strong>Minority stalling:</strong> An isolated minority such as <code>{A, B}</code> (2 of 5) cannot reach quorum and never commits or acknowledges client writes.</li>
+          <li><strong>Monotonic terms:</strong> Randomized election timeouts (150 to 300 ms) prevent split votes, and one vote per server per term guarantees at most one leader per epoch.</li>
+          <li><strong>Automatic step-down:</strong> Any server receiving an RPC with <code>rpc.term &gt; currentTerm</code> updates its term and converts to follower, deposing stale leaders immediately.</li>
+          <li><strong>Log matching and recovery:</strong> Leaders decrement <code>nextIndex</code> on <code>prevLogIndex</code>/<code>prevLogTerm</code> mismatch, followers truncate conflicting uncommitted suffixes, and leaders only commit current-term entries by counting a majority.</li>
+        </ul>
+      </div>
+    </section>
+
+    <nav class="lesson-nav" aria-label="Lesson navigation">
+      <button type="button" class="nav-btn" id="btn-back">Back</button>
+      <button type="button" class="nav-btn primary" id="btn-next">Continue</button>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const steps = Array.from(document.querySelectorAll('.step'));
+      const totalSteps = steps.length;
+      const stepPosEl = document.getElementById('step-pos');
+      const progressFillEl = document.getElementById('progress-fill');
+      const btnBack = document.getElementById('btn-back');
+      const btnNext = document.getElementById('btn-next');
+      let currentIdx = 0;
+
+      // Compute full-lesson reading time by summing .textContent across all .step elements
+      const totalWords = steps.reduce(function (acc, el) {
+        const text = (el.textContent || '').trim();
+        return acc + (text ? text.split(/\s+/).length : 0);
+      }, 0);
+      const figCount = document.querySelectorAll('svg').length;
+      const mcCount = document.querySelectorAll('[data-quiz="mc"]').length;
+      const recallCount = document.querySelectorAll('[data-quiz="recall"]').length;
+      const readTimeEl = document.getElementById('read-time');
+      if (readTimeEl) {
+        const mins = Math.ceil(totalWords / 160 + 0.75 * figCount + 0.75 * mcCount + 1.5 * recallCount);
+        readTimeEl.textContent = mins + ' min';
+      }
+
+      function showStep(idx) {
+        if (idx < 0 || idx >= totalSteps) return;
+        currentIdx = idx;
+        steps.forEach(function (step, i) {
+          step.classList.toggle('active', i === currentIdx);
+        });
+        if (stepPosEl) {
+          stepPosEl.textContent = 'Step ' + (currentIdx + 1) + ' of ' + totalSteps;
+        }
+        if (progressFillEl) {
+          progressFillEl.style.width = (((currentIdx + 1) / totalSteps) * 100).toFixed(2) + '%';
+        }
+        if (btnBack) btnBack.disabled = currentIdx === 0;
+        if (btnNext) {
+          btnNext.disabled = currentIdx === totalSteps - 1;
+          btnNext.textContent = currentIdx === totalSteps - 1 ? 'Finished' : 'Continue';
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      if (btnBack) {
+        btnBack.addEventListener('click', function () { showStep(currentIdx - 1); });
+      }
+      if (btnNext) {
+        btnNext.addEventListener('click', function () { showStep(currentIdx + 1); });
+      }
+
+      // POE prediction verbatim echo from Step 1 to Step 3
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPrediction = function () {
+          const val = predInput.value.trim();
+          predEcho.textContent = val || 'You skipped the Step 1 prediction.';
+        };
+        predInput.addEventListener('input', syncPrediction);
+        syncPrediction();
+      }
+
+      // Interactive Quorum Partition Simulator (Step 2) - updates BOTH SVG geometry and text
+      const qConfigs = {
+        'healthy': {
+          left: { x: 24, w: 592, fill: 'var(--fb-ok-soft)', stroke: 'var(--fb-ok)', text: 'All 5 nodes connected: 5 of 5 (QUORUM)', tx: 320 },
+          rightShow: false,
+          wallShow: false,
+          nodes: { A: 112, B: 216, C: 320, D: 424, E: 528 },
+          readout: 'Healthy cluster: all 5 nodes reachable (5 >= 3). Leader A commits writes normally.'
+        },
+        'split-2-3': {
+          left: { x: 24, w: 240, fill: 'var(--fb-warn-soft)', stroke: 'var(--fb-warn)', text: 'Side 1: 2 of 5 (NO quorum)', tx: 144 },
+          rightShow: true,
+          right: { x: 336, w: 280, fill: 'var(--fb-ok-soft)', stroke: 'var(--fb-ok)', text: 'Side 2: 3 of 5 (QUORUM)', tx: 476 },
+          wallShow: true,
+          wallX: 300,
+          nodes: { A: 88, B: 200, C: 392, D: 476, E: 560 },
+          readout: 'Quorum Q = 3. Left {A, B} has 2 nodes (stalled). Right {C, D, E} has 3 nodes (can commit).'
+        },
+        'split-1-4': {
+          left: { x: 24, w: 140, fill: 'var(--fb-warn-soft)', stroke: 'var(--fb-warn)', text: 'Side 1: 1/5 (NO)', tx: 94 },
+          rightShow: true,
+          right: { x: 236, w: 380, fill: 'var(--fb-ok-soft)', stroke: 'var(--fb-ok)', text: 'Side 2: 4 of 5 (QUORUM)', tx: 426 },
+          wallShow: true,
+          wallX: 200,
+          nodes: { A: 94, B: 292, C: 382, D: 472, E: 562 },
+          readout: 'Quorum Q = 3. Left {A} has 1 node (stalled). Right {B, C, D, E} has 4 nodes (can commit).'
+        },
+        'split-3-2': {
+          left: { x: 24, w: 332, fill: 'var(--fb-ok-soft)', stroke: 'var(--fb-ok)', text: 'Side 1: 3 of 5 (QUORUM)', tx: 190 },
+          rightShow: true,
+          right: { x: 428, w: 188, fill: 'var(--fb-warn-soft)', stroke: 'var(--fb-warn)', text: 'Side 2: 2/5 (NO)', tx: 522 },
+          wallShow: true,
+          wallX: 392,
+          nodes: { A: 86, B: 190, C: 294, D: 478, E: 566 },
+          readout: 'Quorum Q = 3. Left {A, B, C} has 3 nodes (can commit). Right {D, E} has 2 nodes (stalled).'
+        }
+      };
+
+      const qButtons = Array.from(document.querySelectorAll('[data-sim-step^="healthy"], [data-sim-step^="split-"]'));
+      const qLeftBox = document.getElementById('q-left-box');
+      const qLeftLabel = document.getElementById('q-left-label');
+      const qRightBox = document.getElementById('q-right-box');
+      const qRightLabel = document.getElementById('q-right-label');
+      const qWall = document.getElementById('q-wall');
+      const qWallBadge = document.getElementById('q-wall-badge');
+      const qWallText = document.getElementById('q-wall-text');
+      const qReadout = document.getElementById('q-readout');
+
+      function applyQuorumState(key) {
+        const cfg = qConfigs[key];
+        if (!cfg) return;
+        qButtons.forEach(function (b) {
+          b.setAttribute('aria-pressed', b.getAttribute('data-sim-step') === key ? 'true' : 'false');
+        });
+        qLeftBox.setAttribute('x', cfg.left.x);
+        qLeftBox.setAttribute('width', cfg.left.w);
+        qLeftBox.setAttribute('fill', cfg.left.fill);
+        qLeftBox.setAttribute('stroke', cfg.left.stroke);
+        qLeftLabel.setAttribute('x', cfg.left.tx);
+        qLeftLabel.textContent = cfg.left.text;
+
+        const rightDisplay = cfg.rightShow ? 'inline' : 'none';
+        qRightBox.style.display = rightDisplay;
+        qRightLabel.style.display = rightDisplay;
+        if (cfg.rightShow && cfg.right) {
+          qRightBox.setAttribute('x', cfg.right.x);
+          qRightBox.setAttribute('width', cfg.right.w);
+          qRightBox.setAttribute('fill', cfg.right.fill);
+          qRightBox.setAttribute('stroke', cfg.right.stroke);
+          qRightLabel.setAttribute('x', cfg.right.tx);
+          qRightLabel.textContent = cfg.right.text;
+        }
+
+        const wallDisplay = cfg.wallShow ? 'inline' : 'none';
+        qWall.style.display = wallDisplay;
+        qWallBadge.style.display = wallDisplay;
+        qWallText.style.display = wallDisplay;
+        if (cfg.wallShow) {
+          qWall.setAttribute('x1', cfg.wallX);
+          qWall.setAttribute('x2', cfg.wallX);
+          qWallBadge.setAttribute('x', cfg.wallX - 28);
+          qWallText.setAttribute('x', cfg.wallX);
+        }
+
+        Object.keys(cfg.nodes).forEach(function (n) {
+          const g = document.getElementById('q-node-' + n);
+          if (g) g.setAttribute('transform', 'translate(' + cfg.nodes[n] + ', 108)');
+        });
+        qReadout.textContent = cfg.readout;
+      }
+
+      qButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyQuorumState(btn.getAttribute('data-sim-step'));
+        });
+      });
+
+      // Interactive Log Reconciliation Stepper (Step 5)
+      const logStates = {
+        'log-0': {
+          next: '3', match: 'm=0',
+          a2Fill: 'var(--fb-warn-soft)', a2Stroke: 'var(--fb-warn)', a2Dash: '6 4',
+          a2Text: 'T1: SET bal=500', a2TextFill: 'var(--fb-fg)',
+          note: 'Diverged: Follower A holds uncommitted T1 entry at index 2.',
+          readout: 'State 0: Leader C starts with nextIndex[A] = 3. Follower A still holds T1: SET bal=500 at index 2.'
+        },
+        'log-1': {
+          next: '2', match: 'm=0',
+          a2Fill: 'var(--fb-warn)', a2Stroke: 'var(--fb-warn)', a2Dash: '0',
+          a2Text: 'MISMATCH (T1 != T2)', a2TextFill: 'var(--fb-on-warn)',
+          note: 'AppendEntries(prevLogIndex=2, prevLogTerm=2) rejected. Decrement nextIndex[A] to 2.',
+          readout: 'State 1: Follower A has T1 at index 2 instead of T2. It rejects; Leader C decrements nextIndex[A] from 3 to 2.'
+        },
+        'log-2': {
+          next: '2', match: 'm=1',
+          a2Fill: 'var(--fb-surface-alt)', a2Stroke: 'var(--fb-border)', a2Dash: '4 4',
+          a2Text: '[truncated]', a2TextFill: 'var(--fb-muted)',
+          note: 'AppendEntries(prevLogIndex=1, prevLogTerm=1) matches! Delete conflicting suffix.',
+          readout: 'State 2: Both logs match at index 1 (T1: SET x=1). Follower A deletes the uncommitted T1 entry at index 2.'
+        },
+        'log-3': {
+          next: '3', match: 'm=2',
+          a2Fill: 'var(--fb-ok)', a2Stroke: 'var(--fb-ok)', a2Dash: '0',
+          a2Text: 'T2: SET bal=200', a2TextFill: 'var(--fb-on-ok)',
+          note: 'Matched and caught up: matchIndex[A] = 2 equals leader commitIndex = 2.',
+          readout: 'State 3: Follower A appends T2: SET bal=200. Leader C updates nextIndex[A] = 3 and matchIndex[A] = 2.'
+        }
+      };
+
+      const logButtons = Array.from(document.querySelectorAll('[data-sim-step^="log-"]'));
+      const logNextEl = document.getElementById('log-next-idx');
+      const logMatchEl = document.getElementById('log-match-idx');
+      const logA2Rect = document.getElementById('log-a2-rect');
+      const logA2Text = document.getElementById('log-a2-text');
+      const logNoteEl = document.getElementById('log-arrow-note');
+      const logReadoutEl = document.getElementById('log-readout');
+
+      function applyLogState(key) {
+        const s = logStates[key];
+        if (!s) return;
+        logButtons.forEach(function (b) {
+          b.setAttribute('aria-pressed', b.getAttribute('data-sim-step') === key ? 'true' : 'false');
+        });
+        logNextEl.textContent = s.next;
+        logMatchEl.textContent = s.match;
+        logA2Rect.setAttribute('fill', s.a2Fill);
+        logA2Rect.setAttribute('stroke', s.a2Stroke);
+        logA2Rect.setAttribute('stroke-dasharray', s.a2Dash);
+        logA2Text.textContent = s.a2Text;
+        logA2Text.setAttribute('fill', s.a2TextFill);
+        logNoteEl.textContent = s.note;
+        logReadoutEl.textContent = s.readout;
+      }
+
+      logButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyLogState(btn.getAttribute('data-sim-step'));
+        });
+      });
+
+      // Multiple-choice checkpoints (allow retries + immediate STE feedback)
+      document.querySelectorAll('[data-quiz="mc"]').forEach(function (quiz) {
+        const opts = Array.from(quiz.querySelectorAll('.opt-btn'));
+        const fb = quiz.querySelector('.feedback-box');
+        opts.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const isCorrect = btn.getAttribute('data-correct') === 'true';
+            opts.forEach(function (o) {
+              o.classList.remove('selected-correct', 'selected-wrong');
+            });
+            btn.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+            if (fb) {
+              fb.className = 'feedback-box visible ' + (isCorrect ? 'ok' : 'warn');
+              fb.textContent = btn.getAttribute('data-feedback') || '';
+            }
+          });
+        });
+      });
+
+      // Free-recall model answer toggles
+      document.querySelectorAll('[data-quiz="recall"]').forEach(function (quiz) {
+        const btn = quiz.querySelector('.reveal-btn');
+        const fb = quiz.querySelector('.feedback-box');
+        if (btn && fb) {
+          btn.addEventListener('click', function () {
+            const shown = fb.classList.toggle('visible');
+            btn.textContent = shown ? 'Hide model answer' : 'Reveal model answer';
+          });
+        }
+      });
+
+      // Initialize Step 1 on load
+      showStep(0);
+    })();
+  </script>
+</body>
+</html>
