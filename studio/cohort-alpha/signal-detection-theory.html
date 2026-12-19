@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signal Detection Theory — From First Principles</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    --fb-bg: #f8f7f4;
+    --fb-surface: #ffffff;
+    --fb-surface-alt: #f0eee9;
+    --fb-fg: #1c1b18;
+    --fb-muted: #5a574f;
+    --fb-border: #d8d4ca;
+    --fb-signal: #0f766e;
+    --fb-signal-soft: rgba(15, 118, 110, 0.14);
+    --fb-noise: #b45309;
+    --fb-noise-soft: rgba(180, 83, 9, 0.14);
+    --fb-danger: #b91c1c;
+    --fb-danger-soft: rgba(185, 28, 28, 0.10);
+    --fb-ok: #15803d;
+    --fb-ok-soft: rgba(21, 128, 61, 0.11);
+    --fb-focus: #0f766e;
+
+    margin: 0;
+    padding: 0;
+    background: var(--background, var(--fb-bg));
+    color: var(--foreground, var(--fb-fg));
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body {
+      --fb-bg: #141412;
+      --fb-surface: #1d1c19;
+      --fb-surface-alt: #262521;
+      --fb-fg: #efede7;
+      --fb-muted: #a6a298;
+      --fb-border: #3a3832;
+      --fb-signal: #2dd4bf;
+      --fb-signal-soft: rgba(45, 212, 191, 0.18);
+      --fb-noise: #f59e0b;
+      --fb-noise-soft: rgba(245, 158, 11, 0.18);
+      --fb-danger: #f87171;
+      --fb-danger-soft: rgba(248, 113, 113, 0.14);
+      --fb-ok: #4ade80;
+      --fb-ok-soft: rgba(74, 222, 128, 0.14);
+      --fb-focus: #2dd4bf;
+    }
+  }
+
+  .shell {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 18px 48px;
+  }
+
+  /* Header & progress */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--fb-border);
+    margin-bottom: 18px;
+  }
+
+  .lesson-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fb-signal);
+  }
+
+  .meta-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--fb-muted);
+  }
+
+  .pill {
+    padding: 3px 9px;
+    border: 1px solid var(--fb-border);
+    border-radius: 999px;
+    background: var(--fb-surface);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--foreground, var(--fb-fg));
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    background: var(--fb-surface-alt);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 22px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--fb-signal);
+    width: 12.5%;
+    transition: width 0.25s ease;
+  }
+
+  /* Steps */
+  .step {
+    display: none;
+    animation: fadeIn 0.2s ease;
+  }
+
+  .step.active {
+    display: block;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .step-tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fb-muted);
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-size: 26px;
+    line-height: 1.24;
+    margin: 0 0 14px;
+    letter-spacing: -0.015em;
+  }
+
+  h2 {
+    font-size: 22px;
+    line-height: 1.28;
+    margin: 0 0 14px;
+    letter-spacing: -0.01em;
+  }
+
+  h3 {
+    font-size: 16px;
+    line-height: 1.35;
+    margin: 22px 0 8px;
+  }
+
+  p {
+    margin: 0 0 13px;
+  }
+
+  ul, ol {
+    margin: 0 0 14px;
+    padding-left: 22px;
+  }
+
+  li {
+    margin-bottom: 6px;
+  }
+
+  .card {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 16px 0;
+  }
+
+  .callout {
+    background: var(--fb-surface-alt);
+    border-left: 3px solid var(--fb-signal);
+    border-radius: 0 8px 8px 0;
+    padding: 12px 15px;
+    margin: 16px 0;
+    font-size: 15px;
+  }
+
+  .callout.assumption {
+    border-left-color: var(--fb-noise);
+  }
+
+  .callout-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--fb-signal);
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .callout.assumption .callout-label {
+    color: var(--fb-noise);
+  }
+
+  .formula {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 14px;
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 12px 0;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.92em;
+    background: var(--fb-surface-alt);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Figures & scroll wrappers */
+  .scroll-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .fig-card {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 18px 0;
+  }
+
+  .fig-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin: 0 0 10px;
+    color: var(--foreground, var(--fb-fg));
+  }
+
+  .fig-caption {
+    font-size: 13px;
+    color: var(--fb-muted);
+    margin: 8px 0 0;
+  }
+
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  svg text {
+    font-size: 12px;
+    fill: var(--foreground, var(--fb-fg));
+  }
+
+  .svg-muted {
+    fill: var(--fb-muted);
+  }
+
+  /* Controls */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px 16px;
+    margin: 12px 0 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--fb-border);
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .control input[type="range"] {
+    width: 100%;
+    accent-color: var(--fb-signal);
+    cursor: pointer;
+  }
+
+  .val-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: var(--fb-signal);
+  }
+
+  /* Preset buttons */
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 6px;
+  }
+
+  .btn-small {
+    appearance: none;
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border);
+    color: var(--foreground, var(--fb-fg));
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-small:hover {
+    border-color: var(--fb-signal);
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin: 12px 0;
+  }
+
+  th, td {
+    border: 1px solid var(--fb-border);
+    padding: 8px 10px;
+    text-align: left;
+  }
+
+  th {
+    background: var(--fb-surface-alt);
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  td.num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .cell-hit { background: var(--fb-ok-soft); }
+  .cell-fa { background: var(--fb-noise-soft); }
+  .cell-miss { background: var(--fb-danger-soft); }
+  .cell-cr { background: var(--fb-surface); }
+
+  /* Readout metrics grid */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin: 12px 0 4px;
+  }
+
+  .metric {
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+
+  .metric-k {
+    font-size: 12px;
+    color: var(--fb-muted);
+    display: block;
+  }
+
+  .metric-v {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--foreground, var(--fb-fg));
+  }
+
+  .metric-v.signal { color: var(--fb-signal); }
+  .metric-v.noise { color: var(--fb-noise); }
+
+  /* Questions */
+  .quiz {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 20px 0;
+  }
+
+  .quiz-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fb-signal);
+    margin-bottom: 6px;
+  }
+
+  .quiz-q {
+    font-weight: 600;
+    margin: 0 0 12px;
+  }
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .opt-btn {
+    appearance: none;
+    text-align: left;
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border);
+    color: var(--foreground, var(--fb-fg));
+    border-radius: 8px;
+    padding: 10px 13px;
+    font-size: 14px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .opt-btn:hover {
+    border-color: var(--fb-signal);
+  }
+
+  .opt-btn.correct {
+    border-color: var(--fb-ok);
+    background: var(--fb-ok-soft);
+  }
+
+  .opt-btn.wrong {
+    border-color: var(--fb-danger);
+    background: var(--fb-danger-soft);
+  }
+
+  .feedback {
+    display: none;
+    margin-top: 12px;
+    padding: 10px 13px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .feedback.show {
+    display: block;
+  }
+
+  .feedback.ok {
+    background: var(--fb-ok-soft);
+    border: 1px solid var(--fb-ok);
+  }
+
+  .feedback.err {
+    background: var(--fb-danger-soft);
+    border: 1px solid var(--fb-danger);
+  }
+
+  .retry-link {
+    display: inline-block;
+    margin-top: 6px;
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fb-signal);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  /* Recall prompt */
+  textarea.recall-box {
+    width: 100%;
+    min-height: 82px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    background: var(--background, var(--fb-bg));
+    color: var(--foreground, var(--fb-fg));
+    resize: vertical;
+  }
+
+  textarea.recall-box:focus {
+    outline: 2px solid var(--fb-focus);
+    outline-offset: 1px;
+  }
+
+  .model-answer {
+    display: none;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--fb-ok-soft);
+    border: 1px solid var(--fb-ok);
+    font-size: 14px;
+  }
+
+  .model-answer.show {
+    display: block;
+  }
+
+  /* Worked example */
+  .worked {
+    background: var(--fb-surface);
+    border: 1px dashed var(--fb-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 16px 0;
+  }
+
+  .worked-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fb-muted);
+    margin-bottom: 6px;
+  }
+
+  /* Navigation */
+  .nav-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid var(--fb-border);
+  }
+
+  .nav-btn {
+    appearance: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--fb-border);
+    background: var(--fb-surface);
+    color: var(--foreground, var(--fb-fg));
+  }
+
+  .nav-btn.primary {
+    background: var(--fb-signal);
+    border-color: var(--fb-signal);
+    color: #ffffff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .nav-btn.primary {
+      color: #0b1917;
+    }
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Completion banner */
+  .done-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--fb-ok-soft);
+    border: 1px solid var(--fb-ok);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+  }
+
+  .done-tick {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--fb-ok);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="lesson-kicker">Signal Detection Theory</div>
+    <div class="meta-pills">
+      <span class="pill" id="time-pill">~18–20 min</span>
+      <span class="pill" id="step-pill">Step 1 of 8</span>
+    </div>
+  </header>
+
+  <div class="progress-track" aria-label="Lesson progress">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <!-- STEP 1: INTRO -->
+  <section class="step active" data-step="1">
+    <span class="step-tag">Intro</span>
+    <h1>Why two equally skilled doctors get opposite error rates</h1>
+    <p>Dr. Elena Morales reads 100 chest CT scans each week to catch early malignant lung nodules. Her colleague Dr. Sam Chen reads the exact same scans on the exact same monitor. Elena catches 58% of real nodules and sends only 4% of healthy patients for unnecessary biopsies. Sam catches 95% of real nodules, yet sends 35% of healthy patients for biopsies.</p>
+    <p>Hospital management asks who is the better radiologist. You cannot answer that question from hit rate or false-alarm rate alone, because two separate mechanisms drive every yes-or-no decision under noise: how clearly the evidence separates sick from healthy, and where the doctor draws the cutoff line to call a scan positive.</p>
+    <p>By the end of this lesson, you will be able to separate true perceptual sensitivity (<code>d'</code>) from decision criterion (<code>β</code> and <code>c</code>) across hits, misses, false alarms, and correct rejections, and recalibrate a decision threshold mathematically whenever error costs or base rates change. As you move through the steps, watch how sliding one vertical cutoff moves both error types in opposite directions while leaving the underlying separation untouched.</p>
+
+    <div class="card">
+      <div class="quiz-label">Quick prediction (optional)</div>
+      <p style="margin-bottom:8px;">Before you click Continue: can two doctors have wildly different hit rates (58% vs. 95%) and still have the <strong>exact same</strong> ability to tell nodules apart from healthy tissue? Write one sentence in your head or below.</p>
+      <textarea class="recall-box" placeholder="Your prediction..."></textarea>
+    </div>
+  </section>
+
+  <!-- STEP 2: NOISY EVIDENCE & FOUR OUTCOMES -->
+  <section class="step" data-step="2">
+    <span class="step-tag">Step 2 of 8 · Foundations</span>
+    <h2>One noisy score and one cutoff create four outcomes</h2>
+    <p>On a chest CT scan, healthy lung tissue does not produce a zero score. Blood vessels, minor scars, and sensor grain create a random background reading every time. When a real malignant nodule is present, the scan adds extra signal on top of that background noise.</p>
+    <p>Because both healthy scans (<strong>noise-only</strong>, <code>N</code>) and nodule scans (<strong>signal-plus-noise</strong>, <code>S</code>) vary from patient to patient, their bell curves overlap. No single score guarantees a nodule is present or absent.</p>
+    <p>To make a binary decision ("send for biopsy" vs. "clear patient"), Dr. Elena picks a single numeric cutoff <code>x<sub>c</sub></code>. Any scan scoring at or above <code>x<sub>c</sub></code> is flagged positive. Any scan below <code>x<sub>c</sub></code> is cleared negative. Crossing the two states of truth (<code>S</code> or <code>N</code>) with the two decisions (Positive or Negative) produces exactly four outcomes:</p>
+
+    <div class="scroll-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Truth: Nodule present (<code>S</code>)</th>
+            <th>Truth: Healthy tissue (<code>N</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Say "Positive" (<code>x ≥ x<sub>c</sub></code>)</th>
+            <td class="cell-hit"><strong>Hit (H)</strong><br>Rate = <code>HR = P(x ≥ x<sub>c</sub> | S)</code></td>
+            <td class="cell-fa"><strong>False Alarm (FA)</strong><br>Rate = <code>FAR = P(x ≥ x<sub>c</sub> | N)</code></td>
+          </tr>
+          <tr>
+            <th>Say "Negative" (<code>x &lt; x<sub>c</sub></code>)</th>
+            <td class="cell-miss"><strong>Miss (M)</strong><br>Rate = <code>1 − HR</code></td>
+            <td class="cell-cr"><strong>Correct Rejection (CR)</strong><br>Rate = <code>1 − FAR</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Notice that the four rates contain only <strong>two independent numbers</strong>: <code>HR</code> and <code>FAR</code>. Once you know <code>HR</code>, the miss rate is forced to be <code>1 − HR</code>. Once you know <code>FAR</code>, the correct-rejection rate is forced to be <code>1 − FAR</code>.</p>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 1. Drag the cutoff line x<sub>c</sub> to watch the four outcome areas change</div>
+      <div class="scroll-wrap">
+        <svg id="fig-sdt-basic" viewBox="0 0 640 250" width="640" height="250" role="img" aria-label="Two overlapping normal distributions for noise and signal with shaded hit and false alarm regions">
+          <title>Overlapping Noise and Signal Distributions</title>
+          <desc>Interactive diagram showing the noise-only curve centered at 0 and the signal-plus-noise curve centered at d-prime equal to 2.0. A vertical cutoff line x_c separates negative calls on the left from positive calls on the right, shading the Hit area and False Alarm area.</desc>
+          <g id="basic-layer"></g>
+        </svg>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <label for="basic-xc">Decision cutoff <code>x<sub>c</sub></code> <span class="val-badge" id="basic-xc-val">1.00</span></label>
+          <input type="range" id="basic-xc" min="-1.5" max="3.5" step="0.05" value="1.0">
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="metric-k">Hit Rate (HR)</span><span class="metric-v signal" id="basic-hr">84.1%</span></div>
+        <div class="metric"><span class="metric-k">Miss Rate</span><span class="metric-v" id="basic-miss">15.9%</span></div>
+        <div class="metric"><span class="metric-k">False Alarm (FAR)</span><span class="metric-v noise" id="basic-far">15.9%</span></div>
+        <div class="metric"><span class="metric-k">Correct Rej. (CR)</span><span class="metric-v" id="basic-cr">84.1%</span></div>
+      </div>
+      <p class="fig-caption">Fixed separation <code>d' = 2.0</code>. Teal curve = nodule present (<code>S</code>). Amber curve = healthy tissue (<code>N</code>). Everything to the right of the dashed cutoff line is called positive.</p>
+    </div>
+
+    <div class="quiz" data-quiz="q1">
+      <div class="quiz-label">Check · Multiple choice</div>
+      <p class="quiz-q">A clinic scans 1,000 people where only 20 actually have nodules. A lazy algorithm clears <em>everyone</em> as negative. Why is raw overall accuracy (98%) useless here?</p>
+      <div class="options">
+        <button class="opt-btn" data-ok="false" data-why="The base rate is real, not a calculation error; 980 / 1,000 genuinely equals 98%. The failure is that accuracy mixes both error types and hides a 0% hit rate.">It computes the percentage with the wrong denominator value.</button>
+        <button class="opt-btn" data-ok="true" data-why="Correct! Accuracy pools Hits and Correct Rejections into one number. When 98% of cases are noise, saying negative every time scores 98% accuracy while producing HR = 0% and missing every single cancer.">It hides a zero hit rate behind many rejections.</button>
+        <button class="opt-btn" data-ok="false" data-why="The algorithm actually has a 0% false-alarm rate because it never calls positive. Its fatal flaw is missing all 20 nodules, not creating extra biopsies.">It produces too many false alarms on healthy scans.</button>
+        <button class="opt-btn" data-ok="false" data-why="The algorithm applies a strict constant cutoff (effectively +∞); randomness is not why accuracy misleads here.">It changes the decision cutoff randomly on every scan.</button>
+      </div>
+      <div class="feedback"></div>
+    </div>
+  </section>
+
+  <!-- STEP 3: MOVING THE CUTOFF & ROC -->
+  <section class="step" data-step="3">
+    <span class="step-tag">Step 3 of 8 · Decision Criterion &amp; ROC</span>
+    <h2>Shifting the cutoff trades misses directly for false alarms</h2>
+    <p>Try dragging the cutoff in Figure 1 to the right (toward higher scores). Because the two curves overlap, the right tail of the noise curve sits under the same score range as the body of the signal curve. Raising the bar to reject more healthy scans therefore forces you to reject more real nodules too.</p>
+    <p>That exact tradeoff is caused by one parameter: where you place the cutoff relative to the midpoint between the two curves. Its technical name is the <strong>decision criterion</strong>, written <code>c</code>:</p>
+    <div class="formula">c = x<sub>c</sub> − d'/2 &nbsp;&nbsp;=&nbsp;&nbsp; −½ [ z(HR) + z(FAR) ]</div>
+    <ul>
+      <li><code>c = 0</code>: cutoff sits exactly midway between the noise peak and signal peak (neutral).</li>
+      <li><code>c &gt; 0</code>: cutoff sits to the right of the midpoint (<strong>conservative</strong> — fewer false alarms, more misses).</li>
+      <li><code>c &lt; 0</code>: cutoff sits to the left of the midpoint (<strong>liberal</strong> — more hits, more false alarms).</li>
+    </ul>
+    <p>Here <code>z(p)</code> is the inverse standard normal score (how many standard deviations above or below the mean leave probability <code>p</code> in the upper tail, or equivalently <code>Φ⁻¹(1 − p)</code> with standard sign convention: <code>z(HR) = d' − x<sub>c</sub></code> and <code>z(FAR) = −x<sub>c</sub></code>).</p>
+
+    <div class="worked">
+      <div class="worked-title">Worked example · Elena raises her cutoff</div>
+      <p>Keep the signal separation fixed at <code>d' = 2.0</code> (noise centered at 0, signal centered at 2). Suppose Elena shifts her cutoff from <code>x<sub>c</sub> = 1.0</code> to <code>x<sub>c</sub> = 2.0</code>:</p>
+      <ul>
+        <li><strong>At <code>x<sub>c</sub> = 1.0</code>:</strong> <code>c = 1.0 − 1.0 = 0</code>. Signal z-score = <code>2 − 1 = +1.0</code> → <code>HR = 84.1%</code> (miss = 15.9%). Noise z-score = <code>−1.0</code> → <code>FAR = 15.9%</code>.</li>
+        <li><strong>At <code>x<sub>c</sub> = 2.0</code>:</strong> <code>c = 2.0 − 1.0 = +1.0</code>. Signal z-score = <code>2 − 2 = 0.0</code> → <code>HR = 50.0%</code> (miss = 50.0%). Noise z-score = <code>−2.0</code> → <code>FAR = 2.3%</code>.</li>
+      </ul>
+      <p style="margin-bottom:0;">False alarms dropped by 13.6 percentage points, while misses jumped by 34.1 percentage points. Her eyes and CT scanner did not change at all.</p>
+    </div>
+
+    <p>If you plot <code>FAR</code> on the horizontal axis and <code>HR</code> on the vertical axis for every possible cutoff <code>x<sub>c</sub></code> while holding <code>d'</code> constant, the points trace one smooth arc called the <strong>Receiver Operating Characteristic (ROC) curve</strong>. Sliding the cutoff only moves a dot <em>along</em> the same arc.</p>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 2. Sliding x<sub>c</sub> moves the operating point along a single ROC curve</div>
+      <div class="scroll-wrap">
+        <svg id="fig-roc-tradeoff" viewBox="0 0 640 245" width="640" height="245" role="img" aria-label="Side-by-side distributions and ROC curve showing how moving cutoff shifts the dot along the arc">
+          <title>Cutoff Position vs ROC Curve</title>
+          <desc>Left panel shows noise and signal curves with movable cutoff x_c. Right panel shows the resulting ROC curve for d-prime equal to 2.0 with the active operating point plotted at (FAR, HR).</desc>
+          <g id="roc-tradeoff-layer"></g>
+        </svg>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <label for="trade-xc">Decision cutoff <code>x<sub>c</sub></code> <span class="val-badge" id="trade-xc-val">1.00</span></label>
+          <input type="range" id="trade-xc" min="-1.5" max="3.5" step="0.05" value="1.0">
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="metric-k">Criterion c</span><span class="metric-v" id="trade-c">0.00</span></div>
+        <div class="metric"><span class="metric-k">HR (y-axis)</span><span class="metric-v signal" id="trade-hr">84.1%</span></div>
+        <div class="metric"><span class="metric-k">FAR (x-axis)</span><span class="metric-v noise" id="trade-far">15.9%</span></div>
+        <div class="metric"><span class="metric-k">Stance</span><span class="metric-v" id="trade-stance">Neutral</span></div>
+      </div>
+    </div>
+
+    <div class="quiz" data-quiz="q2">
+      <div class="quiz-label">Check · Multiple choice</div>
+      <p class="quiz-q">A clinic wants to cut unnecessary biopsies (lower <code>FAR</code>) without upgrading its CT scanner or retraining doctors. Which shift happens immediately?</p>
+      <div class="options">
+        <button class="opt-btn" data-ok="true" data-why="Correct! On a fixed ROC curve, raising the cutoff reduces false alarms (moves left on the x-axis) and also reduces hits (moves down on the y-axis), so misses rise.">Criterion c increases and the miss rate rises too.</button>
+        <button class="opt-btn" data-ok="false" data-why="Lowering c moves the cutoff left, which actually increases false alarms instead of reducing them.">Criterion c decreases and the hit rate rises too.</button>
+        <button class="opt-btn" data-ok="false" data-why="Sensitivity d' reflects the separation between the two curves. Changing only the cutoff cannot change d' or jump to a higher ROC arc.">Sensitivity d' increases while the miss rate stays flat.</button>
+        <button class="opt-btn" data-ok="false" data-why="Because the two distributions overlap, raising the cutoff cuts off real signal along with noise. Misses cannot stay constant.">False alarms drop to zero while hits remain unchanged.</button>
+      </div>
+      <div class="feedback"></div>
+    </div>
+  </section>
+
+  <!-- STEP 4: SENSITIVITY d' -->
+  <section class="step" data-step="4">
+    <span class="step-tag">Step 4 of 8 · Perceptual Sensitivity</span>
+    <h2>Measure true separation independent of the cutoff</h2>
+    <p>How do you measure how well a scanner or doctor separates real nodules from healthy tissue without getting fooled by where they put the cutoff? Measure the horizontal distance between the two bell-curve peaks in units of their standard deviation <code>σ</code>.</p>
+    <p>Because shifting the cutoff changes both <code>z(HR)</code> and <code>z(FAR)</code> by the exact same amount (<code>−Δx<sub>c</sub></code>), subtracting one from the other cancels the cutoff completely:</p>
+    <div class="formula">d' = z(HR) − z(FAR) = (d' − x<sub>c</sub>) − (−x<sub>c</sub>)</div>
+    <p>This distance is called <strong>perceptual sensitivity</strong>, written <code>d'</code> (pronounced <em>d-prime</em>). A <code>d'</code> of 0 means the two curves sit completely on top of each other (pure guessing — the ROC curve lies on the diagonal line). Larger <code>d'</code> pushes the entire ROC curve up and to the left toward the ideal corner <code>(FAR = 0, HR = 1)</code>.</p>
+
+    <div class="callout assumption">
+      <span class="callout-label">Hidden assumption</span>
+      The simple formula <code>d' = z(HR) − z(FAR)</code> assumes both noise and signal distributions are <strong>normal (Gaussian)</strong> and have the <strong>same variance</strong> (<code>σ<sub>S</sub> = σ<sub>N</sub> = 1</code>). If real nodule scans have wider spread than healthy scans, <code>d'</code> shifts slightly with the cutoff and you need unequal-variance SDT (<code>d<sub>a</sub></code> or empirical ROC area).
+    </div>
+
+    <div class="worked">
+      <div class="worked-title">Worked example · Returning to Dr. Elena vs. Dr. Sam</div>
+      <p>Now we can finally answer hospital management's question from Step 1:</p>
+      <ul>
+        <li><strong>Dr. Elena (conservative):</strong> <code>HR = 57.9%</code> → <code>z(HR) = +0.20</code>. <code>FAR = 3.6%</code> → <code>z(FAR) = −1.80</code>.<br>
+            <code>d' = 0.20 − (−1.80) = 2.00</code>, with criterion <code>c = −½(0.20 − 1.80) = +0.80</code>.</li>
+        <li><strong>Dr. Sam (aggressive):</strong> <code>HR = 94.5%</code> → <code>z(HR) = +1.60</code>. <code>FAR = 34.5%</code> → <code>z(FAR) = −0.40</code>.<br>
+            <code>d' = 1.60 − (−0.40) = 2.00</code>, with criterion <code>c = −½(1.60 − 0.40) = −0.60</code>.</li>
+      </ul>
+      <p style="margin-bottom:0;">They have the <strong>exact same</strong> perceptual sensitivity (<code>d' = 2.00</code>). The entire gap in their outcomes comes from their cutoff choice, not their diagnostic skill.</p>
+    </div>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 3. Interactive SDT explorer: separate d' (curve gap) from c (cutoff)</div>
+      <div class="scroll-wrap">
+        <svg id="fig-dprime-lab" viewBox="0 0 640 245" width="640" height="245" role="img" aria-label="Interactive lab comparing sensitivity d-prime and criterion c across distributions and ROC curve">
+          <title>Sensitivity d-prime and Criterion Lab</title>
+          <desc>Adjust d-prime to pull the signal curve away from noise and bend the ROC arc outward. Adjust criterion c to slide the cutoff along the current curve without changing d-prime.</desc>
+          <g id="dprime-lab-layer"></g>
+        </svg>
+      </div>
+      <div class="btn-row">
+        <button class="btn-small" id="preset-elena">Load Dr. Elena (d'=2.0, c=+0.8)</button>
+        <button class="btn-small" id="preset-sam">Load Dr. Sam (d'=2.0, c=−0.6)</button>
+        <button class="btn-small" id="preset-upgrade">Upgraded Scanner (d'=3.0, c=0.0)</button>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <label for="lab-dp">Sensitivity <code>d'</code> <span class="val-badge" id="lab-dp-val">2.00</span></label>
+          <input type="range" id="lab-dp" min="0.0" max="4.0" step="0.1" value="2.0">
+        </div>
+        <div class="control">
+          <label for="lab-c">Criterion <code>c</code> <span class="val-badge" id="lab-c-val">0.80</span></label>
+          <input type="range" id="lab-c" min="-1.5" max="1.5" step="0.05" value="0.8">
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="metric-k">Hit Rate</span><span class="metric-v signal" id="lab-hr">57.9%</span></div>
+        <div class="metric"><span class="metric-k">False Alarm</span><span class="metric-v noise" id="lab-far">3.6%</span></div>
+        <div class="metric"><span class="metric-k">z(HR) − z(FAR)</span><span class="metric-v" id="lab-dp-check">2.00</span></div>
+        <div class="metric"><span class="metric-k">Cutoff x<sub>c</sub></span><span class="metric-v" id="lab-xc">1.80</span></div>
+      </div>
+    </div>
+
+    <div class="quiz" data-recall="r1">
+      <div class="quiz-label">Check · Free recall</div>
+      <p class="quiz-q">In your own words (2–3 sentences), explain mathematically why subtracting <code>z(FAR)</code> from <code>z(HR)</code> isolates true sensitivity from where the doctor placed the cutoff.</p>
+      <textarea class="recall-box" placeholder="Write your explanation before revealing the model answer..."></textarea>
+      <div class="btn-row">
+        <button class="btn-small reveal-btn">Reveal model answer</button>
+      </div>
+      <div class="model-answer">
+        <strong>Model answer:</strong> Under equal-variance normal distributions, <code>z(HR) = d' − x<sub>c</sub></code> and <code>z(FAR) = −x<sub>c</sub></code>. Moving the cutoff <code>x<sub>c</sub></code> shifts both z-scores by the exact same amount in the same direction. When you subtract <code>z(HR) − z(FAR)</code>, the <code>−x<sub>c</sub></code> terms cancel out completely, leaving only <code>d'</code>—the pure distance between the noise and signal means in standard-deviation units.
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 5: LIKELIHOOD RATIO BETA -->
+  <section class="step" data-step="5">
+    <span class="step-tag">Step 5 of 8 · Likelihood Ratio β</span>
+    <h2>Measuring bias by comparing the two curve heights at the cutoff</h2>
+    <p>Criterion <code>c</code> measures cutoff position in horizontal standard deviations. When you want to know how strong a single borderline scan score <code>x<sub>c</sub></code> is as evidence for cancer versus healthy tissue, you compare the <strong>vertical heights</strong> of the two curves right at that cutoff.</p>
+    <p>That ratio of curve heights is called the <strong>likelihood ratio</strong>, written <code>β</code> (beta):</p>
+    <div class="formula">β = f<sub>S</sub>(x<sub>c</sub>) / f<sub>N</sub>(x<sub>c</sub>) &nbsp;&nbsp;=&nbsp;&nbsp; exp(d' · c)</div>
+    <p>Read <code>β</code> directly as an evidence threshold: <em>"How many times more likely must this borderline scan be to come from a real nodule than from healthy tissue before I call it positive?"</em></p>
+    <ul>
+      <li><code>β = 1</code>: curve heights are equal (<code>c = 0</code>). Calling positive requires only 1:1 evidence.</li>
+      <li><code>β &gt; 1</code>: signal curve stands taller than noise curve at the cutoff (<code>c &gt; 0</code>, conservative). Elena at <code>x<sub>c</sub> = 1.8</code> has <code>β = e<sup>2.0 × 0.8</sup> = 4.95</code> — she demands nearly 5× more signal density than noise density before sending a patient to biopsy.</li>
+      <li><code>β &lt; 1</code>: noise curve stands taller than signal curve at the cutoff (<code>c &lt; 0</code>, liberal). Sam at <code>x<sub>c</sub> = 0.4</code> has <code>β = e<sup>2.0 × (−0.6)</sup> = 0.30</code> — he flags a scan even when healthy tissue is 3.3× more likely at that exact score.</li>
+    </ul>
+    <p>Geometrically, <code>β</code> is also the exact <strong>slope of the tangent line</strong> to the ROC curve at that operating point. This slope connection is what lets us find the mathematically optimal cutoff in the next step.</p>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 4. Likelihood ratio β compares f<sub>S</sub>(x<sub>c</sub>) to f<sub>N</sub>(x<sub>c</sub>) right at the cutoff</div>
+      <div class="scroll-wrap">
+        <svg id="fig-beta" viewBox="0 0 640 230" width="640" height="230" role="img" aria-label="Overlapping normal distributions with vertical markers showing curve heights f_S and f_N at the cutoff">
+          <title>Likelihood Ratio Beta at the Cutoff</title>
+          <desc>Shows the vertical height of the signal curve f_S(x_c) and noise curve f_N(x_c) at the active cutoff line, displaying their ratio beta = f_S(x_c) / f_N(x_c).</desc>
+          <g id="beta-layer"></g>
+        </svg>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <label for="beta-xc">Decision cutoff <code>x<sub>c</sub></code> (<code>d' = 2.0</code>) <span class="val-badge" id="beta-xc-val">1.80</span></label>
+          <input type="range" id="beta-xc" min="-0.8" max="2.8" step="0.05" value="1.8">
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="metric-k">Signal height f<sub>S</sub>(x<sub>c</sub>)</span><span class="metric-v signal" id="beta-fs">0.391</span></div>
+        <div class="metric"><span class="metric-k">Noise height f<sub>N</sub>(x<sub>c</sub>)</span><span class="metric-v noise" id="beta-fn">0.079</span></div>
+        <div class="metric"><span class="metric-k">Likelihood ratio β</span><span class="metric-v" id="beta-val">4.95</span></div>
+        <div class="metric"><span class="metric-k">Criterion c</span><span class="metric-v" id="beta-c">+0.80</span></div>
+      </div>
+    </div>
+
+    <div class="quiz" data-quiz="q3">
+      <div class="quiz-label">Check · Multiple choice</div>
+      <p class="quiz-q">A radiologist operates at a cutoff where <code>β = 0.25</code>. What does that value mean for a borderline scan scoring exactly at the cutoff <code>x<sub>c</sub></code>?</p>
+      <div class="options">
+        <button class="opt-btn" data-ok="false" data-why="β is a ratio of probability densities f_S/f_N, not the hit rate. A hit rate of 25% would be a very conservative cutoff, the opposite of β = 0.25.">The doctor detects exactly one quarter of all nodules.</button>
+        <button class="opt-btn" data-ok="false" data-why="β compares likelihood ratios, not the fraction of healthy people who get flagged. That fraction is the False Alarm Rate (FAR).">Exactly one quarter of healthy scans get flagged positive.</button>
+        <button class="opt-btn" data-ok="true" data-why="Correct! β = f_S(x_c) / f_N(x_c) = 0.25 means healthy tissue is 4 times more likely than a nodule to produce that exact score, yet the doctor still flags it positive (liberal criterion).">Noise is four times more likely than signal here.</button>
+        <button class="opt-btn" data-ok="false" data-why="When β = 0.25, c = ln(0.25) / d', which is negative (liberal), not zero.">The cutoff sits right at the neutral midpoint c = 0.</button>
+      </div>
+      <div class="feedback"></div>
+    </div>
+  </section>
+
+  <!-- STEP 6: OPTIMAL THRESHOLD UNDER COSTS & BASE RATES -->
+  <section class="step" data-step="6">
+    <span class="step-tag">Step 6 of 8 · Optimal Threshold</span>
+    <h2>Set β* to balance base-rate odds against error costs</h2>
+    <p>Every error has a real cost. Missing a malignant nodule (<code>C<sub>miss</sub></code>) delays cancer treatment and can cost a life. Triggering a false-alarm biopsy (<code>C<sub>FA</sub></code>) causes bleeding risk, anxiety, and procedure cost.</p>
+    <p>The total expected loss per patient combines the probability of each state of truth, the error rate for that state, and the cost of that error:</p>
+    <div class="formula">E[Loss] = P(S) · (1 − HR) · C<sub>miss</sub> + P(N) · FAR · C<sub>FA</sub></div>
+    <p>To find the cutoff <code>x<sub>c</sub>*</code> that minimizes expected loss, take the derivative with respect to <code>x<sub>c</sub></code> and set it equal to zero. A tiny nudge to the right adds <code>P(S) · f<sub>S</sub>(x<sub>c</sub>) · C<sub>miss</sub></code> in expected miss cost and saves <code>P(N) · f<sub>N</sub>(x<sub>c</sub>) · C<sub>FA</sub></code> in expected false-alarm cost. At the minimum, those two marginal forces balance exactly:</p>
+    <div class="formula">β* = [ P(N) / P(S) ] · [ C<sub>FA</sub> / C<sub>miss</sub> ]</div>
+    <p>Then convert <code>β*</code> straight into your optimal criterion and cutoff (when equal-variance normal assumptions hold):</p>
+    <div class="formula">c* = ln(β*) / d' &nbsp;&nbsp;&nbsp;and&nbsp;&nbsp;&nbsp; x<sub>c</sub>* = d'/2 + c*</div>
+    <p>Notice the clean causal rule: <strong>you need a stricter cutoff (higher <code>β*</code>)</strong> when nodules are rarer (larger <code>P(N)/P(S)</code>) or when biopsies get more expensive (larger <code>C<sub>FA</sub>/C<sub>miss</sub></code>). You need a <strong>looser cutoff (lower <code>β*</code>)</strong> when nodules are common or when missing a cancer grows more costly.</p>
+
+    <div class="callout assumption">
+      <span class="callout-label">Hidden assumptions</span>
+      This optimal formula assumes (1) you know the true base rate <code>P(S)</code> of the group being scanned, (2) hits and correct rejections have zero error cost (if they carry rewards or costs, replace <code>C<sub>FA</sub></code> with <code>V<sub>CR</sub> − C<sub>FA</sub></code> and <code>C<sub>miss</sub></code> with <code>V<sub>H</sub> − C<sub>miss</sub></code>), and (3) expected loss scales linearly with number of errors.
+    </div>
+
+    <div class="worked">
+      <div class="worked-title">Worked example · Routine screening vs. oncology triage (d' = 2.0)</div>
+      <p>Suppose missing a cancer costs 10× more than a false-alarm biopsy: <code>C<sub>miss</sub> = 10</code>, <code>C<sub>FA</sub> = 1</code>.</p>
+      <ul>
+        <li><strong>Routine screening (<code>P(S) = 0.05</code>, <code>P(N) = 0.95</code>):</strong><br>
+            <code>β* = (0.95 / 0.05) × (1 / 10) = 19 × 0.1 = 1.90</code>.<br>
+            <code>c* = ln(1.90) / 2.0 = +0.32</code> → optimal cutoff <code>x<sub>c</sub>* = 1.32</code>.</li>
+        <li><strong>Oncology triage (<code>P(S) = 0.30</code>, <code>P(N) = 0.70</code>):</strong><br>
+            <code>β* = (0.70 / 0.30) × (1 / 10) = 2.33 × 0.1 = 0.23</code>.<br>
+            <code>c* = ln(0.23) / 2.0 = −0.73</code> → optimal cutoff <code>x<sub>c</sub>* = 0.27</code>.</li>
+      </ul>
+      <p style="margin-bottom:0;">Same doctors. Same CT scanner. Same error costs. Changing only the patient group's base rate flips the optimal stance from conservative (<code>+0.32</code>) to liberal (<code>−0.73</code>).</p>
+    </div>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 5. Optimal cutoff recalibration simulator (compare your cutoff vs. β*)</div>
+      <div class="scroll-wrap">
+        <svg id="fig-opt-lab" viewBox="0 0 640 225" width="640" height="225" role="img" aria-label="Expected loss curve across cutoff positions comparing current cutoff to optimal beta-star cutoff">
+          <title>Expected Loss Curve and Optimal Cutoff</title>
+          <desc>Plots expected loss per 1,000 patients as a function of cutoff x_c. Marks the theoretical minimum x_c-star in teal and the user's current cutoff in amber.</desc>
+          <g id="opt-lab-layer"></g>
+        </svg>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <label for="opt-prev">Prevalence <code>P(S)</code> <span class="val-badge" id="opt-prev-val">5%</span></label>
+          <input type="range" id="opt-prev" min="1" max="50" step="1" value="5">
+        </div>
+        <div class="control">
+          <label for="opt-cmiss">Cost of Miss <code>C<sub>miss</sub></code> <span class="val-badge" id="opt-cmiss-val">10</span></label>
+          <input type="range" id="opt-cmiss" min="1" max="25" step="1" value="10">
+        </div>
+        <div class="control">
+          <label for="opt-cfa">Cost of False Alarm <code>C<sub>FA</sub></code> <span class="val-badge" id="opt-cfa-val">1.0</span></label>
+          <input type="range" id="opt-cfa" min="0.2" max="5.0" step="0.2" value="1.0">
+        </div>
+        <div class="control">
+          <label for="opt-curr">Your current cutoff <code>x<sub>c</sub></code> <span class="val-badge" id="opt-curr-val">1.00</span></label>
+          <input type="range" id="opt-curr" min="-1.0" max="3.0" step="0.05" value="1.0">
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="metric-k">Optimal β*</span><span class="metric-v signal" id="opt-beta">1.90</span></div>
+        <div class="metric"><span class="metric-k">Optimal x<sub>c</sub>*</span><span class="metric-v signal" id="opt-xcstar">1.32</span></div>
+        <div class="metric"><span class="metric-k">Min loss / 1,000</span><span class="metric-v signal" id="opt-minloss">216</span></div>
+        <div class="metric"><span class="metric-k">Your loss / 1,000</span><span class="metric-v noise" id="opt-currloss">230</span></div>
+      </div>
+      <p class="fig-caption">Fixed <code>d' = 2.0</code>. Notice how much extra loss occurs when your cutoff drifts away from <code>x<sub>c</sub>*</code>.</p>
+    </div>
+  </section>
+
+  <!-- STEP 7: RECALIBRATION PROCEDURE -->
+  <section class="step" data-step="7">
+    <span class="step-tag">Step 7 of 8 · Operational Procedure</span>
+    <h2>Five-step procedure to recalibrate a threshold when error costs change</h2>
+    <p>When a clinic adopts a safer biopsy needle (lowering <code>C<sub>FA</sub></code>) or introduces a new early-stage therapy (raising <code>C<sub>miss</sub></code>), do not guess a new cutoff by gut feel. Follow this five-step recalibration procedure in order:</p>
+
+    <div class="fig-card">
+      <div class="fig-title">Figure 6. Decision-threshold recalibration workflow</div>
+      <div class="scroll-wrap">
+        <svg viewBox="0 0 640 165" width="640" height="165" role="img" aria-label="Five-step orthogonal flowchart for recalibrating a decision threshold">
+          <title>Threshold Recalibration Flowchart</title>
+          <desc>Five connected boxes showing the sequence: 1 Measure HR and FAR, 2 Compute d-prime, 3 Compute new beta-star, 4 Derive new c-star and x_c-star, 5 Validate on holdout batch.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" style="color: var(--fb-signal);"/>
+            </marker>
+          </defs>
+          <!-- Row 1: Steps 1 -> 2 -> 3 -->
+          <rect x="10" y="16" width="180" height="54" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <text x="100" y="38" text-anchor="middle" font-weight="700">1. Audit baseline</text>
+          <text x="100" y="56" text-anchor="middle" class="svg-muted">Measure HR, FAR, P(S)</text>
+
+          <line x1="190" y1="43" x2="226" y2="43" stroke="var(--fb-signal)" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <rect x="230" y="16" width="180" height="54" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <text x="320" y="38" text-anchor="middle" font-weight="700">2. Lock sensitivity</text>
+          <text x="320" y="56" text-anchor="middle" class="svg-muted">d' = z(HR) − z(FAR)</text>
+
+          <line x1="410" y1="43" x2="446" y2="43" stroke="var(--fb-signal)" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <rect x="450" y="16" width="180" height="54" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-signal)" stroke-width="1.5"/>
+          <text x="540" y="38" text-anchor="middle" font-weight="700">3. New target β*</text>
+          <text x="540" y="56" text-anchor="middle" class="svg-muted">[P(N)/P(S)]·[C_FA/C_miss]</text>
+
+          <!-- Orthogonal connector from 3 down to 4 -->
+          <path d="M 540 70 L 540 84 L 195 84 L 195 96" fill="none" stroke="var(--fb-signal)" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- Row 2: Steps 4 -> 5 -->
+          <rect x="85" y="100" width="220" height="54" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-signal)" stroke-width="1.5"/>
+          <text x="195" y="122" text-anchor="middle" font-weight="700">4. Compute new cutoff</text>
+          <text x="195" y="140" text-anchor="middle" class="svg-muted">c* = ln(β*)/d',  x_c* = d'/2 + c*</text>
+
+          <line x1="305" y1="127" x2="345" y2="127" stroke="var(--fb-signal)" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <rect x="350" y="100" width="220" height="54" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <text x="460" y="122" text-anchor="middle" font-weight="700">5. Validate &amp; monitor</text>
+          <text x="460" y="140" text-anchor="middle" class="svg-muted">Check actual HR/FAR &amp; drift</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="worked">
+      <div class="worked-title">Worked example · Safer needle biopsy lowers C<sub>FA</sub> from 1.0 to 0.4</div>
+      <p>Dr. Elena's routine screening clinic has <code>P(S) = 0.05</code>, <code>P(N) = 0.95</code>, and <code>C<sub>miss</sub> = 10</code>. A new fine-needle biopsy lowers patient risk and cost so <code>C<sub>FA</sub></code> drops from <code>1.0</code> to <code>0.4</code>:</p>
+      <ol>
+        <li><strong>Audit baseline:</strong> Elena's previous verified batch confirmed <code>HR = 57.9%</code> and <code>FAR = 3.6%</code>.</li>
+        <li><strong>Lock sensitivity:</strong> <code>d' = z(0.579) − z(0.036) = 0.20 − (−1.80) = 2.00</code>. (The biopsy changed error cost, not scan quality.)</li>
+        <li><strong>Compute new <code>β*</code>:</strong> <code>β* = (0.95 / 0.05) × (0.4 / 10) = 19 × 0.04 = 0.76</code> (down from <code>1.90</code>).</li>
+        <li><strong>Compute new cutoff:</strong> <code>c* = ln(0.76) / 2.0 = −0.137</code>. New cutoff <code>x<sub>c</sub>* = 1.0 − 0.137 = 0.86</code> (down from <code>1.32</code>). Predicted rates: <code>HR = 87.2%</code>, <code>FAR = 19.4%</code>.</li>
+        <li><strong>Validate &amp; monitor:</strong> Run the new cutoff on a holdout batch of verified cases. Confirm observed <code>HR</code> and <code>FAR</code> match the prediction and check that <code>d'</code> has not drifted.</li>
+      </ol>
+    </div>
+
+    <div class="quiz" data-recall="r2">
+      <div class="quiz-label">Check · Free recall</div>
+      <p class="quiz-q">A clinic adopts a new screening protocol where missing a condition is now <strong>twice as costly</strong> as before, while <code>d'</code>, <code>P(S)</code>, and <code>C<sub>FA</sub></code> stay the same. State what happens to <code>β*</code>, <code>c*</code>, <code>HR</code>, and <code>FAR</code>.</p>
+      <textarea class="recall-box" placeholder="Write your answer for all four quantities..."></textarea>
+      <div class="btn-row">
+        <button class="btn-small reveal-btn">Reveal model answer</button>
+      </div>
+      <div class="model-answer">
+        <strong>Model answer:</strong> Because <code>C<sub>miss</sub></code> doubles in the denominator of <code>β* = [P(N)/P(S)]·[C<sub>FA</sub>/C<sub>miss</sub>]</code>, <strong><code>β*</code> is cut in half</strong>. Therefore <strong><code>c* = ln(β*)/d'</code> decreases</strong> by <code>ln(2)/d'</code> (the cutoff shifts left toward a more liberal stance). Shifting left raises <strong>both <code>HR</code> (fewer misses) and <code>FAR</code> (more false alarms)</strong> along the same fixed ROC curve.
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 8: SUMMARY -->
+  <section class="step" data-step="8">
+    <div class="done-banner">
+      <div class="done-tick" aria-hidden="true">✓</div>
+      <div>
+        <strong>Lesson complete.</strong><br>
+        <span style="font-size:14px; color: var(--fb-muted);">Estimated reading time reached ~20 minutes. Stand up for a 3 to 5 minute break before applying this to a real dataset.</span>
+      </div>
+    </div>
+
+    <span class="step-tag">Summary</span>
+    <h2>What you now know</h2>
+    <ul>
+      <li><strong>Four outcomes, two rates:</strong> Crossing noisy truth (<code>S</code> / <code>N</code>) with a binary cutoff <code>x<sub>c</sub></code> creates Hits, Misses, False Alarms, and Correct Rejections, completely summarized by <code>HR</code> and <code>FAR</code>.</li>
+      <li><strong>Cutoff moves along the arc:</strong> Shifting <code>c = x<sub>c</sub> − d'/2</code> trades misses directly against false alarms on one fixed ROC curve without changing diagnostic skill.</li>
+      <li><strong>Sensitivity cancels the cutoff:</strong> <code>d' = z(HR) − z(FAR)</code> isolates the horizontal separation between signal and noise distributions (under the equal-variance Gaussian assumption).</li>
+      <li><strong>Likelihood ratio measures local evidence:</strong> <code>β = f<sub>S</sub>(x<sub>c</sub>) / f<sub>N</sub>(x<sub>c</sub>) = exp(d' · c)</code> equals the ROC tangent slope at the cutoff.</li>
+      <li><strong>Optimal threshold formula:</strong> Minimize expected loss by setting <code>β* = [P(N)/P(S)] · [C<sub>FA</sub>/C<sub>miss</sub>]</code>, then compute <code>c* = ln(β*)/d'</code> and <code>x<sub>c</sub>* = d'/2 + c*</code>, and validate on a holdout batch.</li>
+    </ul>
+
+    <div class="card">
+      <div class="quiz-label">Quick reference formulas</div>
+      <div class="formula" style="margin:6px 0;">d' = z(HR) − z(FAR) &nbsp;&nbsp;|&nbsp;&nbsp; c = −½[z(HR) + z(FAR)] = x<sub>c</sub> − d'/2</div>
+      <div class="formula" style="margin:6px 0;">β = exp(d' · c) &nbsp;&nbsp;|&nbsp;&nbsp; β* = [P(N)/P(S)] · [C<sub>FA</sub>/C<sub>miss</sub>]</div>
+      <div class="formula" style="margin:6px 0;">c* = ln(β*) / d' &nbsp;&nbsp;|&nbsp;&nbsp; x<sub>c</sub>* = d'/2 + c*</div>
+    </div>
+  </section>
+
+  <nav class="nav-footer" aria-label="Lesson navigation">
+    <button class="nav-btn" id="btn-back" disabled>← Back</button>
+    <button class="nav-btn primary" id="btn-next">Continue →</button>
+  </nav>
+</div>
+
+<script>
+(function () {
+  // ===== Math helpers (exact normal PDF / CDF / inverse CDF) =====
+  var SQRT2 = Math.SQRT2;
+  var INV_SQRT_2PI = 1 / Math.sqrt(2 * Math.PI);
+
+  function normPDF(x, mu) {
+    var z = x - (mu || 0);
+    return INV_SQRT_2PI * Math.exp(-0.5 * z * z);
+  }
+
+  // Abramowitz & Stegun 7.1.26 erf approximation (max error < 1.5e-7)
+  function erf(x) {
+    var sign = x < 0 ? -1 : 1;
+    x = Math.abs(x);
+    var t = 1 / (1 + 0.3275911 * x);
+    var y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return sign * y;
+  }
+
+  function normCDF(x) {
+    return 0.5 * (1 + erf(x / SQRT2));
+  }
+
+  function upperTail(x, mu) {
+    return 1 - normCDF(x - (mu || 0));
+  }
+
+  function pct(v) {
+    return (v * 100).toFixed(1) + '%';
+  }
+
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (var k in attrs) {
+      el.setAttribute(k, attrs[k]);
+    }
+    return el;
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  // Reusable distribution plotter inside an SVG group
+  function drawDistributions(g, opts) {
+    var x0 = opts.x0, y0 = opts.y0, w = opts.w, h = opts.h;
+    var xMin = -3.2, xMax = 5.6;
+    var yMax = 0.44;
+    var dp = opts.dp;
+    var xc = opts.xc;
+
+    function sx(x) { return x0 + ((x - xMin) / (xMax - xMin)) * w; }
+    function sy(y) { return y0 + h - (y / yMax) * h; }
+
+    // Shade regions if requested
+    if (opts.shade) {
+      // Hit area: right of xc under signal curve
+      var dHit = 'M ' + sx(Math.max(xc, xMin)).toFixed(1) + ' ' + sy(0).toFixed(1);
+      for (var x = Math.max(xc, xMin); x <= xMax; x += 0.08) {
+        dHit += ' L ' + sx(x).toFixed(1) + ' ' + sy(normPDF(x, dp)).toFixed(1);
+      }
+      dHit += ' L ' + sx(xMax).toFixed(1) + ' ' + sy(0).toFixed(1) + ' Z';
+      g.appendChild(svgEl('path', { d: dHit, fill: 'var(--fb-signal-soft)' }));
+
+      // False alarm area: right of xc under noise curve
+      var dFA = 'M ' + sx(Math.max(xc, xMin)).toFixed(1) + ' ' + sy(0).toFixed(1);
+      for (var xn = Math.max(xc, xMin); xn <= xMax; xn += 0.08) {
+        dFA += ' L ' + sx(xn).toFixed(1) + ' ' + sy(normPDF(xn, 0)).toFixed(1);
+      }
+      dFA += ' L ' + sx(xMax).toFixed(1) + ' ' + sy(0).toFixed(1) + ' Z';
+      g.appendChild(svgEl('path', { d: dFA, fill: 'var(--fb-noise-soft)' }));
+    }
+
+    // Baseline axis
+    g.appendChild(svgEl('line', {
+      x1: x0, y1: sy(0), x2: x0 + w, y2: sy(0),
+      stroke: 'var(--fb-border)', 'stroke-width': 1.5
+    }));
+
+    // Tick marks
+    for (var tk = -2; tk <= 5; tk++) {
+      var tx = sx(tk);
+      g.appendChild(svgEl('line', {
+        x1: tx, y1: sy(0), x2: tx, y2: sy(0) + 5,
+        stroke: 'var(--fb-border)', 'stroke-width': 1
+      }));
+      var tLbl = svgEl('text', {
+        x: tx, y: sy(0) + 18, 'text-anchor': 'middle', 'class': 'svg-muted'
+      });
+      tLbl.textContent = String(tk);
+      g.appendChild(tLbl);
+    }
+
+    // Noise curve N(0, 1)
+    var pN = '';
+    for (var i = xMin; i <= xMax; i += 0.08) {
+      pN += (i === xMin ? 'M ' : ' L ') + sx(i).toFixed(1) + ' ' + sy(normPDF(i, 0)).toFixed(1);
+    }
+    g.appendChild(svgEl('path', {
+      d: pN, fill: 'none', stroke: 'var(--fb-noise)', 'stroke-width': 2.2
+    }));
+
+    // Signal curve N(d', 1)
+    var pS = '';
+    for (var j = xMin; j <= xMax; j += 0.08) {
+      pS += (j === xMin ? 'M ' : ' L ') + sx(j).toFixed(1) + ' ' + sy(normPDF(j, dp)).toFixed(1);
+    }
+    g.appendChild(svgEl('path', {
+      d: pS, fill: 'none', stroke: 'var(--fb-signal)', 'stroke-width': 2.2
+    }));
+
+    // Curve peak labels
+    var lblN = svgEl('text', {
+      x: sx(0), y: sy(normPDF(0, 0)) - 8, 'text-anchor': 'middle',
+      fill: 'var(--fb-noise)', 'font-weight': '700'
+    });
+    lblN.textContent = 'Noise (N)';
+    g.appendChild(lblN);
+
+    var lblS = svgEl('text', {
+      x: sx(dp), y: sy(normPDF(dp, dp)) - 8, 'text-anchor': 'middle',
+      fill: 'var(--fb-signal)', 'font-weight': '700'
+    });
+    lblS.textContent = 'Signal (S)';
+    g.appendChild(lblS);
+
+    // Cutoff line
+    var cpx = sx(Math.max(xMin, Math.min(xMax, xc)));
+    g.appendChild(svgEl('line', {
+      x1: cpx, y1: y0 - 2, x2: cpx, y2: sy(0),
+      stroke: 'var(--foreground, var(--fb-fg))', 'stroke-width': 2, 'stroke-dasharray': '5,4'
+    }));
+
+    var lblC = svgEl('text', {
+      x: cpx, y: y0 + h + 34, 'text-anchor': 'middle', 'font-weight': '700'
+    });
+    lblC.textContent = 'x_c = ' + xc.toFixed(2);
+    g.appendChild(lblC);
+
+    // Return helpers for overlays (like beta dots)
+    return { sx: sx, sy: sy };
+  }
+
+  function drawROC(g, opts) {
+    var x0 = opts.x0, y0 = opts.y0, size = opts.size;
+    var dp = opts.dp, xc = opts.xc;
+
+    function sx(far) { return x0 + far * size; }
+    function sy(hr) { return y0 + size - hr * size; }
+
+    // Box
+    g.appendChild(svgEl('rect', {
+      x: x0, y: y0, width: size, height: size,
+      fill: 'var(--fb-surface-alt)', stroke: 'var(--fb-border)', 'stroke-width': 1.2
+    }));
+
+    // Diagonal chance line
+    g.appendChild(svgEl('line', {
+      x1: sx(0), y1: sy(0), x2: sx(1), y2: sy(1),
+      stroke: 'var(--fb-border)', 'stroke-width': 1.5, 'stroke-dasharray': '4,4'
+    }));
+
+    // ROC arc
+    var p = '';
+    for (var k = -4.5; k <= 6.5; k += 0.12) {
+      var far = upperTail(k, 0);
+      var hr = upperTail(k, dp);
+      p += (k === -4.5 ? 'M ' : ' L ') + sx(far).toFixed(1) + ' ' + sy(hr).toFixed(1);
+    }
+    g.appendChild(svgEl('path', {
+      d: p, fill: 'none', stroke: 'var(--fb-signal)', 'stroke-width': 2.4
+    }));
+
+    // Active operating point
+    var curFar = upperTail(xc, 0);
+    var curHr = upperTail(xc, dp);
+    g.appendChild(svgEl('line', {
+      x1: sx(curFar), y1: sy(0), x2: sx(curFar), y2: sy(curHr),
+      stroke: 'var(--fb-noise)', 'stroke-width': 1.2, 'stroke-dasharray': '3,3'
+    }));
+    g.appendChild(svgEl('line', {
+      x1: sx(0), y1: sy(curHr), x2: sx(curFar), y2: sy(curHr),
+      stroke: 'var(--fb-signal)', 'stroke-width': 1.2, 'stroke-dasharray': '3,3'
+    }));
+    g.appendChild(svgEl('circle', {
+      cx: sx(curFar), cy: sy(curHr), r: 5.5,
+      fill: 'var(--fb-noise)', stroke: 'var(--fb-surface)', 'stroke-width': 2
+    }));
+
+    // Axis labels
+    var lblX = svgEl('text', {
+      x: x0 + size / 2, y: y0 + size + 24, 'text-anchor': 'middle', 'class': 'svg-muted'
+    });
+    lblX.textContent = 'FAR (0 → 1)';
+    g.appendChild(lblX);
+
+    var lblY = svgEl('text', {
+      x: x0 + size / 2, y: y0 - 8, 'text-anchor': 'middle', 'font-weight': '700'
+    });
+    lblY.textContent = 'ROC curve (d\' = ' + dp.toFixed(1) + ')';
+    g.appendChild(lblY);
+
+    var l0 = svgEl('text', { x: x0 - 4, y: y0 + size + 2, 'text-anchor': 'end', 'class': 'svg-muted' });
+    l0.textContent = '0';
+    g.appendChild(l0);
+
+    var l1 = svgEl('text', { x: x0 - 4, y: y0 + 10, 'text-anchor': 'end', 'class': 'svg-muted' });
+    l1.textContent = '1';
+    g.appendChild(l1);
+  }
+
+  // ===== Figure 1: Basic SDT =====
+  var basicXc = document.getElementById('basic-xc');
+  var basicLayer = document.getElementById('basic-layer');
+  function updateBasic() {
+    var xc = parseFloat(basicXc.value);
+    var dp = 2.0;
+    var hr = upperTail(xc, dp);
+    var far = upperTail(xc, 0);
+    document.getElementById('basic-xc-val').textContent = xc.toFixed(2);
+    document.getElementById('basic-hr').textContent = pct(hr);
+    document.getElementById('basic-miss').textContent = pct(1 - hr);
+    document.getElementById('basic-far').textContent = pct(far);
+    document.getElementById('basic-cr').textContent = pct(1 - far);
+    clearEl(basicLayer);
+    drawDistributions(basicLayer, { x0: 26, y0: 28, w: 588, h: 175, dp: dp, xc: xc, shade: true });
+    var negLbl = svgEl('text', { x: 40, y: 24, 'class': 'svg-muted' });
+    negLbl.textContent = '← Say Negative';
+    basicLayer.appendChild(negLbl);
+    var posLbl = svgEl('text', { x: 600, y: 24, 'text-anchor': 'end', 'class': 'svg-muted' });
+    posLbl.textContent = 'Say Positive →';
+    basicLayer.appendChild(posLbl);
+  }
+  basicXc.addEventListener('input', updateBasic);
+  updateBasic();
+
+  // ===== Figure 2: Cutoff vs ROC =====
+  var tradeXc = document.getElementById('trade-xc');
+  var tradeLayer = document.getElementById('roc-tradeoff-layer');
+  function updateTrade() {
+    var xc = parseFloat(tradeXc.value);
+    var dp = 2.0;
+    var c = xc - dp / 2;
+    var hr = upperTail(xc, dp);
+    var far = upperTail(xc, 0);
+    document.getElementById('trade-xc-val').textContent = xc.toFixed(2);
+    document.getElementById('trade-c').textContent = (c >= 0 ? '+' : '') + c.toFixed(2);
+    document.getElementById('trade-hr').textContent = pct(hr);
+    document.getElementById('trade-far').textContent = pct(far);
+    document.getElementById('trade-stance').textContent =
+      Math.abs(c) < 0.08 ? 'Neutral' : (c > 0 ? 'Conservative' : 'Liberal');
+    clearEl(tradeLayer);
+    drawDistributions(tradeLayer, { x0: 18, y0: 30, w: 375, h: 168, dp: dp, xc: xc, shade: true });
+    drawROC(tradeLayer, { x0: 432, y0: 30, size: 170, dp: dp, xc: xc });
+  }
+  tradeXc.addEventListener('input', updateTrade);
+  updateTrade();
+
+  // ===== Figure 3: Sensitivity d' Lab =====
+  var labDp = document.getElementById('lab-dp');
+  var labC = document.getElementById('lab-c');
+  var labLayer = document.getElementById('dprime-lab-layer');
+  function updateLab() {
+    var dp = parseFloat(labDp.value);
+    var c = parseFloat(labC.value);
+    var xc = dp / 2 + c;
+    var hr = upperTail(xc, dp);
+    var far = upperTail(xc, 0);
+    document.getElementById('lab-dp-val').textContent = dp.toFixed(2);
+    document.getElementById('lab-c-val').textContent = (c >= 0 ? '+' : '') + c.toFixed(2);
+    document.getElementById('lab-hr').textContent = pct(hr);
+    document.getElementById('lab-far').textContent = pct(far);
+    document.getElementById('lab-dp-check').textContent = dp.toFixed(2);
+    document.getElementById('lab-xc').textContent = xc.toFixed(2);
+    clearEl(labLayer);
+    drawDistributions(labLayer, { x0: 18, y0: 30, w: 375, h: 168, dp: dp, xc: xc, shade: true });
+    drawROC(labLayer, { x0: 432, y0: 30, size: 170, dp: dp, xc: xc });
+  }
+  labDp.addEventListener('input', updateLab);
+  labC.addEventListener('input', updateLab);
+  document.getElementById('preset-elena').addEventListener('click', function () {
+    labDp.value = '2.0'; labC.value = '0.8'; updateLab();
+  });
+  document.getElementById('preset-sam').addEventListener('click', function () {
+    labDp.value = '2.0'; labC.value = '-0.6'; updateLab();
+  });
+  document.getElementById('preset-upgrade').addEventListener('click', function () {
+    labDp.value = '3.0'; labC.value = '0.0'; updateLab();
+  });
+  updateLab();
+
+  // ===== Figure 4: Likelihood ratio β =====
+  var betaXc = document.getElementById('beta-xc');
+  var betaLayer = document.getElementById('beta-layer');
+  function updateBeta() {
+    var xc = parseFloat(betaXc.value);
+    var dp = 2.0;
+    var c = xc - dp / 2;
+    var fs = normPDF(xc, dp);
+    var fn = normPDF(xc, 0);
+    var beta = fs / fn;
+    document.getElementById('beta-xc-val').textContent = xc.toFixed(2);
+    document.getElementById('beta-fs').textContent = fs.toFixed(3);
+    document.getElementById('beta-fn').textContent = fn.toFixed(3);
+    document.getElementById('beta-val').textContent = beta >= 10 ? beta.toFixed(1) : beta.toFixed(2);
+    document.getElementById('beta-c').textContent = (c >= 0 ? '+' : '') + c.toFixed(2);
+    clearEl(betaLayer);
+    var map = drawDistributions(betaLayer, { x0: 26, y0: 26, w: 588, h: 160, dp: dp, xc: xc, shade: false });
+    var cx = map.sx(xc);
+    var ys = map.sy(fs);
+    var yn = map.sy(fn);
+    // Horizontal orthogonal ticks to heights
+    betaLayer.appendChild(svgEl('line', {
+      x1: cx, y1: ys, x2: cx + 22, y2: ys,
+      stroke: 'var(--fb-signal)', 'stroke-width': 1.6
+    }));
+    betaLayer.appendChild(svgEl('circle', {
+      cx: cx, cy: ys, r: 4.5, fill: 'var(--fb-signal)'
+    }));
+    var ts = svgEl('text', { x: cx + 26, y: ys + 4, fill: 'var(--fb-signal)', 'font-weight': '700' });
+    ts.textContent = 'f_S = ' + fs.toFixed(3);
+    betaLayer.appendChild(ts);
+
+    betaLayer.appendChild(svgEl('line', {
+      x1: cx, y1: yn, x2: cx - 22, y2: yn,
+      stroke: 'var(--fb-noise)', 'stroke-width': 1.6
+    }));
+    betaLayer.appendChild(svgEl('circle', {
+      cx: cx, cy: yn, r: 4.5, fill: 'var(--fb-noise)'
+    }));
+    var tn = svgEl('text', { x: cx - 26, y: yn + 4, 'text-anchor': 'end', fill: 'var(--fb-noise)', 'font-weight': '700' });
+    tn.textContent = 'f_N = ' + fn.toFixed(3);
+    betaLayer.appendChild(tn);
+  }
+  betaXc.addEventListener('input', updateBeta);
+  updateBeta();
+
+  // ===== Figure 5: Optimal Threshold Loss Lab =====
+  var optPrev = document.getElementById('opt-prev');
+  var optCmiss = document.getElementById('opt-cmiss');
+  var optCfa = document.getElementById('opt-cfa');
+  var optCurr = document.getElementById('opt-curr');
+  var optLayer = document.getElementById('opt-lab-layer');
+
+  function expectedLoss(xc, dp, pS, cMiss, cFA) {
+    var miss = 1 - upperTail(xc, dp);
+    var far = upperTail(xc, 0);
+    return 1000 * (pS * miss * cMiss + (1 - pS) * far * cFA);
+  }
+
+  function updateOpt() {
+    var dp = 2.0;
+    var pS = parseFloat(optPrev.value) / 100;
+    var pN = 1 - pS;
+    var cMiss = parseFloat(optCmiss.value);
+    var cFA = parseFloat(optCfa.value);
+    var xcCurr = parseFloat(optCurr.value);
+
+    var betaStar = (pN / pS) * (cFA / cMiss);
+    var cStar = Math.log(betaStar) / dp;
+    var xcStar = dp / 2 + cStar;
+
+    var minLoss = expectedLoss(xcStar, dp, pS, cMiss, cFA);
+    var currLoss = expectedLoss(xcCurr, dp, pS, cMiss, cFA);
+
+    document.getElementById('opt-prev-val').textContent = Math.round(pS * 100) + '%';
+    document.getElementById('opt-cmiss-val').textContent = String(cMiss);
+    document.getElementById('opt-cfa-val').textContent = cFA.toFixed(1);
+    document.getElementById('opt-curr-val').textContent = xcCurr.toFixed(2);
+    document.getElementById('opt-beta').textContent = betaStar >= 10 ? betaStar.toFixed(1) : betaStar.toFixed(2);
+    document.getElementById('opt-xcstar').textContent = xcStar.toFixed(2);
+    document.getElementById('opt-minloss').textContent = Math.round(minLoss);
+    document.getElementById('opt-currloss').textContent = Math.round(currLoss);
+
+    clearEl(optLayer);
+    var x0 = 56, y0 = 26, w = 556, h = 152;
+    var xMin = -1.2, xMax = 3.2;
+
+    var samples = [];
+    var yMax = 1;
+    for (var x = xMin; x <= xMax; x += 0.06) {
+      var l = expectedLoss(x, dp, pS, cMiss, cFA);
+      samples.push([x, l]);
+      if (l > yMax) yMax = l;
+    }
+    var yMin = 0;
+
+    function sx(v) { return x0 + ((v - xMin) / (xMax - xMin)) * w; }
+    function sy(v) { return y0 + h - ((v - yMin) / (yMax - yMin)) * h; }
+
+    // Axes
+    optLayer.appendChild(svgEl('line', {
+      x1: x0, y1: y0 + h, x2: x0 + w, y2: y0 + h,
+      stroke: 'var(--fb-border)', 'stroke-width': 1.5
+    }));
+    optLayer.appendChild(svgEl('line', {
+      x1: x0, y1: y0, x2: x0, y2: y0 + h,
+      stroke: 'var(--fb-border)', 'stroke-width': 1.5
+    }));
+
+    // X ticks
+    for (var tk = -1; tk <= 3; tk++) {
+      var tx = sx(tk);
+      var tEl = svgEl('text', { x: tx, y: y0 + h + 18, 'text-anchor': 'middle', 'class': 'svg-muted' });
+      tEl.textContent = String(tk);
+      optLayer.appendChild(tEl);
+    }
+    var xAxisTitle = svgEl('text', { x: x0 + w / 2, y: y0 + h + 36, 'text-anchor': 'middle', 'class': 'svg-muted' });
+    xAxisTitle.textContent = 'Cutoff x_c';
+    optLayer.appendChild(xAxisTitle);
+
+    var yAxisMax = svgEl('text', { x: x0 - 8, y: y0 + 10, 'text-anchor': 'end', 'class': 'svg-muted' });
+    yAxisMax.textContent = Math.round(yMax);
+    optLayer.appendChild(yAxisMax);
+
+    var yAxisMin = svgEl('text', { x: x0 - 8, y: y0 + h, 'text-anchor': 'end', 'class': 'svg-muted' });
+    yAxisMin.textContent = '0';
+    optLayer.appendChild(yAxisMin);
+
+    // Loss curve
+    var d = '';
+    for (var i = 0; i < samples.length; i++) {
+      d += (i === 0 ? 'M ' : ' L ') + sx(samples[i][0]).toFixed(1) + ' ' + sy(samples[i][1]).toFixed(1);
+    }
+    optLayer.appendChild(svgEl('path', {
+      d: d, fill: 'none', stroke: 'var(--foreground, var(--fb-fg))', 'stroke-width': 2
+    }));
+
+    // Optimal marker
+    var clampedStar = Math.max(xMin, Math.min(xMax, xcStar));
+    var optPx = sx(clampedStar);
+    var optPy = sy(expectedLoss(clampedStar, dp, pS, cMiss, cFA));
+    optLayer.appendChild(svgEl('line', {
+      x1: optPx, y1: optPy, x2: optPx, y2: y0 + h,
+      stroke: 'var(--fb-signal)', 'stroke-width': 1.8, 'stroke-dasharray': '4,3'
+    }));
+    optLayer.appendChild(svgEl('circle', {
+      cx: optPx, cy: optPy, r: 5.5, fill: 'var(--fb-signal)'
+    }));
+    var lblStar = svgEl('text', {
+      x: optPx, y: y0 - 6, 'text-anchor': 'middle', fill: 'var(--fb-signal)', 'font-weight': '700'
+    });
+    lblStar.textContent = 'x_c* = ' + xcStar.toFixed(2);
+    optLayer.appendChild(lblStar);
+
+    // Current marker
+    var curPx = sx(Math.max(xMin, Math.min(xMax, xcCurr)));
+    var curPy = sy(currLoss);
+    optLayer.appendChild(svgEl('circle', {
+      cx: curPx, cy: curPy, r: 5.5, fill: 'var(--fb-noise)', stroke: 'var(--fb-surface)', 'stroke-width': 2
+    }));
+    var lblCurr = svgEl('text', {
+      x: curPx, y: Math.max(y0 + 16, curPy - 12), 'text-anchor': 'middle',
+      fill: 'var(--fb-noise)', 'font-weight': '700'
+    });
+    lblCurr.textContent = 'Yours';
+    optLayer.appendChild(lblCurr);
+  }
+  [optPrev, optCmiss, optCfa, optCurr].forEach(function (el) {
+    el.addEventListener('input', updateOpt);
+  });
+  updateOpt();
+
+  // ===== Multiple-choice quiz logic =====
+  document.querySelectorAll('.quiz[data-quiz]').forEach(function (quiz) {
+    var btns = quiz.querySelectorAll('.opt-btn');
+    var fb = quiz.querySelector('.feedback');
+    btns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btns.forEach(function (b) { b.classList.remove('correct', 'wrong'); });
+        var isOk = btn.getAttribute('data-ok') === 'true';
+        var why = btn.getAttribute('data-why');
+        btn.classList.add(isOk ? 'correct' : 'wrong');
+        fb.className = 'feedback show ' + (isOk ? 'ok' : 'err');
+        fb.innerHTML = why + (isOk ? '' : ' <br><button class="retry-link" type="button">Try again</button>');
+        var retry = fb.querySelector('.retry-link');
+        if (retry) {
+          retry.addEventListener('click', function () {
+            btns.forEach(function (b) { b.classList.remove('correct', 'wrong'); });
+            fb.className = 'feedback';
+          });
+        }
+      });
+    });
+  });
+
+  // ===== Free-recall reveal logic =====
+  document.querySelectorAll('.quiz[data-recall]').forEach(function (quiz) {
+    var btn = quiz.querySelector('.reveal-btn');
+    var ans = quiz.querySelector('.model-answer');
+    btn.addEventListener('click', function () {
+      ans.classList.toggle('show');
+      btn.textContent = ans.classList.contains('show') ? 'Hide model answer' : 'Reveal model answer';
+    });
+  });
+
+  // ===== Step navigation =====
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var total = steps.length;
+  var current = 0;
+  var btnBack = document.getElementById('btn-back');
+  var btnNext = document.getElementById('btn-next');
+  var stepPill = document.getElementById('step-pill');
+  var progressFill = document.getElementById('progress-fill');
+
+  function showStep(idx) {
+    current = Math.max(0, Math.min(total - 1, idx));
+    steps.forEach(function (s, i) {
+      s.classList.toggle('active', i === current);
+    });
+    btnBack.disabled = current === 0;
+    btnNext.textContent = current === total - 1 ? 'Restart Lesson' : 'Continue →';
+    stepPill.textContent = 'Step ' + (current + 1) + ' of ' + total;
+    progressFill.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  btnBack.addEventListener('click', function () { showStep(current - 1); });
+  btnNext.addEventListener('click', function () {
+    if (current === total - 1) showStep(0);
+    else showStep(current + 1);
+  });
+})();
+</script>
+</body>
+</html>

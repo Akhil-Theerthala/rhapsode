@@ -1,0 +1,4 @@
+ts	phase	decision	why	evidence	result
+2026-12-20T03:50:00+05:30	init	selected five core test domains plus one unseen holdout domain	test skill across physical, biological, behavioral, protocol-from-transcript, and financial domains without overfitting	research/01-foundational-research.md	open
+2026-12-20T03:50:00+05:30	init	run Gemini Helium control cohort before writing SKILL.md v1	make contamination impossible and observe raw baseline failure modes first	studio/cohort-alpha/	open
+2026-12-20T03:50:00+05:30	init	enforce dual language registers with explicit HTML data-register tags and deterministic Python checks	weaker models drift in prose unless structure and an automated checker enforce word limits and register boundaries	scripts/validate_lesson.py	open

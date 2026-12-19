@@ -53,6 +53,9 @@ SOURCE_LEAK_PATTERNS = [
     r"\bopen the pdf\b",
     r"\blab\s+3\s+is\s+due\b",
     r"\bhdmi\s+dongle\b",
+    r"\bthe brief (?:states|says|mentions|notes)\b",
+    r"\bin the brief\b",
+    r"\bthe source (?:file|doc|document|notes)\b",
 ]
 
 AI_SLOP_PATTERNS = [
@@ -226,6 +229,7 @@ class SvgInfo:
     has_desc: bool = False
     has_role_img: bool = False
     has_aria_labelledby: bool = False
+    is_decorative_icon: bool = False
     shape_count: int = 0
     text_count: int = 0
     small_font_texts: list[str] = field(default_factory=list)
@@ -385,17 +389,12 @@ class LessonHTMLParser(HTMLParser):
             ctx["started_block"] = True
 
         # Quiz detection
-        quiz_type = ad.get("data-quiz", "").lower() or ad.get("data-check", "").lower()
-        if quiz_type or re.search(r"\b(?:checkpoint|quiz-card|quiz|recall-box|prediction-box)\b", cls):
+        quiz_type = ad.get("data-quiz", "").lower() or ad.get("data-check", "").lower() or ad.get("data-question", "").lower() or ad.get("data-qid", "").lower() or ad.get("data-recall", "").lower()
+        if quiz_type or re.search(r"\b(?:checkpoint|quiz-card|quiz-box|quiz-block|question-box|quiz|recall-box|prediction-box)\b", cls):
             if self._active_quiz is None:
-                qt = quiz_type
-                if not qt:
-                    if "recall" in cls:
-                        qt = "recall"
-                    elif "predict" in cls:
-                        qt = "prediction"
-                    else:
-                        qt = "mc"
+                qt = "mc"
+                if "data-recall" in ad or "recall" in cls or quiz_type in ("recall", "prediction") or quiz_type.startswith("r"):
+                    qt = "recall" if "predict" not in cls and quiz_type != "prediction" else "prediction"
                 q = QuizInfo(qtype=qt)
                 self.quizzes.append(q)
                 self._active_quiz = q
@@ -405,30 +404,36 @@ class LessonHTMLParser(HTMLParser):
             if (
                 "data-option" in ad
                 or "data-choice" in ad
-                or re.search(r"\b(?:quiz-option|option-btn|choice-btn|mc-option)\b", cls)
+                or "data-correct" in ad
+                or "data-ok" in ad
+                or re.search(r"\b(?:quiz-option|option-btn|opt-btn|choice-btn|mc-option)\b", cls)
             ):
                 self._in_quiz_option = True
                 self._quiz_opt_buf = []
-                # Also capture data-feedback attribute if feedback is stored in attribute
-                fb_attr = ad.get("data-feedback", "") or ad.get("data-explain", "")
+                fb_attr = ad.get("data-feedback", "") or ad.get("data-explain", "") or ad.get("data-why", "") or ad.get("data-msg", "")
                 if fb_attr.strip():
                     self._active_quiz.feedbacks.append(clean_ws(fb_attr))
             if (
                 "data-feedback" in ad
-                and not ("data-option" in ad or "data-choice" in ad)
-            ) or ste_type == "feedback" or re.search(r"\b(?:quiz-feedback|feedback|model-answer|ste-feedback)\b", cls):
+                and not ("data-option" in ad or "data-choice" in ad or "data-correct" in ad or "data-ok" in ad)
+            ) or ste_type == "feedback" or re.search(r"\b(?:quiz-feedback|feedback-box|feedback|model-answer|ste-feedback)\b", cls):
                 self._in_quiz_feedback = True
                 self._quiz_fb_buf = []
 
         # SVG tracking
         if t == "svg":
             self._in_svg = True
+            aria_hidden = ad.get("aria-hidden", "").lower() == "true"
+            w_num = re.match(r"^(\d+(?:\.\d+)?)", ad.get("width", ""))
+            is_small_icon = aria_hidden or (w_num is not None and float(w_num.group(1)) <= 36)
             self._cur_svg = SvgInfo(
                 has_viewbox=("viewbox" in ad and bool(ad["viewbox"].strip())),
                 has_role_img=(role == "img"),
                 has_aria_labelledby=bool(ad.get("aria-labelledby", "").strip()),
+                is_decorative_icon=is_small_icon,
             )
-            self.svgs.append(self._cur_svg)
+            if not is_small_icon:
+                self.svgs.append(self._cur_svg)
         elif self._in_svg and self._cur_svg is not None:
             if t == "title":
                 self._cur_svg.has_title = True
@@ -649,9 +654,10 @@ def validate_file(path: Path) -> dict[str, Any]:
         h for _, h in parser.headings
         if re.sub(r"^(?:step\s+\d+\s*[:.\-]\s*)", "", h.strip().lower()) in GENERIC_HEADINGS
     ]
+    all_visible_and_fb = body_text + " " + " ".join(fb for q in parser.quizzes for fb in q.feedbacks)
     source_leaks = []
     for pat in SOURCE_LEAK_PATTERNS:
-        for m in re.finditer(pat, body_text, re.IGNORECASE):
+        for m in re.finditer(pat, all_visible_and_fb, re.IGNORECASE):
             source_leaks.append(m.group(0))
 
     slop_hits = []
@@ -725,13 +731,26 @@ def validate_file(path: Path) -> dict[str, Any]:
         ste_desc_total += tot
         ste_desc_violations.extend(viols)
 
-    # Tag-independent fallback check for untagged <ol> items (so Gen 0 gets measured fairly too!)
+    # Tag-independent fallback check for untagged <ol> items & quiz feedback (so Gen 0 gets measured fairly too!)
     untagged_ol_total = 0
     untagged_ol_violations: list[dict[str, Any]] = []
-    if not ste_blocks and parser.all_ol_items:
+    if parser.all_ol_items:
         untagged_ol_total, untagged_ol_violations = check_ste_sentences(
-            parser.all_ol_items, max_words=20, procedural=True, label="untagged-ol"
+            parser.all_ol_items, max_words=20, procedural=True, label="all-ol"
         )
+    all_fb_total, all_fb_violations = check_ste_sentences(
+        all_feedbacks, max_words=25, procedural=False, label="all-feedback"
+    )
+    all_fb_ste_rate = (
+        round((all_fb_total - len(all_fb_violations)) / all_fb_total, 3)
+        if all_fb_total > 0
+        else 0.0
+    )
+    untagged_ol_ste_rate = (
+        round((untagged_ol_total - len(untagged_ol_violations)) / untagged_ol_total, 3)
+        if untagged_ol_total > 0
+        else 0.0
+    )
 
     # Compute compliance rates
     ste_total_checked = ste_proc_total + ste_desc_total
@@ -900,6 +919,10 @@ def validate_file(path: Path) -> dict[str, Any]:
             "ste_compliance_rate": ste_compliance_rate,
             "untagged_ol_checked": untagged_ol_total,
             "untagged_ol_violations": len(untagged_ol_violations),
+            "ol_ste_compliance_rate": untagged_ol_ste_rate,
+            "all_feedback_sentences_checked": all_fb_total,
+            "all_feedback_ste_violations": len(all_fb_violations),
+            "all_feedback_ste_compliance_rate": all_fb_ste_rate,
         },
         "issues": issues,
         "ste_violations_sample": (ste_proc_violations + ste_desc_violations)[:10],
