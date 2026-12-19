@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How RAAS regulates blood pressure and how ACE inhibitors interrupt it</title>
+  <style>
+    body {
+      /* Medicine / Life Sciences WCAG-verified palette */
+      --fb-bg: #f9fafb;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f1f4f6;
+      --fb-fg: #182026;
+      --fb-muted: #4b5563;
+      --fb-border: #d1d5db;
+      --fb-accent: #881337;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9a3412;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #166534;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      font-size: 16px;
+      line-height: 1.62;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #12161b;
+        --fb-surface: #1a2027;
+        --fb-surface-alt: #222933;
+        --fb-fg: #e9eef2;
+        --fb-muted: #9ca7b4;
+        --fb-border: #303a47;
+        --fb-accent: #f48fb1;
+        --fb-on-accent: #260712;
+        --fb-warn: #f79b72;
+        --fb-on-warn: #230c03;
+        --fb-ok: #72d89a;
+        --fb-on-ok: #071b0f;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    .lesson-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .lesson-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 2px solid var(--fb-border);
+    }
+    .lesson-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fb-accent);
+    }
+    .lesson-meta {
+      display: flex;
+      gap: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fb-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: var(--fb-surface-alt);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--fb-accent);
+      width: 14.28%;
+      transition: width 0.25s ease;
+    }
+    .step { display: none; }
+    .step.active { display: block; }
+    h1 {
+      font-size: 26px;
+      line-height: 1.25;
+      margin: 0 0 14px;
+      color: var(--fb-fg);
+    }
+    h2 {
+      font-size: 22px;
+      line-height: 1.28;
+      margin: 0 0 14px;
+      color: var(--fb-fg);
+    }
+    h3 {
+      font-size: 16px;
+      line-height: 1.35;
+      margin: 20px 0 8px;
+      color: var(--fb-accent);
+    }
+    p { margin: 0 0 12px; }
+    .vitals-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .vital-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-top: 3px solid var(--fb-accent);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .vital-card.alert {
+      border-top-color: var(--fb-warn);
+    }
+    .vital-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fb-muted);
+      margin-bottom: 4px;
+    }
+    .vital-value {
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--fb-fg);
+    }
+    .vital-sub {
+      font-size: 12px;
+      color: var(--fb-muted);
+      margin-top: 2px;
+    }
+    .formula-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 12px 14px;
+      margin: 14px 0;
+    }
+    .formula-main {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fb-fg);
+      margin-bottom: 4px;
+    }
+    .formula-guard {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+    .worked-example {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 16px 0;
+    }
+    .worked-example h3 {
+      margin-top: 0;
+      font-size: 15px;
+      color: var(--fb-fg);
+    }
+    .ste-def {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-ok);
+      border-radius: 4px;
+      padding: 10px 14px;
+      margin: 14px 0;
+    }
+    .ste-def p {
+      margin: 0 0 8px;
+      font-size: 14px;
+    }
+    .ste-def p:last-child { margin-bottom: 0; }
+    .ste-warning {
+      background: var(--fb-surface);
+      border: 2px solid var(--fb-warn);
+      border-left: 6px solid var(--fb-warn);
+      border-radius: 4px;
+      padding: 12px 14px;
+      margin: 16px 0;
+    }
+    .ste-warning p {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fb-fg);
+    }
+    .ste-warning .badge {
+      display: inline-block;
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      padding: 1px 7px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .ste-note {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-muted);
+      border-radius: 4px;
+      padding: 10px 14px;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    .ste-procedure {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 16px 14px 18px;
+      margin: 14px 0;
+    }
+    .ste-procedure h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: var(--fb-fg);
+    }
+    .ste-procedure ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+    .ste-procedure li {
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+    .ste-procedure li:last-child { margin-bottom: 0; }
+    .figure-wrap {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 12px;
+      margin: 16px 0;
+      overflow-x: auto;
+    }
+    .figure-wrap svg {
+      display: block;
+      width: 100%;
+      max-width: 680px;
+      height: auto;
+      margin: 0 auto;
+    }
+    figcaption {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 8px;
+      line-height: 1.45;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      font-size: 14px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border: 1px solid var(--fb-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+      color: var(--fb-fg);
+    }
+    .poe-echo {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-accent);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 12px 14px;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    .poe-echo p { margin: 0 0 6px; }
+    .poe-echo p:last-child { margin-bottom: 0; }
+    .sim-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px;
+      margin: 16px 0;
+    }
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+      margin-bottom: 12px;
+    }
+    .sim-controls label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fb-fg);
+    }
+    .sim-controls input[type="range"] {
+      flex: 1 1 180px;
+      accent-color: var(--fb-accent);
+    }
+    .sim-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .sim-btn {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface-alt);
+      color: var(--fb-fg);
+      cursor: pointer;
+    }
+    .sim-btn.active {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+    .sim-readouts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .sim-stat {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 8px 10px;
+    }
+    .sim-stat-label {
+      font-size: 12px;
+      color: var(--fb-muted);
+    }
+    .sim-stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--fb-fg);
+    }
+    .sim-badge {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+    }
+    .sim-badge.warn {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+    }
+    .sim-badge.accent {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+    }
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-top: 3px solid var(--fb-accent);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 18px 0;
+    }
+    .checkpoint-q {
+      font-weight: 700;
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+    .checkpoint textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 10px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--fb-bg);
+      color: var(--fb-fg);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      margin-bottom: 8px;
+      resize: vertical;
+    }
+    .mc-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mc-btn {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--fb-surface-alt);
+      color: var(--fb-fg);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+    .mc-btn:hover {
+      border-color: var(--fb-accent);
+    }
+    .mc-btn.selected-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+      font-weight: 600;
+    }
+    .mc-btn.selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+    .reveal-btn {
+      padding: 8px 14px;
+      border: 1px solid var(--fb-accent);
+      border-radius: 4px;
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .feedback-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 4px;
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-border);
+      font-size: 14px;
+      display: none;
+    }
+    .feedback-box.visible { display: block; }
+    .feedback-box.ok { border-left-color: var(--fb-ok); }
+    .feedback-box.warn { border-left-color: var(--fb-warn); }
+    .done-mark {
+      display: inline-block;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+    }
+    .summary-list {
+      padding-left: 20px;
+      margin: 12px 0;
+    }
+    .summary-list li {
+      margin-bottom: 9px;
+    }
+    .lesson-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fb-border);
+      gap: 12px;
+    }
+    .nav-btn {
+      padding: 10px 18px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--fb-fg);
+    }
+    .nav-btn.primary {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+    .nav-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .cue-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    .list-clean {
+      padding-left: 20px;
+      margin: 10px 0 12px;
+    }
+    .list-clean li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="lesson-shell">
+    <header class="lesson-header">
+      <div class="lesson-title">RAAS Blood Pressure Control and ACE Inhibitors</div>
+      <div class="lesson-meta">
+        <span id="step-pos">Step 1 of 7</span>
+        <span id="read-time">12 min</span>
+      </div>
+    </header>
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <!-- STEP 1: INTRO -->
+    <section class="step active" data-step="1" data-step-type="intro">
+      <h1>A blood pressure pill leaves a patient dizzy with high potassium</h1>
+      <div data-register="plain">
+        <p>Ms. Rivera is 62 years old. Her baseline arterial blood pressure (BP) is 158/96 millimeters of mercury (mmHg), where 158 is her systolic blood pressure (SBP) and 96 is her diastolic blood pressure (DBP). Her baseline blood potassium is 4.2 millimoles per liter (mmol/L), and her blood creatinine is 1.0 milligrams per deciliter (mg/dL). She starts lisinopril 10 mg once daily, an angiotensin-converting enzyme (ACE) inhibitor, to lower her blood pressure.</p>
+        <p>Ten days later, she returns feeling dizzy when she stands up. Her BP dropped to 88/54 mmHg, her potassium jumped to 5.9 mmol/L, and her creatinine rose to 1.6 mg/dL. By the end of this lesson, you can trace how the renin-angiotensin-aldosterone system (RAAS) sets arterial blood pressure, predict how an ACE inhibitor alters pressure, potassium, and kidney filtration, and run a safe troubleshooting procedure for hypotension or hyperkalemia.</p>
+      </div>
+
+      <div class="vitals-strip" aria-label="Ms. Rivera baseline and day 10 values">
+        <div class="vital-card">
+          <div class="vital-label">Baseline BP</div>
+          <div class="vital-value">158/96 mmHg</div>
+          <div class="vital-sub">K+ 4.2 mmol/L | Cr 1.0 mg/dL</div>
+        </div>
+        <div class="vital-card alert">
+          <div class="vital-label">Day 10 on lisinopril</div>
+          <div class="vital-value">88/54 mmHg</div>
+          <div class="vital-sub">K+ 5.9 mmol/L | Cr 1.6 mg/dL</div>
+        </div>
+      </div>
+
+      <div class="cue-box" data-register="plain">
+        <strong>What to watch for:</strong> Across the next steps, track one signaling molecule that links artery tightness, salt retention, potassium removal, and kidney filtration pressure.
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <p class="checkpoint-q">Predict before continuing: When lisinopril blocks ACE, how do artery tightness, kidney filtration pressure, and potassium removal each change?</p>
+        <textarea id="pred-input" placeholder="Write one or two sentences predicting those three changes..."></textarea>
+      </div>
+    </section>
+
+    <!-- STEP 2: CONTENT 1 (KIDNEY SENSING & CASCADE) -->
+    <section class="step" data-step="2" data-step-type="content">
+      <h2>Low kidney pressure launches a three-step hormone cascade to angiotensin II</h2>
+      <div data-register="plain">
+        <p>Arterial blood pressure drives blood through every organ. Two physical quantities set the average arterial pressure across a heartbeat: how much blood the heart pumps per minute, called cardiac output (CO), and how tightly the small arteries squeeze against that flow, called systemic vascular resistance (SVR). Raising either quantity pushes pressure upward.</p>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-main">MAP = CO &times; SVR &nbsp;&nbsp;|&nbsp;&nbsp; MAP = DBP + (SBP &minus; DBP) / 3</div>
+        <p class="formula-guard" data-register="plain">Scope guard: The right-hand formula estimates mean arterial pressure (MAP) in mmHg at resting heart rates near 60 to 80 beats per minute, where the relaxation phase lasts roughly twice as long as contraction. It assumes no severe leaking of the aortic valve and uses SBP &ge; DBP.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <h3>Worked example: Ms. Rivera's baseline and Day 10 MAP</h3>
+        <p>At baseline (158/96 mmHg): MAP = 96 + (158 &minus; 96) / 3 = 96 + 62 / 3 = 96 + 20.7 = <strong>116.7 mmHg</strong>. That high pressure strains her blood vessels over time.</p>
+        <p>On Day 10 (88/54 mmHg): MAP = 54 + (88 &minus; 54) / 3 = 54 + 34 / 3 = 54 + 11.3 = <strong>65.3 mmHg</strong>. That reading sits right at the lower margin needed to keep kidney and brain tissue perfused.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>When blood pressure falls, specialized sensor cells inside the kidney wall, called juxtaglomerular cells, feel less wall stretch. They also sense lower sodium chloride delivery past the kidney tubule. In response, those cells release an enzyme into the bloodstream.</p>
+        <p>That enzyme cuts a liver-made protein into an inactive 10-amino-acid chain. Next, a second enzyme lining the blood vessels, heaviest in the lungs, clips two amino acids off that chain to create the active 8-amino-acid hormone. Because every step amplifies the signal, a small drop in kidney flow builds a strong systemic pressure command.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Renin:</strong> The kidney enzyme that cuts liver-made angiotensinogen into angiotensin I when renal blood flow drops.</p>
+        <p><strong>Angiotensin-converting enzyme (ACE):</strong> The vessel-wall enzyme that cuts two amino acids off angiotensin I to form angiotensin II.</p>
+        <p><strong>Angiotensin II:</strong> The active hormone that commands blood vessels to tighten and adrenal glands to retain salt.</p>
+      </div>
+
+      <div class="figure-wrap">
+        <svg viewBox="0 0 660 220" role="img" aria-labelledby="fig1-title fig1-desc">
+          <title id="fig1-title">The renin-angiotensin hormone cascade</title>
+          <desc id="fig1-desc">Four-step orthogonal flow diagram showing kidney juxtaglomerular cells releasing renin, which converts liver angiotensinogen to angiotensin I, which lung vessel ACE converts into active angiotensin II.</desc>
+          <defs>
+            <marker id="arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-fg)"/>
+            </marker>
+          </defs>
+          <!-- Top trigger row -->
+          <rect x="16" y="20" width="150" height="62" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <text x="91" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Low kidney stretch</text>
+          <text x="91" y="65" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Juxtaglomerular cells</text>
+
+          <line x1="91" y1="82" x2="91" y2="128" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent)"/>
+          <rect x="52" y="94" width="78" height="22" rx="3" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="91" y="110" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">Releases</text>
+
+          <!-- Main cascade row -->
+          <rect x="16" y="130" width="150" height="58" rx="6" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <text x="91" y="155" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Renin</text>
+          <text x="91" y="174" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Kidney enzyme</text>
+
+          <line x1="166" y1="159" x2="220" y2="159" stroke="var(--fb-fg)" stroke-width="2" marker-end="url(#arr-fg)"/>
+
+          <!-- Liver source above Angiotensin I -->
+          <rect x="222" y="20" width="166" height="62" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <text x="305" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Angiotensinogen</text>
+          <text x="305" y="65" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Made in the liver</text>
+
+          <line x1="305" y1="82" x2="305" y2="128" stroke="var(--fb-fg)" stroke-width="2" marker-end="url(#arr-fg)"/>
+          <rect x="276" y="94" width="58" height="22" rx="3" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="305" y="110" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Cut by</text>
+
+          <rect x="222" y="130" width="166" height="58" rx="6" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <text x="305" y="155" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Angiotensin I</text>
+          <text x="305" y="174" text-anchor="middle" font-size="12" fill="var(--fb-muted)">10 amino acids (inactive)</text>
+
+          <!-- Lung ACE arrow -->
+          <line x1="388" y1="159" x2="466" y2="159" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent)"/>
+          <rect x="394" y="130" width="66" height="22" rx="3" fill="var(--fb-surface)" opacity="0.94"/>
+          <text x="427" y="146" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">ACE</text>
+          <text x="427" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Lung walls</text>
+
+          <rect x="468" y="130" width="176" height="58" rx="6" fill="var(--fb-accent)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <text x="556" y="155" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-accent)">Angiotensin II</text>
+          <text x="556" y="174" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">8 amino acids (active)</text>
+        </svg>
+        <figcaption>Figure 1. Renin from the kidney starts the cascade by cutting liver-made angiotensinogen. Lung vessel ACE finishes the conversion into active angiotensin II.</figcaption>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-q">Check 1: A different patient has resting blood pressure 146/86 mmHg. Which choice correctly states the MAP and the enzyme that builds angiotensin II?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. That averages SBP and DBP equally and credits renin with the second cut.">a) MAP is 116 mmHg, and renin builds angiotensin II.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. That gives SBP too much weight in the resting formula and picks the right enzyme.">b) MAP is 126 mmHg, and ACE builds angiotensin II.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="true" data-feedback="Correct. MAP equals 86 plus 60 divided by 3, and ACE cuts angiotensin I.">c) MAP is 106 mmHg, and ACE builds angiotensin II.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. The MAP calculation is correct, but renin only makes angiotensin I.">d) MAP is 106 mmHg, and renin builds angiotensin II.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: CONTENT 2 (ANGIOTENSIN II & ALDOSTERONE) -->
+    <section class="step" data-step="3" data-step-type="content">
+      <h2>Angiotensin II raises pressure by tightening vessels and triggering aldosterone</h2>
+      <div data-register="plain">
+        <p>Once active angiotensin II enters the bloodstream, it acts on two distinct targets on two different timescales. First, within minutes, it binds muscle cells lining small arteries throughout the body. Those vessels narrow, raising SVR and lifting MAP right away.</p>
+        <p>Inside each kidney filter unit, called a glomerulus, angiotensin II squeezes the exit vessel more tightly than the entry vessel. That narrowing builds back-pressure inside the tiny capillary tuft. Because the filter pushes plasma across the membrane by pressure, that exit squeeze protects filtration even when incoming arterial pressure drops.</p>
+        <p>Second, over hours, angiotensin II signals the outer layer of the adrenal gland to release a second hormone. That hormone travels to the final urine-forming tube in the kidney. There it turns on protein pumps that pull sodium ions back into the blood while pushing potassium ions out into the urine. Water follows sodium by osmosis, expanding blood volume and raising CO.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Glomerulus:</strong> The kidney capillary tuft that filters water and small wastes from blood into urine.</p>
+        <p><strong>Efferent arteriole:</strong> The exit vessel leaving the glomerulus that angiotensin II narrows to preserve filtration pressure.</p>
+        <p><strong>Aldosterone:</strong> The adrenal hormone that makes the kidney retain sodium and excrete potassium into urine.</p>
+        <p><strong>Collecting duct:</strong> The final kidney tubule segment where aldosterone switches on sodium return and potassium removal.</p>
+      </div>
+
+      <div class="figure-wrap">
+        <svg viewBox="0 0 660 230" role="img" aria-labelledby="fig2-title fig2-desc">
+          <title id="fig2-title">Angiotensin II actions on the glomerulus and collecting duct</title>
+          <desc id="fig2-desc">Two side-by-side kidney structures: a glomerulus showing the afferent entry vessel, capillary tuft inside a capsule, and squeezed efferent exit vessel; and a collecting duct showing sodium returning to blood and potassium moving into urine under aldosterone.</desc>
+          <defs>
+            <marker id="arr2-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-fg)"/>
+            </marker>
+            <marker id="arr2-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr2-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+          <!-- Panel A: Glomerulus -->
+          <rect x="14" y="14" width="308" height="202" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+          <text x="168" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">1. Glomerulus (fast pressure guard)</text>
+
+          <!-- Bowman's capsule -->
+          <circle cx="168" cy="116" r="46" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <!-- Capillary tuft -->
+          <path d="M 132 106 Q 150 86, 168 106 T 204 106 M 132 126 Q 150 144, 168 124 T 204 126" fill="none" stroke="var(--fb-accent)" stroke-width="2.5"/>
+          <text x="168" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-fg)">High P</text>
+
+          <!-- Afferent entry vessel -->
+          <line x1="28" y1="106" x2="120" y2="106" stroke="var(--fb-fg)" stroke-width="3"/>
+          <line x1="28" y1="126" x2="120" y2="126" stroke="var(--fb-fg)" stroke-width="3"/>
+          <line x1="46" y1="116" x2="104" y2="116" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arr2-fg)"/>
+          <text x="74" y="96" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Afferent in</text>
+
+          <!-- Efferent exit vessel (constricted) -->
+          <line x1="216" y1="111" x2="306" y2="111" stroke="var(--fb-accent)" stroke-width="3"/>
+          <line x1="216" y1="121" x2="306" y2="121" stroke="var(--fb-accent)" stroke-width="3"/>
+          <text x="262" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">Efferent out</text>
+          <text x="262" y="142" text-anchor="middle" font-size="12" fill="var(--fb-accent)">Narrowed by</text>
+          <text x="262" y="158" text-anchor="middle" font-size="12" fill="var(--fb-accent)">angiotensin II</text>
+
+          <!-- Filtrate arrow downward -->
+          <line x1="168" y1="162" x2="168" y2="196" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr2-ok)"/>
+          <text x="168" y="210" text-anchor="middle" font-size="12" fill="var(--fb-ok)">Filtration kept steady</text>
+
+          <!-- Panel B: Collecting duct -->
+          <rect x="338" y="14" width="308" height="202" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+          <text x="492" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">2. Collecting duct (aldosterone action)</text>
+
+          <!-- Duct tube -->
+          <rect x="444" y="64" width="96" height="128" rx="4" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <text x="492" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-muted)">Urine</text>
+          <text x="492" y="102" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-muted)">lumen</text>
+
+          <!-- Blood side labels -->
+          <text x="392" y="100" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-fg)">Blood</text>
+          <text x="594" y="100" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-fg)">Blood</text>
+
+          <!-- Na+ reabsorbed -->
+          <line x1="444" y1="128" x2="368" y2="128" stroke="var(--fb-ok)" stroke-width="2.5" marker-end="url(#arr2-ok)"/>
+          <text x="406" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-ok)">Na+ in</text>
+          <text x="406" y="146" text-anchor="middle" font-size="12" fill="var(--fb-muted)">+ water</text>
+
+          <!-- K+ excreted -->
+          <line x1="616" y1="128" x2="542" y2="128" stroke="var(--fb-accent)" stroke-width="2.5" marker-end="url(#arr2-accent)"/>
+          <text x="579" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">K+ out</text>
+          <text x="579" y="146" text-anchor="middle" font-size="12" fill="var(--fb-muted)">to urine</text>
+
+          <line x1="492" y1="138" x2="492" y2="180" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arr2-fg)"/>
+          <text x="492" y="208" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Aldosterone raises volume, lowers K+</text>
+        </svg>
+        <figcaption>Figure 2. Angiotensin II preserves filtration pressure at the glomerulus by narrowing the efferent exit vessel, and triggers aldosterone to pull sodium and water into blood while sending potassium into urine.</figcaption>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-q">Recall 1: In one or two sentences, explain why tightening the efferent arteriole protects kidney filtration when incoming blood pressure falls.</p>
+        <textarea id="recall-1" placeholder="Write your explanation before revealing the answer..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>Narrowing the efferent exit vessel slows blood leaving the glomerulus. That back-pressure keeps filtration running when incoming pressure drops.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: CONTENT 3 (ACE INHIBITION + POE ECHO + SIMULATOR) -->
+    <section class="step" data-step="4" data-step-type="content">
+      <h2>Blocking ACE removes angiotensin II and lowers pressure, filtration, and potassium clearance</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your Step 1 prediction:</strong> <span id="pred-echo-text">You skipped the Step 1 prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Compare your prediction with the three effects traced below: arteries widen (blood pressure drops), the efferent arteriole widens (filtration pressure drops), and aldosterone drops (potassium stays in the blood).</p>
+      </div>
+
+      <div data-register="plain">
+        <p>An ACE inhibitor such as lisinopril blocks the active site of ACE. Angiotensin I can no longer convert into angiotensin II. Because angiotensin II controls both vascular tone and aldosterone release, removing it triggers three coupled changes at the same time:</p>
+        <ul class="list-clean">
+          <li><strong>Lower arterial pressure:</strong> Systemic arterioles relax (SVR falls) and less sodium and water return to the blood (CO falls).</li>
+          <li><strong>Higher blood potassium (hyperkalemia):</strong> With less aldosterone, the collecting duct turns down potassium export into urine. Potassium builds up in the blood.</li>
+          <li><strong>Lower filtration pressure:</strong> The kidney's efferent arteriole relaxes. Back-pressure inside the glomerulus drops, reducing the glomerular filtration rate (GFR). Because the body clears creatinine by filtration, serum creatinine rises modestly even when the drug works safely.</li>
+        </ul>
+      </div>
+
+      <div class="sim-panel" aria-label="Interactive ACE activity simulator">
+        <div class="sim-controls">
+          <label for="ace-slider">ACE activity: <span id="ace-pct">55%</span></label>
+          <input type="range" id="ace-slider" min="15" max="100" step="1" value="55">
+        </div>
+        <div class="sim-presets">
+          <button type="button" class="sim-btn" data-sim-step="100">Baseline (100%)</button>
+          <button type="button" class="sim-btn active" data-sim-step="55">Therapeutic (55%)</button>
+          <button type="button" class="sim-btn" data-sim-step="15">Over-blocked (15%)</button>
+        </div>
+        <div class="figure-wrap" style="margin: 8px 0;">
+          <svg id="sim-svg" viewBox="0 0 640 190" role="img" aria-labelledby="fig3-title fig3-desc">
+            <title id="fig3-title">Interactive ACE inhibition physiology schematic</title>
+            <desc id="fig3-desc">Dynamic diagram showing efferent arteriole lumen width alongside horizontal indicator bars for mean arterial pressure, glomerular filtration pressure, and serum potassium level.</desc>
+            <!-- Efferent arteriole cross-section -->
+            <rect x="16" y="18" width="190" height="154" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <text x="111" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Efferent arteriole lumen</text>
+            <circle cx="111" cy="100" r="40" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+            <circle id="sim-lumen" cx="111" cy="100" r="21" fill="var(--fb-accent)" opacity="0.88"/>
+            <text id="sim-lumen-txt" x="111" y="158" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Moderate opening</text>
+
+            <!-- Bar 1: MAP -->
+            <text x="230" y="42" font-size="13" font-weight="700" fill="var(--fb-fg)">Mean arterial pressure (MAP)</text>
+            <rect x="230" y="50" width="320" height="18" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <rect id="sim-bar-map" x="230" y="50" width="180" height="18" rx="3" fill="var(--fb-ok)"/>
+            <text id="sim-txt-map" x="560" y="64" font-size="12" font-weight="700" fill="var(--fb-fg)">89.5 mmHg</text>
+
+            <!-- Bar 2: GFR pressure -->
+            <text x="230" y="96" font-size="13" font-weight="700" fill="var(--fb-fg)">Serum creatinine (marker of GFR drop)</text>
+            <rect x="230" y="104" width="320" height="18" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <rect id="sim-bar-cr" x="230" y="104" width="142" height="18" rx="3" fill="var(--fb-ok)"/>
+            <text id="sim-txt-cr" x="560" y="118" font-size="12" font-weight="700" fill="var(--fb-fg)">1.28 mg/dL</text>
+
+            <!-- Bar 3: Potassium -->
+            <text x="230" y="150" font-size="13" font-weight="700" fill="var(--fb-fg)">Serum potassium (K+)</text>
+            <rect x="230" y="158" width="320" height="18" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <rect id="sim-bar-k" x="230" y="158" width="165" height="18" rx="3" fill="var(--fb-ok)"/>
+            <text id="sim-txt-k" x="560" y="172" font-size="12" font-weight="700" fill="var(--fb-fg)">5.0 mmol/L</text>
+          </svg>
+        </div>
+        <div class="sim-readouts">
+          <div class="sim-stat">
+            <div class="sim-stat-label">Blood pressure</div>
+            <div class="sim-stat-val" id="sim-bp">121/74 mmHg</div>
+          </div>
+          <div class="sim-stat">
+            <div class="sim-stat-label">MAP</div>
+            <div class="sim-stat-val" id="sim-map">89.5 mmHg</div>
+          </div>
+          <div class="sim-stat">
+            <div class="sim-stat-label">Serum K+</div>
+            <div class="sim-stat-val" id="sim-k">5.0 mmol/L</div>
+          </div>
+          <div class="sim-stat">
+            <div class="sim-stat-label">Creatinine</div>
+            <div class="sim-stat-val" id="sim-cr">1.28 mg/dL</div>
+          </div>
+        </div>
+        <div class="sim-badge" id="sim-badge">Therapeutic zone: mild Cr rise, stable BP</div>
+        <p class="formula-guard" style="margin-top:8px;" data-register="plain">Model scope: Linear interpolation anchored to Ms. Rivera's baseline (100% ACE: 158/96 mmHg, K+ 4.2 mmol/L, Cr 1.0 mg/dL) and Day 10 state (15% ACE: 88/54 mmHg, K+ 5.9 mmol/L, Cr 1.6 mg/dL) for illustration.</p>
+      </div>
+
+      <div class="table-wrap" data-register="plain">
+        <table>
+          <thead>
+            <tr>
+              <th>Measurement</th>
+              <th>Expected / safe band</th>
+              <th>Caution / monitor band</th>
+              <th>Action threshold (hold drug)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Arterial BP / MAP</td>
+              <td>SBP 110 to 139 mmHg; no dizziness</td>
+              <td>SBP 95 to 109 mmHg or mild lightheadedness</td>
+              <td>SBP &lt; 90 mmHg, MAP &lt; 65 mmHg, or symptomatic dizziness</td>
+            </tr>
+            <tr>
+              <td>Serum potassium (K+)</td>
+              <td>3.5 to 5.0 mmol/L</td>
+              <td>5.1 to 5.5 mmol/L</td>
+              <td>&gt; 5.5 mmol/L (urgent ECG if &gt; 5.5 mmol/L)</td>
+            </tr>
+            <tr>
+              <td>Serum creatinine rise</td>
+              <td>0% to 20% above baseline</td>
+              <td>21% to 30% above baseline</td>
+              <td>&gt; 30% above baseline</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-q">Check 2: A patient starts an ACE inhibitor. Baseline creatinine is 1.2 mg/dL. Two weeks later, BP is 128/78 mmHg, K+ is 4.6 mmol/L, and creatinine is 1.4 mg/dL (a 17% rise). Which mechanism best explains that small creatinine rise?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="true" data-feedback="Correct. Relaxing the efferent arteriole lowers glomerular filtration pressure slightly and causes a small benign creatinine rise.">a) The efferent arteriole relaxed, lowering filtration pressure slightly.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. ACE inhibitors widen the efferent arteriole rather than narrowing the entry vessel.">b) The afferent arteriole narrowed, cutting off kidney blood flow.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. Aldosterone controls sodium and potassium in the collecting duct, not direct creatinine breakdown.">c) High aldosterone broke down extra muscle protein into creatinine.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Higher blood pressure would raise filtration pressure rather than lowering it.">d) Rising systemic arterial pressure damaged the filtration membrane.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5: CONTENT 4 (AMPLIFYING TRIGGERS & MS. RIVERA AUDIT) -->
+    <section class="step" data-step="5" data-step-type="content">
+      <h2>Amplifying triggers turn mild ACE blockade into dangerous failure</h2>
+      <div data-register="plain">
+        <p>Most patients tolerate an ACE inhibitor with a smooth drop in blood pressure and a small, steady rise in creatinine. Serious hypotension, acute kidney injury, or dangerous hyperkalemia usually occur when one or more co-factors stack onto the same pathway:</p>
+        <ul class="list-clean">
+          <li><strong>Volume depletion (dehydration or diuretics):</strong> When blood volume is low from vomiting, diarrhea, or heavy diuretic use, the body depends heavily on angiotensin II to hold MAP and glomerular pressure up. Blocking ACE removes that safety net.</li>
+          <li><strong>Nonsteroidal anti-inflammatory drugs (NSAIDs):</strong> Kidney prostaglandins normally widen the afferent (entry) arteriole to feed the glomerulus. NSAIDs such as ibuprofen block prostaglandins, narrowing the entry vessel at the same time the ACE inhibitor widens the exit vessel. Filtration pressure falls from both ends.</li>
+          <li><strong>Extra potassium load or blocking drugs:</strong> Potassium salt substitutes, potassium supplements, and potassium-sparing diuretics (such as spironolactone) add potassium or further reduce collecting-duct export while aldosterone is already suppressed.</li>
+        </ul>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <h3>Worked example: Grading Ms. Rivera against the inline threshold table</h3>
+        <p>Compare her Day 10 readings against the table in Step 4:</p>
+        <ul class="list-clean">
+          <li><strong>BP 88/54 mmHg (MAP 65.3 mmHg) with dizziness:</strong> Crosses the SBP &lt; 90 mmHg and symptomatic hypotension action threshold.</li>
+          <li><strong>Serum potassium 5.9 mmol/L:</strong> Exceeds 5.5 mmol/L, crossing the action threshold for urgent cardiac evaluation.</li>
+          <li><strong>Serum creatinine 1.6 mg/dL (up from 1.0 mg/dL):</strong> Percentage rise = (1.6 &minus; 1.0) / 1.0 &times; 100 = <strong>60%</strong>. Exceeds the 30% action threshold.</li>
+        </ul>
+        <p>All three readings cross action thresholds simultaneously, so treatment cannot wait for a routine clinic visit.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-q">Check 3: A patient stabilized on lisinopril takes ibuprofen daily for knee pain for five days. Serum creatinine jumps by 55%. Why did filtration drop so sharply?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. Ibuprofen does not raise aldosterone levels or activate renin directly.">a) Ibuprofen boosted aldosterone and trapped excess sodium inside cells.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Ibuprofen narrows the afferent vessel rather than blocking lung ACE again.">b) Ibuprofen permanently stopped lung ACE from making any hormone.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. Both drugs lower glomerular pressure rather than raising arterial blood pressure.">c) Ibuprofen raised arterial pressure high enough to rupture capillaries.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="true" data-feedback="Correct. Ibuprofen narrows the entry vessel while lisinopril widens the exit vessel, dropping filtration pressure.">d) Entry narrowing combined with exit widening dropped glomerular pressure.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 6: CONTENT 5 (STE RECOVERY PROCEDURE) -->
+    <section class="step" data-step="6" data-step-type="content">
+      <h2>Run this two-phase procedure for hypotension or hyperkalemia after ACE start</h2>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><span class="badge">WARNING</span>Before you adjust medication doses, check for cardiac arrest signs. Severe hyperkalemia stops the heart without warning.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <h3>Phase 1: Immediate safety assessment</h3>
+        <ol>
+          <li>Measure the seated blood pressure immediately.</li>
+          <li>Check the patient for dizziness or confusion.</li>
+          <li>Draw blood for serum potassium and serum creatinine.</li>
+          <li>If potassium exceeds 5.5 mmol/L, obtain an electrocardiogram (ECG) immediately.</li>
+          <li>If the ECG shows peaked T waves, activate urgent cardiac care.</li>
+        </ol>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <h3>Phase 2: Medication stabilization and follow-up</h3>
+        <ol>
+          <li>If symptomatic hypotension is present, hold the next ACE inhibitor dose.</li>
+          <li>If serum potassium exceeds 5.5 mmol/L, hold the next ACE inhibitor dose.</li>
+          <li>Stop all nonsteroidal anti-inflammatory drugs immediately.</li>
+          <li>Stop all potassium supplements and potassium-sparing diuretics.</li>
+          <li>If the patient appears dry, give prescribed isotonic intravenous fluid.</li>
+          <li>Repeat blood pressure and laboratory tests within 24 to 72 hours.</li>
+        </ol>
+      </div>
+
+      <div class="ste-note" data-register="ste" data-ste-type="definition">
+        <p><strong>NOTE:</strong> A creatinine rise below 30% with stable potassium does not require stopping the ACE inhibitor.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-q">Recall 2: A patient on lisinopril returns with BP 86/52 mmHg, dizziness, and serum potassium 6.0 mmol/L. State the first two immediate safety actions before changing prescriptions.</p>
+        <textarea id="recall-2" placeholder="Write your answer before revealing the model answer..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>First check vital signs and signs of instability. Next obtain an immediate ECG because potassium exceeds 5.5 mmol/L.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 7: SUMMARY -->
+    <section class="step" data-step="7" data-step-type="summary">
+      <div class="done-mark" data-complete="true">Lesson complete</div>
+      <h2>What you can now predict and troubleshoot</h2>
+      <div data-register="plain">
+        <ul class="summary-list">
+          <li>When kidney stretch falls, juxtaglomerular cells release renin, starting the cascade through angiotensin I and vessel-wall ACE to active angiotensin II.</li>
+          <li>Angiotensin II raises MAP = CO &times; SVR by tightening systemic arterioles and triggering aldosterone-driven sodium and water retention while sending potassium into urine.</li>
+          <li>Angiotensin II also narrows the kidney efferent arteriole to protect glomerular filtration pressure when incoming blood pressure falls.</li>
+          <li>Blocking ACE lowers blood pressure, raises serum potassium by reducing aldosterone, and mildly raises creatinine by relaxing the efferent arteriole.</li>
+          <li>Dehydration, diuretics, NSAIDs, and potassium loads turn mild ACE blockade into hypotension, acute kidney injury, or dangerous hyperkalemia.</li>
+          <li>Stabilize unstable patients with the two-phase procedure: vital signs, labs, and ECG first, then hold offending drugs and recheck within 24 to 72 hours.</li>
+        </ul>
+      </div>
+    </section>
+
+    <nav class="lesson-nav" aria-label="Lesson navigation">
+      <button type="button" class="nav-btn" id="btn-back" disabled>Back</button>
+      <button type="button" class="nav-btn primary" id="btn-next">Continue</button>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const steps = Array.from(document.querySelectorAll('.step'));
+      const totalSteps = steps.length;
+      let current = 0;
+
+      const stepPos = document.getElementById('step-pos');
+      const progressFill = document.getElementById('progress-fill');
+      const btnBack = document.getElementById('btn-back');
+      const btnNext = document.getElementById('btn-next');
+
+      // Full-lesson reading time computed from .step .textContent
+      const totalWords = steps.reduce(function (acc, el) {
+        return acc + (el.textContent || '').trim().split(/\s+/).filter(Boolean).length;
+      }, 0);
+      const figs = document.querySelectorAll('svg').length;
+      const mcs = document.querySelectorAll('[data-quiz="mc"]').length;
+      const recalls = document.querySelectorAll('[data-quiz="recall"]').length;
+      const rt = document.getElementById('read-time');
+      if (rt) {
+        rt.textContent = Math.ceil(totalWords / 160 + 0.75 * figs + 0.75 * mcs + 1.5 * recalls) + ' min';
+      }
+
+      // Sync Step 1 prediction verbatim into Step 4 POE echo box
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      function syncPrediction() {
+        if (!predEcho) return;
+        const val = predInput ? predInput.value.trim() : '';
+        predEcho.textContent = val || 'You skipped the Step 1 prediction.';
+      }
+      if (predInput) {
+        predInput.addEventListener('input', syncPrediction);
+      }
+
+      function showStep(idx) {
+        if (idx < 0 || idx >= totalSteps) return;
+        current = idx;
+        steps.forEach(function (el, i) {
+          el.classList.toggle('active', i === current);
+        });
+        if (stepPos) stepPos.textContent = 'Step ' + (current + 1) + ' of ' + totalSteps;
+        if (progressFill) progressFill.style.width = ((current + 1) / totalSteps * 100).toFixed(2) + '%';
+        if (btnBack) btnBack.disabled = current === 0;
+        if (btnNext) {
+          btnNext.disabled = current === totalSteps - 1;
+          btnNext.textContent = current === totalSteps - 1 ? 'Done' : 'Continue';
+        }
+        syncPrediction();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      if (btnBack) {
+        btnBack.addEventListener('click', function () {
+          showStep(current - 1);
+        });
+      }
+      if (btnNext) {
+        btnNext.addEventListener('click', function () {
+          showStep(current + 1);
+        });
+      }
+
+      // Multiple-choice checkpoints with immediate STE feedback and retries
+      document.querySelectorAll('[data-quiz="mc"]').forEach(function (quiz) {
+        const buttons = quiz.querySelectorAll('.mc-btn');
+        const box = quiz.querySelector('.feedback-box');
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            buttons.forEach(function (b) {
+              b.classList.remove('selected-correct', 'selected-wrong');
+            });
+            const isCorrect = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+            if (box) {
+              box.textContent = btn.getAttribute('data-feedback') || '';
+              box.classList.remove('ok', 'warn');
+              box.classList.add('visible', isCorrect ? 'ok' : 'warn');
+            }
+          });
+        });
+      });
+
+      // Recall reveal buttons
+      document.querySelectorAll('[data-reveal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const targetId = btn.getAttribute('data-reveal');
+          const box = document.getElementById(targetId);
+          if (box) {
+            box.classList.add('visible', 'ok');
+          }
+        });
+      });
+
+      // Linked ACE activity simulator anchored to Ms. Rivera's baseline (100%) and Day 10 (15%)
+      const aceSlider = document.getElementById('ace-slider');
+      const acePct = document.getElementById('ace-pct');
+      const simButtons = Array.from(document.querySelectorAll('.sim-btn[data-sim-step]'));
+      const simLumen = document.getElementById('sim-lumen');
+      const simLumenTxt = document.getElementById('sim-lumen-txt');
+      const simBarMap = document.getElementById('sim-bar-map');
+      const simTxtMap = document.getElementById('sim-txt-map');
+      const simBarCr = document.getElementById('sim-bar-cr');
+      const simTxtCr = document.getElementById('sim-txt-cr');
+      const simBarK = document.getElementById('sim-bar-k');
+      const simTxtK = document.getElementById('sim-txt-k');
+      const simBp = document.getElementById('sim-bp');
+      const simMap = document.getElementById('sim-map');
+      const simK = document.getElementById('sim-k');
+      const simCr = document.getElementById('sim-cr');
+      const simBadge = document.getElementById('sim-badge');
+
+      function updateSim(val) {
+        const ace = Math.max(15, Math.min(100, Number(val)));
+        // Fraction f = 1 at 100% ACE, f = 0 at 15% ACE
+        const f = (ace - 15) / (100 - 15);
+        const sbp = Math.round(88 + f * (158 - 88));
+        const dbp = Math.round(54 + f * (96 - 54));
+        const map = dbp + (sbp - dbp) / 3;
+        const k = 5.9 - f * (5.9 - 4.2);
+        const cr = 1.6 - f * (1.6 - 1.0);
+        // Lumen widens as ACE drops: radius 14 (tight at 100%) to 30 (wide at 15%)
+        const lumenR = 30 - f * (30 - 14);
+
+        if (acePct) acePct.textContent = ace + '%';
+        if (simLumen) simLumen.setAttribute('r', lumenR.toFixed(1));
+        if (simLumenTxt) {
+          simLumenTxt.textContent = ace >= 80 ? 'Tightly narrowed' : (ace <= 30 ? 'Widely relaxed' : 'Moderate opening');
+        }
+        if (simBp) simBp.textContent = sbp + '/' + dbp + ' mmHg';
+        if (simMap) simMap.textContent = map.toFixed(1) + ' mmHg';
+        if (simK) simK.textContent = k.toFixed(1) + ' mmol/L';
+        if (simCr) simCr.textContent = cr.toFixed(2) + ' mg/dL';
+
+        // Bar widths out of 320px track
+        const mapW = Math.max(24, Math.min(320, ((map - 50) / (130 - 50)) * 320));
+        const crW = Math.max(24, Math.min(320, ((cr - 0.6) / (2.0 - 0.6)) * 320));
+        const kW = Math.max(24, Math.min(320, ((k - 3.5) / (6.5 - 3.5)) * 320));
+
+        if (simBarMap) {
+          simBarMap.setAttribute('width', mapW.toFixed(1));
+          simBarMap.setAttribute('fill', (sbp < 90 || map < 65.5) ? 'var(--fb-warn)' : (sbp >= 140 ? 'var(--fb-accent)' : 'var(--fb-ok)'));
+        }
+        if (simTxtMap) simTxtMap.textContent = map.toFixed(1) + ' mmHg';
+
+        if (simBarCr) {
+          simBarCr.setAttribute('width', crW.toFixed(1));
+          simBarCr.setAttribute('fill', cr > 1.3 ? 'var(--fb-warn)' : 'var(--fb-ok)');
+        }
+        if (simTxtCr) simTxtCr.textContent = cr.toFixed(2) + ' mg/dL';
+
+        if (simBarK) {
+          simBarK.setAttribute('width', kW.toFixed(1));
+          simBarK.setAttribute('fill', k > 5.5 ? 'var(--fb-warn)' : (k > 5.0 ? 'var(--fb-accent)' : 'var(--fb-ok)'));
+        }
+        if (simTxtK) simTxtK.textContent = k.toFixed(1) + ' mmol/L';
+
+        if (simBadge) {
+          simBadge.classList.remove('warn', 'accent');
+          if (sbp < 90 || k > 5.5 || cr > 1.3) {
+            simBadge.textContent = 'Over-blocked zone: hypotension, high K+, and Cr rise > 30%';
+            simBadge.classList.add('warn');
+          } else if (sbp >= 140) {
+            simBadge.textContent = 'Uncontrolled baseline: high arterial pressure';
+            simBadge.classList.add('accent');
+          } else {
+            simBadge.textContent = 'Therapeutic zone: lower BP with tolerable Cr and K+';
+          }
+        }
+
+        simButtons.forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-sim-step')) === ace);
+        });
+      }
+
+      if (aceSlider) {
+        aceSlider.addEventListener('input', function () {
+          updateSim(aceSlider.value);
+        });
+      }
+      simButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const v = btn.getAttribute('data-sim-step');
+          if (aceSlider) aceSlider.value = v;
+          updateSim(v);
+        });
+      });
+      updateSim(55);
+
+      showStep(0);
+    })();
+  </script>
+</body>
+</html>

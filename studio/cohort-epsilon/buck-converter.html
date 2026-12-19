@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Buck Converter: Stepping Down DC Voltage from First Principles</title>
+  <style>
+    body {
+      --fb-bg: #faf8f5;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f2efe9;
+      --fb-fg: #1b1d22;
+      --fb-muted: #505862;
+      --fb-border: #d5d0c7;
+      --fb-accent: #1d4e89;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9a3412;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #166534;
+      --fb-on-ok: #ffffff;
+      --fb-code-bg: #eeebe4;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.62;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #12151a;
+        --fb-surface: #1a1f26;
+        --fb-surface-alt: #222832;
+        --fb-fg: #e8edf4;
+        --fb-muted: #9aa6b4;
+        --fb-border: #2f3844;
+        --fb-accent: #7cb2f4;
+        --fb-on-accent: #091424;
+        --fb-warn: #f59b6d;
+        --fb-on-warn: #240d04;
+        --fb-ok: #6fd896;
+        --fb-on-ok: #081c10;
+        --fb-code-bg: #232a35;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    .lesson-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    .lesson-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      padding-bottom: 14px;
+      margin-bottom: 22px;
+      border-bottom: 2px solid var(--fb-border);
+    }
+
+    .lesson-title {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      letter-spacing: -0.01em;
+    }
+
+    .lesson-meta {
+      display: flex;
+      gap: 14px;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--fb-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: var(--fb-surface-alt);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 14.28%;
+      background: var(--fb-accent);
+      transition: width 220ms ease;
+    }
+
+    .step {
+      display: none;
+    }
+
+    .step.active {
+      display: block;
+    }
+
+    h1, h2, h3 {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      line-height: 1.3;
+      margin-top: 0;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    h1 {
+      font-size: 24px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      font-size: 20px;
+      margin-bottom: 12px;
+    }
+
+    h3 {
+      font-size: 15px;
+      margin: 18px 0 8px;
+      color: var(--fb-accent);
+    }
+
+    p {
+      margin: 0 0 13px;
+    }
+
+    code, .mono {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 14px;
+      background: var(--fb-code-bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+      margin: 16px 0 18px;
+    }
+
+    .spec-cell {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .spec-label {
+      font-size: 12px;
+      color: var(--fb-muted);
+      margin-bottom: 2px;
+    }
+
+    .spec-val {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .eq-formula {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .eq-guard {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    .def-box {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin: 14px 0;
+    }
+
+    .def-box p {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+
+    .def-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    .worked-example {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 16px 0;
+    }
+
+    .worked-example-title {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin-bottom: 8px;
+    }
+
+    .worked-example ul, .worked-example ol {
+      margin: 6px 0 0 20px;
+      padding: 0;
+    }
+
+    .worked-example li {
+      margin-bottom: 5px;
+    }
+
+    .poe-echo {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-accent);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .poe-echo p {
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+
+    .poe-echo p:last-child {
+      margin-bottom: 0;
+    }
+
+    figure {
+      margin: 18px 0;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .svg-scroll {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      line-height: 1.45;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--fb-border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--fb-surface-alt);
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .ste-warning {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-warn);
+      border-left: 5px solid var(--fb-warn);
+      border-radius: 6px;
+      padding: 12px 15px;
+      margin: 14px 0;
+    }
+
+    .ste-warning p {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .ste-procedure {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 16px 14px 18px;
+      margin: 14px 0;
+    }
+
+    .ste-procedure h3 {
+      margin-top: 0;
+      margin-bottom: 8px;
+    }
+
+    .ste-procedure ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .ste-procedure li {
+      margin-bottom: 7px;
+      font-size: 15px;
+    }
+
+    .ste-procedure li:last-child {
+      margin-bottom: 0;
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 20px 0;
+    }
+
+    .checkpoint-tag {
+      display: inline-block;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin-bottom: 6px;
+    }
+
+    .checkpoint > p {
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--foreground, var(--fb-fg));
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+
+    textarea:focus {
+      outline: 2px solid var(--fb-accent);
+      outline-offset: 1px;
+    }
+
+    .mc-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mc-btn {
+      text-align: left;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--foreground, var(--fb-fg));
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .mc-btn:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .mc-btn.selected-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+      font-weight: 600;
+    }
+
+    .mc-btn.selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+      font-weight: 600;
+    }
+
+    .action-btn {
+      padding: 8px 14px;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fb-on-accent);
+      background: var(--fb-accent);
+      border: 1px solid var(--fb-accent);
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .action-btn.secondary {
+      background: var(--fb-surface-alt);
+      color: var(--foreground, var(--fb-fg));
+      border-color: var(--fb-border);
+    }
+
+    .action-btn.active-phase {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .feedback-box {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 5px;
+      font-size: 14px;
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+    }
+
+    .feedback-box.visible {
+      display: block;
+    }
+
+    .feedback-box.is-ok {
+      border-left-color: var(--fb-ok);
+    }
+
+    .feedback-box.is-warn {
+      border-left-color: var(--fb-warn);
+    }
+
+    .sim-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 16px 0;
+    }
+
+    .sim-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px 18px;
+      margin-bottom: 14px;
+    }
+
+    .sim-field label {
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-field input[type="range"] {
+      width: 100%;
+      accent-color: var(--fb-accent);
+    }
+
+    .sim-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .regime-badge {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      margin-left: auto;
+    }
+
+    .regime-badge.is-dcm {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+    }
+
+    .sim-readouts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .done-mark {
+      display: inline-block;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 4px;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      margin-bottom: 12px;
+    }
+
+    .summary-list {
+      padding-left: 20px;
+      margin: 12px 0;
+    }
+
+    .summary-list li {
+      margin-bottom: 9px;
+    }
+
+    .lesson-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    .nav-btn {
+      padding: 9px 18px;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 5px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--foreground, var(--fb-fg));
+      cursor: pointer;
+    }
+
+    .nav-btn.primary {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .phase-toggle-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="lesson-shell">
+    <header class="lesson-header">
+      <div class="lesson-title">Buck Converter: DC Step-Down Power</div>
+      <div class="lesson-meta">
+        <span id="step-pos">Step 1 of 7</span>
+        <span id="read-time">12 min</span>
+      </div>
+    </header>
+
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <!-- STEP 1: INTRO -->
+    <section class="step active" data-step="1" data-step-type="intro">
+      <h1>A series resistor wastes 7 W just to drop 12 V down to 5 V</h1>
+      <div data-register="plain">
+        <p>A lab controller board needs a steady <code>5.0 V</code> direct current (DC) supply drawing <code>1.0 A</code>, which is <code>5.0 W</code> of load power. The bench power rail provides <code>12.0 V</code> DC. If you drop that extra <code>7.0 V</code> across a series resistor, the resistor burns <code>7.0 W</code> as waste heat, which is more heat than the board uses.</p>
+        <p>A buck converter solves this waste problem by switching the <code>12.0 V</code> rail on and off rapidly and smoothing the resulting pulses into a steady <code>5.0 V</code> output. By the end of this lesson, you can calculate the required switching fraction and current ripple, explain how the recovery diode handles current when the switch opens, and run a safe troubleshooting checklist when output voltage sags or spikes.</p>
+        <p>Watch how three parts cooperate across each switching cycle: a fast switch, a coiled wire that stores magnetic energy, and a one-way diode that keeps current moving when the switch opens.</p>
+      </div>
+
+      <div class="spec-strip" aria-label="Anchor bench converter specifications">
+        <div class="spec-cell">
+          <div class="spec-label">Input voltage (V_in)</div>
+          <div class="spec-val">12.0 V DC</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Target output (V_out)</div>
+          <div class="spec-val">5.0 V DC</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Load current (I_load)</div>
+          <div class="spec-val">1.0 A</div>
+        </div>
+        <div class="spec-cell">
+          <div class="spec-label">Resistor waste</div>
+          <div class="spec-val">7.0 W heat</div>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <div class="checkpoint-tag">PREDICTION PROMPT</div>
+        <p>Before continuing, predict what happens to the current inside the wire coil during the first microsecond after the input switch snaps open.</p>
+        <textarea id="pred-input" placeholder="Write one sentence explaining what the coil current does and why..."></textarea>
+      </div>
+    </section>
+
+    <!-- STEP 2: INDUCTOR ENERGY STORAGE -->
+    <section class="step" data-step="2" data-step-type="content">
+      <h2>A wire coil resists sudden current changes by storing magnetic energy</h2>
+      <div data-register="plain">
+        <p>When current passes through a coiled wire, moving electric charges create a magnetic field around the turns. Building that field takes work, so the coil stores energy while current ramps up. If you suddenly open the input switch, the current tries to drop to zero in a fraction of a microsecond.</p>
+        <p>That rapid collapse of the magnetic field generates a voltage across the coil itself. The coil reverses the voltage polarity across its terminals and pushes current forward in the same direction to keep energy flowing. Electrical engineers call this coiled component an inductor, with inductance symbol <code>L</code> measured in henries (<code>H</code>) or microhenries (<code>µH</code>).</p>
+      </div>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your Step 1 prediction:</strong> <span id="pred-echo-text">You skipped the Step 1 prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> The current does not drop instantly to zero. The collapsing magnetic field generates a reverse voltage that drives current forward in the same direction.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Inductor (L):</strong> A coiled wire that stores energy in a magnetic field and resists sudden changes in electric current.</p>
+        <p><strong>Inductive kickback:</strong> The sharp voltage spike across an inductor when a switch tries to interrupt its current abruptly.</p>
+      </div>
+
+      <div class="eq-box">
+        <div class="eq-formula">v_L = L × (dI / dt) &nbsp;&nbsp;|&nbsp;&nbsp; E = 0.5 × L × I²</div>
+        <p class="eq-guard" data-register="plain">Scope guard: Both equations assume constant inductance <code>L</code> (below magnetic core saturation) and ideal lossless winding resistance. Here <code>dI / dt</code> is the rate of current change in amperes per second (<code>A/s</code>), and <code>E</code> is stored magnetic energy in joules (<code>J</code>). A non-zero <code>L</code> prevents instant jumps in current because an instant drop requires an infinite voltage.</p>
+      </div>
+
+      <figure>
+        <div class="svg-scroll">
+          <svg viewBox="0 0 680 190" width="680" height="190" role="img" aria-labelledby="svg2-title svg2-desc">
+            <title id="svg2-title">Inductor voltage polarity while charging and discharging</title>
+            <desc id="svg2-desc">Side-by-side schematic of a 100 microhenry coiled inductor. Left panel shows the switch closed with positive 7 V across the inductor and current rising from left to right. Right panel shows the switch open with the inductor reversing polarity so its left terminal swings negative to push current forward.</desc>
+            <defs>
+              <marker id="arr-accent-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--fb-accent)"/>
+              </marker>
+              <marker id="arr-warn-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--fb-warn)"/>
+              </marker>
+            </defs>
+
+            <!-- Left panel: Switch closed (charging) -->
+            <rect x="12" y="14" width="318" height="162" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <text x="26" y="36" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-accent)">1. Switch CLOSED (charging)</text>
+
+            <!-- Wire in -->
+            <line x1="36" y1="98" x2="108" y2="98" stroke="var(--fb-fg)" stroke-width="2.5"/>
+            <circle cx="36" cy="98" r="4" fill="var(--fb-accent)"/>
+            <text x="24" y="82" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">12 V</text>
+
+            <!-- Inductor coil arcs -->
+            <path d="M 108 98 A 14 14 0 0 1 136 98 A 14 14 0 0 1 164 98 A 14 14 0 0 1 192 98 A 14 14 0 0 1 220 98" fill="none" stroke="var(--fb-accent)" stroke-width="2.8"/>
+            <line x1="220" y1="98" x2="294" y2="98" stroke="var(--fb-fg)" stroke-width="2.5"/>
+            <circle cx="294" cy="98" r="4" fill="var(--fb-fg)"/>
+            <text x="268" y="82" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">5 V</text>
+
+            <!-- Polarity labels -->
+            <text x="108" y="68" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-accent)">+</text>
+            <text x="210" y="68" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-accent)">−</text>
+            <text x="130" y="68" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">v_L = +7 V</text>
+
+            <!-- Current arrow -->
+            <line x1="114" y1="128" x2="210" y2="128" stroke="var(--fb-accent)" stroke-width="2.2" marker-end="url(#arr-accent-2)"/>
+            <text x="102" y="150" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">I_L rising, field growing</text>
+
+            <!-- Right panel: Switch just opened (kicking back) -->
+            <rect x="350" y="14" width="318" height="162" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <text x="364" y="36" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-warn)">2. Switch OPEN (kicking back)</text>
+
+            <!-- Wire in -->
+            <line x1="374" y1="98" x2="446" y2="98" stroke="var(--fb-fg)" stroke-width="2.5"/>
+            <circle cx="374" cy="98" r="4" fill="var(--fb-warn)"/>
+            <text x="362" y="82" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-warn)">&lt; 0 V</text>
+
+            <!-- Inductor coil arcs -->
+            <path d="M 446 98 A 14 14 0 0 1 474 98 A 14 14 0 0 1 502 98 A 14 14 0 0 1 530 98 A 14 14 0 0 1 558 98" fill="none" stroke="var(--fb-warn)" stroke-width="2.8"/>
+            <line x1="558" y1="98" x2="632" y2="98" stroke="var(--fb-fg)" stroke-width="2.5"/>
+            <circle cx="632" cy="98" r="4" fill="var(--fb-fg)"/>
+            <text x="606" y="82" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">5 V</text>
+
+            <!-- Polarity labels reversed -->
+            <text x="446" y="68" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-warn)">−</text>
+            <text x="548" y="68" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-warn)">+</text>
+            <text x="466" y="68" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">v_L reverses</text>
+
+            <!-- Current arrow same direction -->
+            <line x1="452" y1="128" x2="548" y2="128" stroke="var(--fb-warn)" stroke-width="2.2" marker-end="url(#arr-warn-2)"/>
+            <text x="434" y="150" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">I_L keeps flowing right</text>
+          </svg>
+        </div>
+        <figcaption>When the switch closes, <code>v_L = +7 V</code> pushes energy into the magnetic field. When the switch opens, the left terminal flips negative to keep current moving rightward into the load.</figcaption>
+      </figure>
+
+      <div class="worked-example" data-block="worked-example">
+        <div class="worked-example-title">WORKED EXAMPLE (ANCHOR BOARD: L = 100 µH, I_L = 1.0 A)</div>
+        <ul>
+          <li>Convert inductance to henries: <code>L = 100 µH = 0.0001 H</code>.</li>
+          <li>Stored magnetic energy at <code>1.0 A</code>: <code>E = 0.5 × 0.0001 H × (1.0 A)² = 0.00005 J = 50 µJ</code>.</li>
+          <li>Switch ON voltage across the inductor: <code>v_L = V_in - V_out = 12.0 V - 5.0 V = 7.0 V</code>.</li>
+          <li>Rate of current rise: <code>dI / dt = 7.0 V / 0.0001 H = 70,000 A/s</code> (that equals <code>0.07 A</code> per microsecond).</li>
+        </ul>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECKPOINT 1 OF 4</div>
+        <p>A separate bench converter uses a <code>200 µH</code> inductor. While its switch is closed, <code>v_L = 8.0 V</code> sits across the coil. How fast does inductor current rise?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="true" data-feedback="Correct. Divide 8.0 V by 0.0002 H to get 40,000 A/s, or 0.04 A per microsecond.">40,000 A/s, or 0.04 A per microsecond</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. That multiplies voltage by inductance instead of dividing voltage by inductance L.">16,000 A/s, or 0.016 A per microsecond</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. That uses 100 µH instead of the stated 200 µH coil inductance value.">80,000 A/s, or 0.08 A per microsecond</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Current cannot jump to 8.0 A immediately because inductance limits the rate of change.">Instant 8.0 A jump in zero microseconds</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: FLYBACK DIODE CURRENT RECOVERY -->
+    <section class="step" data-step="3" data-step-type="content">
+      <h2>A one-way flyback diode gives collapsing inductor current a safe loop</h2>
+      <div data-register="plain">
+        <p>In Step 2, you saw the left side of the inductor swing negative the instant the main switch opened. If nothing connects that left node to ground, the voltage plunges until the insulating air gap or switch silicon breaks down. That destructive arc destroys the switch transistor.</p>
+        <p>Connect a one-way semiconductor valve between ground and the node joining the switch and inductor. During the switch-ON interval, that node sits at <code>12.0 V</code>, so the valve blocks current from shorting to ground. The instant the switch opens and the node dips below <code>0 V</code>, the valve turns on automatically and pulls current up from ground through the inductor and into the load.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Switch node (V_sw):</strong> The copper junction connecting the main switch output, the inductor input, and the recovery diode cathode.</p>
+        <p><strong>Flyback diode:</strong> A one-way diode placed from ground to the switch node to carry inductor current when the switch opens.</p>
+        <p><strong>Forward voltage drop (V_f):</strong> The small voltage loss across a conducting diode. Our ideal schematic model sets <code>V_f = 0 V</code> for clarity.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>Keeping one consistent model assumption avoids confusion on schematics. Every node label in the figure below assumes an ideal lossless switch and an ideal flyback diode with <code>V_f = 0 V</code>. In real hardware, a fast Schottky diode adds a small loss of roughly <code>0.3 V</code> to <code>0.5 V</code> while conducting.</p>
+      </div>
+
+      <figure>
+        <div class="svg-scroll">
+          <svg viewBox="0 0 680 235" width="680" height="235" role="img" aria-labelledby="svg3-title svg3-desc">
+            <title id="svg3-title">Buck converter current loops during switch ON and switch OFF</title>
+            <desc id="svg3-desc">Two complete buck converter schematics using the ideal lossless model. Top-left panel highlights the switch-ON loop from 12 V input through closed switch S1, switch node V_sw at 12 V, inductor L, and load to ground while flyback diode D1 blocks. Right panel highlights the switch-OFF loop from ground up through conducting diode D1, switch node V_sw at 0 V, inductor L, and load back to ground while S1 is open.</desc>
+            <defs>
+              <marker id="arr-on-3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--fb-accent)"/>
+              </marker>
+              <marker id="arr-off-3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--fb-ok)"/>
+              </marker>
+            </defs>
+
+            <!-- Left Schematic: Switch ON -->
+            <rect x="10" y="10" width="322" height="214" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <text x="24" y="32" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-accent)">ON interval (D1 blocks)</text>
+            <text x="24" y="49" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">V_sw = 12 V | v_L = +7 V</text>
+
+            <!-- Main top rail: Vin -> S1 -> Vsw -> L -> Vout -->
+            <line x1="36" y1="90" x2="72" y2="90" stroke="var(--fb-accent)" stroke-width="3"/>
+            <line x1="72" y1="90" x2="108" y2="90" stroke="var(--fb-accent)" stroke-width="3"/>
+            <circle cx="72" cy="90" r="3.5" fill="var(--fb-accent)"/>
+            <circle cx="108" cy="90" r="3.5" fill="var(--fb-accent)"/>
+            <text x="79" y="79" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">S1</text>
+
+            <!-- Vsw node -->
+            <line x1="108" y1="90" x2="144" y2="90" stroke="var(--fb-accent)" stroke-width="3"/>
+            <circle cx="144" cy="90" r="4" fill="var(--fb-accent)"/>
+            <text x="128" y="74" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-accent)">V_sw</text>
+
+            <!-- Inductor L -->
+            <line x1="144" y1="90" x2="164" y2="90" stroke="var(--fb-accent)" stroke-width="3"/>
+            <path d="M 164 90 A 10 10 0 0 1 184 90 A 10 10 0 0 1 204 90 A 10 10 0 0 1 224 90" fill="none" stroke="var(--fb-accent)" stroke-width="3"/>
+            <line x1="224" y1="90" x2="294" y2="90" stroke="var(--fb-accent)" stroke-width="3"/>
+            <text x="188" y="74" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">L</text>
+
+            <!-- Input source -->
+            <line x1="36" y1="90" x2="36" y2="124" stroke="var(--fb-accent)" stroke-width="3"/>
+            <circle cx="36" cy="140" r="16" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2.2"/>
+            <text x="27" y="144" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-fg)">12V</text>
+            <line x1="36" y1="156" x2="36" y2="188" stroke="var(--fb-accent)" stroke-width="3"/>
+
+            <!-- Diode D1 (OFF, muted) -->
+            <line x1="144" y1="90" x2="144" y2="128" stroke="var(--fb-border)" stroke-width="2"/>
+            <polygon points="132,148 156,148 144,128" fill="none" stroke="var(--fb-muted)" stroke-width="2"/>
+            <line x1="130" y1="128" x2="158" y2="128" stroke="var(--fb-muted)" stroke-width="2.2"/>
+            <line x1="144" y1="148" x2="144" y2="188" stroke="var(--fb-border)" stroke-width="2"/>
+            <text x="162" y="145" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">D1</text>
+
+            <!-- Output Load -->
+            <line x1="294" y1="90" x2="294" y2="118" stroke="var(--fb-accent)" stroke-width="3"/>
+            <rect x="279" y="118" width="30" height="42" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+            <text x="282" y="143" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">5V</text>
+            <line x1="294" y1="160" x2="294" y2="188" stroke="var(--fb-accent)" stroke-width="3"/>
+
+            <!-- Ground rail -->
+            <line x1="36" y1="188" x2="294" y2="188" stroke="var(--fb-accent)" stroke-width="3"/>
+            <circle cx="144" cy="188" r="3" fill="var(--fb-fg)"/>
+            <line x1="176" y1="106" x2="218" y2="106" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-on-3)"/>
+            <text x="108" y="210" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">Ground (0 V ref)</text>
+
+            <!-- Right Schematic: Switch OFF -->
+            <rect x="348" y="10" width="322" height="214" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+            <text x="362" y="32" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="700" fill="var(--fb-ok)">OFF interval (D1 conducts)</text>
+            <text x="362" y="49" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">V_sw = 0 V | v_L = -5 V</text>
+
+            <!-- Input source muted -->
+            <line x1="374" y1="90" x2="410" y2="90" stroke="var(--fb-border)" stroke-width="2"/>
+            <line x1="410" y1="90" x2="442" y2="74" stroke="var(--fb-muted)" stroke-width="2.5"/>
+            <circle cx="410" cy="90" r="3.5" fill="var(--fb-muted)"/>
+            <circle cx="446" cy="90" r="3.5" fill="var(--fb-muted)"/>
+            <text x="415" y="72" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">S1</text>
+
+            <!-- Active loop from D1 through L to Load -->
+            <line x1="446" y1="90" x2="482" y2="90" stroke="var(--fb-border)" stroke-width="2"/>
+            <circle cx="482" cy="90" r="4" fill="var(--fb-ok)"/>
+            <text x="466" y="74" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-ok)">V_sw</text>
+
+            <line x1="482" y1="90" x2="502" y2="90" stroke="var(--fb-ok)" stroke-width="3"/>
+            <path d="M 502 90 A 10 10 0 0 1 522 90 A 10 10 0 0 1 542 90 A 10 10 0 0 1 562 90" fill="none" stroke="var(--fb-ok)" stroke-width="3"/>
+            <line x1="562" y1="90" x2="632" y2="90" stroke="var(--fb-ok)" stroke-width="3"/>
+            <text x="526" y="74" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">L</text>
+
+            <line x1="374" y1="90" x2="374" y2="124" stroke="var(--fb-border)" stroke-width="2"/>
+            <circle cx="374" cy="140" r="16" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+            <text x="365" y="144" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-muted)">12V</text>
+            <line x1="374" y1="156" x2="374" y2="188" stroke="var(--fb-border)" stroke-width="2"/>
+
+            <!-- Diode D1 (ON, highlighted) -->
+            <line x1="482" y1="90" x2="482" y2="128" stroke="var(--fb-ok)" stroke-width="3"/>
+            <polygon points="470,148 494,148 482,128" fill="var(--fb-ok)" stroke="var(--fb-ok)" stroke-width="2"/>
+            <line x1="468" y1="128" x2="496" y2="128" stroke="var(--fb-ok)" stroke-width="2.5"/>
+            <line x1="482" y1="148" x2="482" y2="188" stroke="var(--fb-ok)" stroke-width="3"/>
+            <text x="500" y="145" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-ok)">D1</text>
+
+            <!-- Output Load -->
+            <line x1="632" y1="90" x2="632" y2="118" stroke="var(--fb-ok)" stroke-width="3"/>
+            <rect x="617" y="118" width="30" height="42" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+            <text x="620" y="143" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">5V</text>
+            <line x1="632" y1="160" x2="632" y2="188" stroke="var(--fb-ok)" stroke-width="3"/>
+
+            <!-- Ground rail -->
+            <line x1="374" y1="188" x2="482" y2="188" stroke="var(--fb-border)" stroke-width="2"/>
+            <line x1="482" y1="188" x2="632" y2="188" stroke="var(--fb-ok)" stroke-width="3"/>
+            <circle cx="482" cy="188" r="3.5" fill="var(--fb-ok)"/>
+
+            <!-- Flow arrows -->
+            <line x1="464" y1="168" x2="464" y2="116" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-off-3)"/>
+            <line x1="514" y1="106" x2="556" y2="106" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-off-3)"/>
+            <text x="446" y="210" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--fb-fg)">Ground (0 V ref)</text>
+          </svg>
+        </div>
+        <figcaption>Ideal lossless model (<code>V_f = 0 V</code>). When <code>S1</code> closes, the input supplies the load and charges <code>L</code>. When <code>S1</code> opens, <code>D1</code> closes the return loop from ground so stored energy delivers current safely to the 5 V load.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-tag">FREE-RECALL CHECK 1 OF 2</div>
+        <p>Without rereading above, explain in one or two sentences why adding the flyback diode from ground to the switch node prevents a destructive voltage spike when switch S1 opens.</p>
+        <textarea id="recall-1" placeholder="Type your explanation before revealing the model answer..."></textarea>
+        <button type="button" class="action-btn" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>When S1 opens, the switch node drops below ground and forward-biases the diode. The diode provides a closed path for inductor current, which clamps the switch node near 0 V.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: DUTY CYCLE MATH & RIPPLE -->
+    <section class="step" data-step="4" data-step-type="content">
+      <h2>The switch-ON fraction sets output voltage while the capacitor smooths ripple</h2>
+      <div data-register="plain">
+        <p>The main switch repeats a cycle every switching period <code>T_s</code>. It stays closed for time <code>T_on</code> and open for the remainder <code>T_off = T_s - T_on</code>. During <code>T_on</code>, inductor current climbs because <code>v_L = V_in - V_out</code> is positive. During <code>T_off</code>, inductor current falls because <code>v_L = -V_out</code> is negative.</p>
+        <p>In steady-state operation, the inductor current finishes each cycle at the exact same value where it started. That balance forces the upward ramp during <code>T_on</code> to equal the downward ramp during <code>T_off</code>: <code>(V_in - V_out) × T_on = V_out × T_off</code>. Dividing both sides by <code>T_s</code> yields the core step-down ratio, where the fraction <code>T_on / T_s</code> is the duty cycle <code>D</code>.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Switching frequency (f_sw):</strong> The number of full switch ON-OFF cycles completed per second, equal to <code>1 / T_s</code>.</p>
+        <p><strong>Duty cycle (D):</strong> The fraction of one switching period that switch S1 stays closed, defined as <code>T_on / T_s</code>.</p>
+        <p><strong>Inductor current ripple (ΔI_L):</strong> The peak-to-peak swing between the lowest and highest inductor current within one switching cycle.</p>
+      </div>
+
+      <div class="eq-box">
+        <div class="eq-formula">V_out = D × V_in &nbsp;&nbsp;|&nbsp;&nbsp; ΔI_L = ((V_in - V_out) × D × T_s) / L</div>
+        <p class="eq-guard" data-register="plain">Scope guard: Assumes continuous conduction mode (inductor current stays above <code>0 A</code>), ideal lossless switches (<code>V_f = 0 V</code>), and <code>0 ≤ D ≤ 1</code>. When solving <code>D = V_out / V_in</code>, <code>V_in</code> must be greater than <code>0 V</code>, and <code>L</code> must be greater than <code>0 H</code> for ripple.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>A parallel output capacitor connected right after the inductor turns that triangular ripple current into a flat DC voltage. When inductor current rises above the load demand, the excess charge fills the capacitor. When inductor current dips below the load demand, the capacitor discharges that small surplus into the load.</p>
+      </div>
+
+      <figure>
+        <div class="svg-scroll">
+          <svg id="static-wave-svg" viewBox="0 0 680 230" width="680" height="230" role="img" aria-labelledby="svg4-title svg4-desc">
+            <title id="svg4-title">Switch node voltage and inductor current waveforms over two switching cycles</title>
+            <desc id="svg4-desc">Quantitative time-aligned plot spanning 0 to 20 microseconds at 100 kilohertz for the anchor 12 V to 5 V buck converter with 100 microhenry inductance and 1.0 A load current. Top trace shows rectangular switch node pulses alternating between 12 V and 0 V. Bottom trace shows triangular inductor current rising from 0.854 A to 1.146 A during each 4.17 microsecond ON interval and falling back to 0.854 A during each 5.83 microsecond OFF interval.</desc>
+            <text x="14" y="36" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-accent)">V_sw (V)</text>
+            <text x="14" y="138" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-ok)">I_L (A)</text>
+            <line x1="68" y1="26" x2="68" y2="92" stroke="var(--fb-fg)" stroke-width="1.5"/>
+            <line x1="68" y1="92" x2="650" y2="92" stroke="var(--fb-fg)" stroke-width="1.5"/>
+            <line x1="68" y1="128" x2="68" y2="198" stroke="var(--fb-fg)" stroke-width="1.5"/>
+            <line x1="68" y1="198" x2="650" y2="198" stroke="var(--fb-fg)" stroke-width="1.5"/>
+            <polyline points="68.0,92.0 68.0,35.4 189.3,35.4 189.3,92.0 359.0,92.0 359.0,35.4 480.3,35.4 480.3,92.0 650.0,92.0" fill="none" stroke="var(--fb-accent)" stroke-width="2.6"/>
+            <polyline points="68.0,155.3 189.3,140.7 359.0,155.3 480.3,140.7 650.0,155.3" fill="none" stroke="var(--fb-ok)" stroke-width="2.6"/>
+          </svg>
+        </div>
+        <figcaption>Time-aligned anchor waveforms (<code>V_in = 12 V</code>, <code>V_out = 5 V</code>, <code>D = 41.7%</code>, <code>T_s = 10 µs</code>, <code>L = 100 µH</code>, <code>I_load = 1.0 A</code>). Both curves use the same horizontal time axis from <code>0 µs</code> to <code>20 µs</code>.</figcaption>
+      </figure>
+
+      <div class="worked-example" data-block="worked-example">
+        <div class="worked-example-title">WORKED EXAMPLE (ANCHOR BOARD: 12 V TO 5 V AT 100 kHz)</div>
+        <ul>
+          <li>Switching period: <code>T_s = 1 / 100,000 Hz = 10.0 µs</code>.</li>
+          <li>Required duty cycle: <code>D = 5.0 V / 12.0 V = 0.4167</code> (<code>41.7%</code>).</li>
+          <li>ON time and OFF time: <code>T_on = 4.17 µs</code>, <code>T_off = 10.0 - 4.17 = 5.83 µs</code>.</li>
+          <li>Peak-to-peak ripple: <code>ΔI_L = (7.0 V × 4.17 µs) / 100 µH = 0.292 A</code>.</li>
+          <li>Current swing around <code>1.0 A</code> load: minimum <code>0.854 A</code>, maximum <code>1.146 A</code>. Because minimum current stays above <code>0 A</code>, the converter runs in continuous conduction mode.</li>
+        </ul>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECKPOINT 2 OF 4</div>
+        <p>A second buck converter steps <code>V_in = 20.0 V</code> down to <code>V_out = 5.0 V</code> in continuous conduction mode at <code>f_sw = 100 kHz</code> (<code>T_s = 10.0 µs</code>). Which duty cycle and ON time satisfy the ideal model?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. A 40% duty cycle on a 20 V input produces 8.0 V, not 5.0 V.">D = 40.0% and T_on = 4.00 µs</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="true" data-feedback="Correct. Divide 5.0 V by 20.0 V to get 0.25, which equals 2.50 µs of a 10 µs period.">D = 25.0% and T_on = 2.50 µs</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. A 50% duty cycle cuts 20 V in half to 10.0 V rather than 5.0 V.">D = 50.0% and T_on = 5.00 µs</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. A 20% duty cycle on 20 V yields 4.0 V, which falls below the 5.0 V target.">D = 20.0% and T_on = 2.00 µs</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5: INTERACTIVE LINKED SIMULATOR -->
+    <section class="step" data-step="5" data-step-type="content">
+      <h2>Change duty cycle, inductance, or load to test the live buck converter</h2>
+      <div data-register="plain">
+        <p>Every slider below updates both the schematic state and the inductor current waveform from the same ideal lossless model (<code>V_f = 0 V</code>, fixed <code>f_sw = 100 kHz</code>, <code>T_s = 10 µs</code>). Lower the load current far enough until the minimum inductor current touches <code>0 A</code> to trigger discontinuous conduction mode (DCM), where the output voltage rises above <code>D × V_in</code> even with duty cycle unchanged.</p>
+      </div>
+
+      <div class="sim-panel">
+        <div class="sim-toolbar">
+          <button type="button" class="action-btn active-phase" data-sim-step="on" id="sim-btn-on">View ON loop</button>
+          <button type="button" class="action-btn secondary" data-sim-step="off" id="sim-btn-off">View OFF loop</button>
+          <button type="button" class="action-btn secondary" id="sim-btn-reset">Reset anchor (12 V to 5 V)</button>
+          <span class="regime-badge" id="sim-regime">CCM (continuous)</span>
+        </div>
+
+        <div class="sim-controls">
+          <div class="sim-field">
+            <label for="sl-vin"><span>Input voltage V_in</span><span id="lbl-vin">12.0 V</span></label>
+            <input type="range" id="sl-vin" min="8" max="24" step="0.5" value="12">
+          </div>
+          <div class="sim-field">
+            <label for="sl-duty"><span>Duty cycle D</span><span id="lbl-duty">41.7%</span></label>
+            <input type="range" id="sl-duty" min="10" max="90" step="0.1" value="41.7">
+          </div>
+          <div class="sim-field">
+            <label for="sl-ind"><span>Inductance L</span><span id="lbl-ind">100 µH</span></label>
+            <input type="range" id="sl-ind" min="20" max="300" step="5" value="100">
+          </div>
+          <div class="sim-field">
+            <label for="sl-iload"><span>Load current I_load</span><span id="lbl-iload">1.00 A</span></label>
+            <input type="range" id="sl-iload" min="0.05" max="2.5" step="0.05" value="1.0">
+          </div>
+        </div>
+
+        <div class="sim-readouts">
+          <div class="spec-cell">
+            <div class="spec-label">Output V_out</div>
+            <div class="spec-val" id="ro-vout">5.00 V</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-label">Ripple ΔI_L</div>
+            <div class="spec-val" id="ro-ripple">0.29 A</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-label">I_min / I_max</div>
+            <div class="spec-val" id="ro-minmax">0.85 / 1.15 A</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-label">ON / OFF time</div>
+            <div class="spec-val" id="ro-tonoff">4.17 / 5.83 µs</div>
+          </div>
+        </div>
+
+        <figure style="margin: 10px 0 0;">
+          <div class="svg-scroll">
+            <svg id="sim-svg" viewBox="0 0 680 260" width="680" height="260" role="img" aria-labelledby="sim-svg-title sim-svg-desc">
+              <title id="sim-svg-title">Interactive buck converter schematic and inductor current plot</title>
+              <desc id="sim-svg-desc">Live linked schematic and current waveform computed from the slider controls under the ideal lossless model at 100 kilohertz.</desc>
+              <g id="sim-dynamic">
+                <text x="24" y="34" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-accent)">Active: Switch ON loop</text>
+                <text x="320" y="34" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700" fill="var(--fb-ok)">Live I_L(t) over 2 cycles (20 µs)</text>
+              </g>
+            </svg>
+          </div>
+          <figcaption>Model assumption: Ideal lossless switch and diode (<code>V_f = 0 V</code>), fixed <code>f_sw = 100 kHz</code>. Switch between ON loop and OFF loop to inspect the active current path.</figcaption>
+        </figure>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECKPOINT 3 OF 4</div>
+        <p>A converter operates in continuous conduction mode at <code>V_in = 12.0 V</code>, <code>D = 40.0%</code>, <code>f_sw = 100 kHz</code>, and <code>L = 100 µH</code>. If you replace the coil with <code>L = 200 µH</code> while holding all other inputs fixed, what changes?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. Inductance cancels out of the continuous-mode output formula, so V_out stays at 4.8 V.">Output voltage doubles to 9.6 V</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Duty cycle D depends only on the voltage ratio, not on inductor size L.">Duty cycle drops by half to 20.0%</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="true" data-feedback="Correct. Ripple ΔI_L is inversely proportional to L, so doubling L halves ripple while V_out stays 4.8 V.">Current ripple drops by half at 4.8 V</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Current ripple falls when L increases because a larger coil opposes current swings more strongly.">Current ripple doubles at 4.8 V</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 6: FAULT TROUBLESHOOTING & RECOVERY PROCEDURE -->
+    <section class="step" data-step="6" data-step-type="content">
+      <h2>Run this two-phase recovery procedure when output voltage sags or spikes</h2>
+      <div data-register="plain">
+        <p>When a buck converter rail drifts outside its safe band (<code>4.7 V</code> to <code>5.5 V</code> on our <code>5.0 V</code> anchor board), each symptom points to a physical break in the switching loop. An output voltage sag is a sustained drop below <code>4.7 V</code>. An output voltage spike is a sharp transient above <code>5.5 V</code> when the switch opens.</p>
+        <p>Use the lookup table below to link your multimeter reading to the faulty part before opening any solder joint.</p>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Observed symptom</th>
+              <th>Switch node reading</th>
+              <th>Most likely physical fault</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Output spikes above 5.5 V at turn-off</td>
+              <td>Sharp negative spike below 0 V</td>
+              <td>Open-circuit flyback diode (no freewheeling loop)</td>
+            </tr>
+            <tr>
+              <td>Output sags below 4.7 V; board runs hot</td>
+              <td>Clamped near 0 V with high current</td>
+              <td>Shorted flyback diode or excessive load draw</td>
+            </tr>
+            <tr>
+              <td>Output sags below 4.7 V under heavy load</td>
+              <td>Input rail sags below 12.0 V</td>
+              <td>Upstream supply current limit or high wire resistance</td>
+            </tr>
+            <tr>
+              <td>Output floats above <code>D × V_in</code></td>
+              <td>Current falls to 0 A mid-cycle</td>
+              <td>Light-load discontinuous conduction mode with fixed D</td>
+            </tr>
+            <tr>
+              <td>Output reads 0.0 V; cool board</td>
+              <td>Flat 0.0 V with no pulses</td>
+              <td>Main switch stuck open or blown input fuse</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="procedure">
+        <h3>Phase 1: Live rail diagnosis</h3>
+        <ol>
+          <li>Before you touch any probe, set your multimeter to DC volts.</li>
+          <li>Measure the input voltage across the converter input terminals.</li>
+          <li>Record the measured input voltage in your bench log.</li>
+          <li>Measure the output voltage across the output capacitor terminals.</li>
+          <li>Compare the output voltage to the 4.7 V to 5.5 V target band.</li>
+        </ol>
+      </div>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you test diode or coil resistance, turn input power off. Stored charge damages your multimeter.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <h3>Phase 2: Power-off fault recovery</h3>
+        <ol>
+          <li>If the output voltage exits the target band, turn off the input power supply.</li>
+          <li>Wait until the output capacitor voltage drops below 1.0 V DC.</li>
+          <li>Set your multimeter dial to diode test mode.</li>
+          <li>Test the flyback diode across the anode and cathode pins.</li>
+          <li>If the diode reads open in both directions, replace the flyback diode.</li>
+          <li>If the diode reads shorted in both directions, replace the flyback diode.</li>
+          <li>After replacement, restore input power to verify a steady 5.0 V output.</li>
+        </ol>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-tag">FREE-RECALL CHECK 2 OF 2</div>
+        <p>During a bench test, the output voltage spikes sharply above 5.5 V each time switch S1 opens. Which component failed, and what safety step must happen before you test that part in diode mode?</p>
+        <textarea id="recall-2" placeholder="Name the failed component and the required safety step first..."></textarea>
+        <button type="button" class="action-btn" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>The flyback diode failed open and lost the freewheeling loop. Turn off the input supply and discharge the output capacitor below 1.0 V before you test the diode.</p>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECKPOINT 4 OF 4</div>
+        <p>A technician measures <code>V_in = 12.0 V</code>, <code>V_out = 0.0 V</code>, and a flat <code>0.0 V</code> switch node on a cool board. Using the fault lookup table above, which cause matches these measurements?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. An open flyback diode causes destructive spikes at turn-off rather than a cool 0.0 V board.">Open-circuit flyback diode blocking recovery</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Light-load discontinuous conduction lifts output voltage above D × V_in instead of dropping it to zero.">Light-load discontinuous conduction mode drift</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. A shorted diode causes high current and heat, not a cool board with 0.0 V pulses.">Shorted flyback diode clamping the output</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="true" data-feedback="Correct. Normal 12.0 V input with a flat 0.0 V switch node means S1 never closes or the fuse is open.">Main switch stuck open or blown fuse</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 7: SUMMARY -->
+    <section class="step" data-step="7" data-step-type="summary">
+      <div class="done-mark" data-complete="true">Lesson complete</div>
+      <h2>What you can now predict, calculate, and recover</h2>
+      <div data-register="plain">
+        <ul class="summary-list">
+          <li><strong>Why switching beats a series resistor:</strong> Dropping 12 V to 5 V at 1 A with a resistor wastes 7 W as heat, whereas a buck converter chops the input and moves stored magnetic energy to the load.</li>
+          <li><strong>Inductor energy storage:</strong> A coil obeys <code>v_L = L × (dI / dt)</code> and holds <code>E = 0.5 × L × I²</code>, reversing voltage polarity when a switch opens to keep current flowing forward.</li>
+          <li><strong>Flyback diode recovery:</strong> Placing a diode from ground to the switch node closes a safe current loop during switch-OFF intervals and stops destructive turn-off voltage spikes.</li>
+          <li><strong>Duty cycle and ripple math:</strong> In continuous conduction mode under the ideal lossless model, <code>V_out = D × V_in</code> and <code>ΔI_L = ((V_in - V_out) × D × T_s) / L</code>.</li>
+          <li><strong>Safe fault recovery:</strong> You can map output sags and spikes to specific failed parts using the lookup table, power down, discharge the output capacitor below 1.0 V, and verify the flyback diode before re-energizing the board.</li>
+        </ul>
+      </div>
+    </section>
+
+    <nav class="lesson-nav" aria-label="Lesson navigation">
+      <button type="button" class="nav-btn" id="btn-back">Back</button>
+      <button type="button" class="nav-btn primary" id="btn-next">Continue</button>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const steps = Array.from(document.querySelectorAll(".step"));
+      const stepPos = document.getElementById("step-pos");
+      const progressFill = document.getElementById("progress-fill");
+      const btnBack = document.getElementById("btn-back");
+      const btnNext = document.getElementById("btn-next");
+      let currentIndex = 0;
+
+      function svgEl(tag, attrs, text) {
+        const el = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            el.setAttribute(k, String(attrs[k]));
+          });
+        }
+        if (text !== undefined) {
+          el.textContent = text;
+        }
+        return el;
+      }
+
+      // Compute full-lesson reading time from .textContent across all .step nodes
+      const totalWords = steps.reduce(function (acc, el) {
+        const raw = (el.textContent || "").trim();
+        return acc + (raw ? raw.split(/\s+/).length : 0);
+      }, 0);
+      const figs = document.querySelectorAll("svg").length;
+      const mcs = document.querySelectorAll('[data-quiz="mc"]').length;
+      const recalls = document.querySelectorAll('[data-quiz="recall"]').length;
+      const readTimeEl = document.getElementById("read-time");
+      if (readTimeEl) {
+        const mins = Math.ceil(totalWords / 160 + 0.75 * figs + 0.75 * mcs + 1.5 * recalls);
+        readTimeEl.textContent = mins + " min";
+      }
+
+      // Step navigation
+      function showStep(idx) {
+        currentIndex = Math.max(0, Math.min(steps.length - 1, idx));
+        steps.forEach(function (s, i) {
+          s.classList.toggle("active", i === currentIndex);
+        });
+        if (stepPos) {
+          stepPos.textContent = "Step " + (currentIndex + 1) + " of " + steps.length;
+        }
+        if (progressFill) {
+          progressFill.style.width = (((currentIndex + 1) / steps.length) * 100).toFixed(2) + "%";
+        }
+        if (btnBack) btnBack.disabled = currentIndex === 0;
+        if (btnNext) {
+          btnNext.disabled = currentIndex === steps.length - 1;
+          btnNext.textContent = currentIndex === steps.length - 1 ? "Finished" : "Continue";
+        }
+      }
+
+      if (btnBack) btnBack.addEventListener("click", function () { showStep(currentIndex - 1); });
+      if (btnNext) btnNext.addEventListener("click", function () { showStep(currentIndex + 1); });
+
+      // Closed POE prediction echo
+      const predInput = document.getElementById("pred-input");
+      const predEcho = document.getElementById("pred-echo-text");
+      if (predInput && predEcho) {
+        const syncPred = function () {
+          const val = predInput.value.trim();
+          predEcho.textContent = val || "You skipped the Step 1 prediction.";
+        };
+        predInput.addEventListener("input", syncPred);
+        syncPred();
+      }
+
+      // Multiple-choice checkpoints with explanatory STE feedback and retries
+      document.querySelectorAll('[data-quiz="mc"]').forEach(function (block) {
+        const buttons = Array.from(block.querySelectorAll(".mc-btn"));
+        const fb = block.querySelector(".feedback-box");
+        buttons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            buttons.forEach(function (b) {
+              b.classList.remove("selected-correct", "selected-wrong");
+            });
+            const isCorrect = btn.getAttribute("data-correct") === "true";
+            btn.classList.add(isCorrect ? "selected-correct" : "selected-wrong");
+            if (fb) {
+              fb.textContent = btn.getAttribute("data-feedback") || "";
+              fb.classList.remove("is-ok", "is-warn");
+              fb.classList.add("visible", isCorrect ? "is-ok" : "is-warn");
+            }
+          });
+        });
+      });
+
+      // Recall reveal buttons
+      document.querySelectorAll("[data-reveal]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetId = btn.getAttribute("data-reveal");
+          const target = targetId ? document.getElementById(targetId) : null;
+          if (target) {
+            target.classList.add("visible", "is-ok");
+          }
+        });
+      });
+
+      // Shared quantitative plot renderer (Step 4 static SVG)
+      function renderStaticWaveform() {
+        const svg = document.getElementById("static-wave-svg");
+        if (!svg) return;
+        // Clear static fallback primitives while preserving <title> and <desc>
+        Array.from(svg.children).forEach(function (ch) {
+          const tag = ch.tagName.toLowerCase();
+          if (tag !== "title" && tag !== "desc") svg.removeChild(ch);
+        });
+        const left = 68;
+        const right = 650;
+        const tMax = 20; // 2 cycles of 10 us
+        const mapX = function (t) { return left + (t / tMax) * (right - left); };
+
+        // Top panel: V_sw (0 to 12 V)
+        const vTop = 26;
+        const vBot = 92;
+        const mapYv = function (v) { return vBot - (v / 14) * (vBot - vTop); };
+
+        // Bottom panel: I_L (0 to 1.4 A)
+        const iTop = 128;
+        const iBot = 198;
+        const iMaxPlot = 1.4;
+        const mapYi = function (iVal) { return iBot - (iVal / iMaxPlot) * (iBot - iTop); };
+
+        svg.appendChild(svgEl("text", { x: 14, y: vTop + 10, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, "font-weight": 700, fill: "var(--fb-accent)" }, "V_sw (V)"));
+        svg.appendChild(svgEl("text", { x: 14, y: iTop + 10, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, "font-weight": 700, fill: "var(--fb-ok)" }, "I_L (A)"));
+
+        // Horizontal guides and y-axis ticks via mapYv / mapYi
+        [0, 12].forEach(function (v) {
+          const y = mapYv(v);
+          svg.appendChild(svgEl("line", { x1: left, y1: y, x2: right, y2: y, stroke: "var(--fb-border)", "stroke-dasharray": "4 4", "stroke-width": 1 }));
+          svg.appendChild(svgEl("text", { x: left - 8, y: y + 4, "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, String(v)));
+        });
+
+        [0, 1.0, 1.15].forEach(function (iVal) {
+          const y = mapYi(iVal);
+          svg.appendChild(svgEl("line", { x1: left, y1: y, x2: right, y2: y, stroke: "var(--fb-border)", "stroke-dasharray": iVal === 1.0 ? "3 3" : "none", "stroke-width": 1 }));
+          if (iVal !== 1.15) {
+            svg.appendChild(svgEl("text", { x: left - 8, y: y + 4, "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, iVal.toFixed(1)));
+          }
+        });
+
+        // Axes
+        svg.appendChild(svgEl("line", { x1: left, y1: vTop, x2: left, y2: vBot, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+        svg.appendChild(svgEl("line", { x1: left, y1: vBot, x2: right, y2: vBot, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+        svg.appendChild(svgEl("line", { x1: left, y1: iTop, x2: left, y2: iBot, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+        svg.appendChild(svgEl("line", { x1: left, y1: iBot, x2: right, y2: iBot, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+
+        // Time ticks using exact same mapX
+        [0, 4.17, 10, 14.17, 20].forEach(function (t) {
+          const x = mapX(t);
+          svg.appendChild(svgEl("line", { x1: x, y1: vBot, x2: x, y2: iBot, stroke: "var(--fb-border)", "stroke-dasharray": "3 4", "stroke-width": 1 }));
+          const lbl = t === 4.17 || t === 14.17 ? t.toFixed(1) : String(t);
+          svg.appendChild(svgEl("text", { x: x, y: iBot + 18, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, lbl + " µs"));
+        });
+
+        // V_sw square wave: 12 V from 0..4.17 and 10..14.17
+        const vPts = [
+          [0, 0], [0, 12], [4.17, 12], [4.17, 0],
+          [10, 0], [10, 12], [14.17, 12], [14.17, 0], [20, 0]
+        ].map(function (p) { return mapX(p[0]).toFixed(1) + "," + mapYv(p[1]).toFixed(1); }).join(" ");
+        svg.appendChild(svgEl("polyline", { points: vPts, fill: "none", stroke: "var(--fb-accent)", "stroke-width": 2.6 }));
+
+        // I_L triangular wave: 0.854 A -> 1.146 A -> 0.854 A
+        const iPts = [
+          [0, 0.854], [4.17, 1.146], [10, 0.854], [14.17, 1.146], [20, 0.854]
+        ].map(function (p) { return mapX(p[0]).toFixed(1) + "," + mapYi(p[1]).toFixed(1); }).join(" ");
+        svg.appendChild(svgEl("polyline", { points: iPts, fill: "none", stroke: "var(--fb-ok)", "stroke-width": 2.6 }));
+
+        // Peak / valley markers and crisp labels
+        svg.appendChild(svgEl("circle", { cx: mapX(4.17), cy: mapYi(1.146), r: 3.5, fill: "var(--fb-ok)" }));
+        svg.appendChild(svgEl("text", { x: mapX(4.17) + 8, y: mapYi(1.146) - 6, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-fg)" }, "1.146 A peak"));
+        svg.appendChild(svgEl("circle", { cx: mapX(10), cy: mapYi(0.854), r: 3.5, fill: "var(--fb-ok)" }));
+        svg.appendChild(svgEl("text", { x: mapX(10) + 8, y: mapYi(0.854) + 15, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-fg)" }, "0.854 A min"));
+      }
+
+      // Interactive Linked Buck Converter Simulator (Step 5)
+      const slVin = document.getElementById("sl-vin");
+      const slDuty = document.getElementById("sl-duty");
+      const slInd = document.getElementById("sl-ind");
+      const slIload = document.getElementById("sl-iload");
+      const lblVin = document.getElementById("lbl-vin");
+      const lblDuty = document.getElementById("lbl-duty");
+      const lblInd = document.getElementById("lbl-ind");
+      const lblIload = document.getElementById("lbl-iload");
+      const roVout = document.getElementById("ro-vout");
+      const roRipple = document.getElementById("ro-ripple");
+      const roMinMax = document.getElementById("ro-minmax");
+      const roTonOff = document.getElementById("ro-tonoff");
+      const simRegime = document.getElementById("sim-regime");
+      const simBtnOn = document.getElementById("sim-btn-on");
+      const simBtnOff = document.getElementById("sim-btn-off");
+      const simBtnReset = document.getElementById("sim-btn-reset");
+      const simSvg = document.getElementById("sim-svg");
+      let simPhase = "on";
+
+      function updateSimulator() {
+        if (!slVin || !simSvg) return;
+        const vin = parseFloat(slVin.value);
+        const duty = parseFloat(slDuty.value) / 100;
+        const lMicro = parseFloat(slInd.value);
+        const L = lMicro * 1e-6;
+        const iLoad = parseFloat(slIload.value);
+        const Ts = 10e-6; // 100 kHz fixed
+        const tOn = duty * Ts;
+        const tOff = Ts - tOn;
+
+        // Exact ideal CCM vs DCM boundary calculation
+        const dICcm = (vin * (1 - duty) * duty * Ts) / L;
+        const isDcm = iLoad < dICcm / 2;
+
+        let vOut, iMin, iMax, ripple, tDown;
+        if (!isDcm) {
+          vOut = duty * vin;
+          ripple = dICcm;
+          iMin = iLoad - ripple / 2;
+          iMax = iLoad + ripple / 2;
+          tDown = tOff;
+        } else {
+          // Energy balance for DCM with fixed load current I_load
+          const A = (duty * duty * vin * Ts) / (2 * L * iLoad);
+          vOut = vin * (A / (A + 1));
+          const iPk = ((vin - vOut) * tOn) / L;
+          ripple = iPk;
+          iMin = 0;
+          iMax = iPk;
+          tDown = vOut > 0 ? Math.min(tOff, (L * iPk) / vOut) : tOff;
+        }
+
+        lblVin.textContent = vin.toFixed(1) + " V";
+        lblDuty.textContent = (duty * 100).toFixed(1) + "%";
+        lblInd.textContent = lMicro.toFixed(0) + " µH";
+        lblIload.textContent = iLoad.toFixed(2) + " A";
+
+        roVout.textContent = vOut.toFixed(2) + " V";
+        roRipple.textContent = ripple.toFixed(2) + " A";
+        roMinMax.textContent = iMin.toFixed(2) + " / " + iMax.toFixed(2) + " A";
+        roTonOff.textContent = (tOn * 1e6).toFixed(2) + " / " + (tOff * 1e6).toFixed(2) + " µs";
+
+        simRegime.textContent = isDcm ? "DCM (discontinuous)" : "CCM (continuous)";
+        simRegime.classList.toggle("is-dcm", isDcm);
+
+        // Rebuild linked SVG schematic (left) + waveform (right), preserving <title>/<desc>
+        Array.from(simSvg.children).forEach(function (ch) {
+          const tag = ch.tagName.toLowerCase();
+          if (tag !== "title" && tag !== "desc") simSvg.removeChild(ch);
+        });
+
+        const defs = svgEl("defs");
+        const mkOn = svgEl("marker", { id: "sim-arr-on", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" });
+        mkOn.appendChild(svgEl("path", { d: "M 1 1 L 9 5 L 1 9 z", fill: "var(--fb-accent)" }));
+        const mkOff = svgEl("marker", { id: "sim-arr-off", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" });
+        mkOff.appendChild(svgEl("path", { d: "M 1 1 L 9 5 L 1 9 z", fill: "var(--fb-ok)" }));
+        defs.appendChild(mkOn);
+        defs.appendChild(mkOff);
+        simSvg.appendChild(defs);
+
+        // Left half: live schematic (x: 10..295)
+        const onMode = simPhase === "on";
+        const activeColor = onMode ? "var(--fb-accent)" : "var(--fb-ok)";
+        const activeMarker = onMode ? "url(#sim-arr-on)" : "url(#sim-arr-off)";
+
+        simSvg.appendChild(svgEl("rect", { x: 10, y: 12, width: 280, height: 236, rx: 6, fill: "var(--fb-surface-alt)", stroke: "var(--fb-border)", "stroke-width": 1 }));
+        simSvg.appendChild(svgEl("text", { x: 24, y: 34, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, "font-weight": 700, fill: activeColor }, onMode ? "Active: Switch ON loop" : "Active: Flyback OFF loop"));
+        simSvg.appendChild(svgEl("text", { x: 24, y: 52, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, "V_sw = " + (onMode ? vin.toFixed(1) : "0.0") + " V | V_out = " + vOut.toFixed(2) + " V"));
+
+        // Source branch
+        simSvg.appendChild(svgEl("line", { x1: 36, y1: 102, x2: 36, y2: 140, stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": onMode ? 3 : 2 }));
+        simSvg.appendChild(svgEl("circle", { cx: 36, cy: 156, r: 16, fill: "var(--fb-surface)", stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": 2 }));
+        simSvg.appendChild(svgEl("text", { x: 36, y: 160, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-fg)" }, vin.toFixed(0) + "V"));
+        simSvg.appendChild(svgEl("line", { x1: 36, y1: 172, x2: 36, y2: 210, stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": onMode ? 3 : 2 }));
+
+        // Top rail + S1
+        simSvg.appendChild(svgEl("line", { x1: 36, y1: 102, x2: 68, y2: 102, stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": onMode ? 3 : 2 }));
+        if (onMode) {
+          simSvg.appendChild(svgEl("line", { x1: 68, y1: 102, x2: 102, y2: 102, stroke: activeColor, "stroke-width": 3 }));
+        } else {
+          simSvg.appendChild(svgEl("line", { x1: 68, y1: 102, x2: 98, y2: 86, stroke: "var(--fb-muted)", "stroke-width": 2.4 }));
+        }
+        simSvg.appendChild(svgEl("circle", { cx: 68, cy: 102, r: 3, fill: onMode ? activeColor : "var(--fb-muted)" }));
+        simSvg.appendChild(svgEl("circle", { cx: 102, cy: 102, r: 3, fill: onMode ? activeColor : "var(--fb-muted)" }));
+        simSvg.appendChild(svgEl("line", { x1: 102, y1: 102, x2: 126, y2: 102, stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": onMode ? 3 : 2 }));
+        simSvg.appendChild(svgEl("circle", { cx: 126, cy: 102, r: 3.5, fill: activeColor }));
+
+        // Diode D1
+        simSvg.appendChild(svgEl("line", { x1: 126, y1: 102, x2: 126, y2: 140, stroke: !onMode ? activeColor : "var(--fb-border)", "stroke-width": !onMode ? 3 : 2 }));
+        simSvg.appendChild(svgEl("polygon", { points: "114,162 138,162 126,140", fill: !onMode ? activeColor : "none", stroke: !onMode ? activeColor : "var(--fb-muted)", "stroke-width": 2 }));
+        simSvg.appendChild(svgEl("line", { x1: 112, y1: 140, x2: 140, y2: 140, stroke: !onMode ? activeColor : "var(--fb-muted)", "stroke-width": 2.2 }));
+        simSvg.appendChild(svgEl("line", { x1: 126, y1: 162, x2: 126, y2: 210, stroke: !onMode ? activeColor : "var(--fb-border)", "stroke-width": !onMode ? 3 : 2 }));
+        simSvg.appendChild(svgEl("text", { x: 144, y: 158, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: !onMode ? activeColor : "var(--fb-muted)" }, "D1"));
+
+        // Inductor L
+        simSvg.appendChild(svgEl("line", { x1: 126, y1: 102, x2: 146, y2: 102, stroke: activeColor, "stroke-width": 3 }));
+        simSvg.appendChild(svgEl("path", { d: "M 146 102 A 10 10 0 0 1 166 102 A 10 10 0 0 1 186 102 A 10 10 0 0 1 206 102", fill: "none", stroke: activeColor, "stroke-width": 3 }));
+        simSvg.appendChild(svgEl("line", { x1: 206, y1: 102, x2: 256, y2: 102, stroke: activeColor, "stroke-width": 3 }));
+        simSvg.appendChild(svgEl("text", { x: 176, y: 84, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-fg)" }, lMicro.toFixed(0) + " µH"));
+        simSvg.appendChild(svgEl("line", { x1: 156, y1: 118, x2: 198, y2: 118, stroke: activeColor, "stroke-width": 2, "marker-end": activeMarker }));
+
+        // Load
+        simSvg.appendChild(svgEl("line", { x1: 256, y1: 102, x2: 256, y2: 132, stroke: activeColor, "stroke-width": 3 }));
+        simSvg.appendChild(svgEl("rect", { x: 239, y: 132, width: 34, height: 48, fill: "var(--fb-surface)", stroke: activeColor, "stroke-width": 2 }));
+        simSvg.appendChild(svgEl("text", { x: 256, y: 160, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-fg)" }, vOut.toFixed(1) + "V"));
+        simSvg.appendChild(svgEl("line", { x1: 256, y1: 180, x2: 256, y2: 210, stroke: activeColor, "stroke-width": 3 }));
+
+        // Ground rail
+        simSvg.appendChild(svgEl("line", { x1: 36, y1: 210, x2: 126, y2: 210, stroke: onMode ? activeColor : "var(--fb-border)", "stroke-width": onMode ? 3 : 2 }));
+        simSvg.appendChild(svgEl("line", { x1: 126, y1: 210, x2: 256, y2: 210, stroke: activeColor, "stroke-width": 3 }));
+        simSvg.appendChild(svgEl("text", { x: 146, y: 232, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, "Ground (0 V ref)"));
+
+        // Right half: Live inductor current waveform (2 cycles, 0..20 us)
+        simSvg.appendChild(svgEl("rect", { x: 306, y: 12, width: 364, height: 236, rx: 6, fill: "var(--fb-surface-alt)", stroke: "var(--fb-border)", "stroke-width": 1 }));
+        simSvg.appendChild(svgEl("text", { x: 320, y: 34, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, "font-weight": 700, fill: isDcm ? "var(--fb-warn)" : "var(--fb-ok)" }, "Live I_L(t) over 2 cycles (20 µs)"));
+
+        const pL = 358;
+        const pR = 650;
+        const pT = 56;
+        const pB = 204;
+        const yCeil = Math.max(2.0, Math.ceil((iMax + 0.25) * 2) / 2);
+        const mx = function (tUs) { return pL + (tUs / 20) * (pR - pL); };
+        const my = function (iA) { return pB - (Math.max(0, Math.min(yCeil, iA)) / yCeil) * (pB - pT); };
+
+        // Y-axis ticks using shared my()
+        [0, yCeil / 2, yCeil].forEach(function (tick) {
+          const y = my(tick);
+          simSvg.appendChild(svgEl("line", { x1: pL, y1: y, x2: pR, y2: y, stroke: "var(--fb-border)", "stroke-dasharray": "3 3", "stroke-width": 1 }));
+          simSvg.appendChild(svgEl("text", { x: pL - 7, y: y + 4, "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, tick.toFixed(1)));
+        });
+
+        // X-axis ticks using shared mx()
+        [0, 10, 20].forEach(function (tUs) {
+          const x = mx(tUs);
+          simSvg.appendChild(svgEl("line", { x1: x, y1: pT, x2: x, y2: pB, stroke: "var(--fb-border)", "stroke-dasharray": "3 3", "stroke-width": 1 }));
+          simSvg.appendChild(svgEl("text", { x: x, y: pB + 18, "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, tUs + " µs"));
+        });
+
+        // Axes
+        simSvg.appendChild(svgEl("line", { x1: pL, y1: pT, x2: pL, y2: pB, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+        simSvg.appendChild(svgEl("line", { x1: pL, y1: pB, x2: pR, y2: pB, stroke: "var(--fb-fg)", "stroke-width": 1.5 }));
+
+        // Average load current line
+        const yAvg = my(iLoad);
+        simSvg.appendChild(svgEl("line", { x1: pL, y1: yAvg, x2: pR, y2: yAvg, stroke: "var(--fb-accent)", "stroke-dasharray": "5 3", "stroke-width": 1.4 }));
+
+        // Waveform polyline
+        const tOnUs = tOn * 1e6;
+        const tDownUs = tDown * 1e6;
+        const rawPts = isDcm
+          ? [
+              [0, 0], [tOnUs, iMax], [tOnUs + tDownUs, 0], [10, 0],
+              [10 + tOnUs, iMax], [10 + tOnUs + tDownUs, 0], [20, 0]
+            ]
+          : [
+              [0, iMin], [tOnUs, iMax], [10, iMin], [10 + tOnUs, iMax], [20, iMin]
+            ];
+        const ptsStr = rawPts.map(function (pt) { return mx(pt[0]).toFixed(1) + "," + my(pt[1]).toFixed(1); }).join(" ");
+        simSvg.appendChild(svgEl("polyline", { points: ptsStr, fill: "none", stroke: isDcm ? "var(--fb-warn)" : "var(--fb-ok)", "stroke-width": 2.6 }));
+
+        // Legend note
+        simSvg.appendChild(svgEl("text", { x: pL, y: 234, "font-family": "ui-monospace, Menlo, monospace", "font-size": 12, fill: "var(--fb-muted)" }, isDcm ? "Current hits 0 A (DCM): V_out rises" : "Dashed line: avg I_load = " + iLoad.toFixed(2) + " A"));
+      }
+
+      if (slVin) {
+        [slVin, slDuty, slInd, slIload].forEach(function (el) {
+          el.addEventListener("input", updateSimulator);
+        });
+      }
+      if (simBtnOn && simBtnOff) {
+        simBtnOn.addEventListener("click", function () {
+          simPhase = "on";
+          simBtnOn.classList.add("active-phase");
+          simBtnOn.classList.remove("secondary");
+          simBtnOff.classList.remove("active-phase");
+          simBtnOff.classList.add("secondary");
+          updateSimulator();
+        });
+        simBtnOff.addEventListener("click", function () {
+          simPhase = "off";
+          simBtnOff.classList.add("active-phase");
+          simBtnOff.classList.remove("secondary");
+          simBtnOn.classList.remove("active-phase");
+          simBtnOn.classList.add("secondary");
+          updateSimulator();
+        });
+      }
+      if (simBtnReset) {
+        simBtnReset.addEventListener("click", function () {
+          slVin.value = "12";
+          slDuty.value = "41.7";
+          slInd.value = "100";
+          slIload.value = "1.0";
+          simPhase = "on";
+          simBtnOn.classList.add("active-phase");
+          simBtnOn.classList.remove("secondary");
+          simBtnOff.classList.remove("active-phase");
+          simBtnOff.classList.add("secondary");
+          updateSimulator();
+        });
+      }
+
+      renderStaticWaveform();
+      updateSimulator();
+      showStep(0);
+    })();
+  </script>
+</body>
+</html>

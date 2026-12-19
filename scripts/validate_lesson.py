@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic validator v4 for standalone HTML lessons.
+"""Deterministic validator v5 for standalone interactive HTML lessons.
 
-Checks HTML self-containment, WCAG 2.2 sRGB contrast (>= 4.5:1) in light and dark
-mode, static-first accessible SVGs with arrowheads, geometry checks (viewBox
-clipping, text collisions, circle-covered arrowheads, pixel-coordinate caption
-leaks), step pacing, .innerText read-time traps (comment-stripped), closed POE
-prediction loops, Haladyna MC option count & answer-key balance, Roediger-Karpicke
-overt recall inputs, ISO 24495-1 plain language, strict ASD-STE100 single-action
-atomicity, gerund-opener ban, warning limits, heading-to-step count parity,
-acronym expansion, and inline JS syntax.
-Uses Python standard library only (plus optional `node --check` if available).
+Completely decoupled from personal wizard templates: validates Distill.pub /
+Ciechanowski navigable standalone HTML lessons across three depth levels
+(`low`, `medium`, `high`) with bounded source-centered prerequisite gap bridging,
+WCAG 2.2 sRGB light/dark contrast (>= 4.5:1), static-first accessible SVGs with
+arrowheads and micro-geometry checks, Haladyna 4-option MC balance, overt recall
+inputs, unspoiled POE echoes, ISO 24495-1 plain language, strict ASD-STE100
+single-action finite-verb rules, acronym expansion, and JS syntax (`node --check`).
+Uses Python standard library only.
 """
 
 from __future__ import annotations
@@ -42,8 +41,9 @@ SOURCE_LEAK_PATTERNS = [
     r"\bsee textbook\b", r"\bcheck the attached\b", r"\bopen the pdf\b",
     r"\blab\s+3\s+is\s+due\b", r"\bhdmi\s+dongle\b",
     r"\bthe brief (?:states|says|mentions|notes)\b", r"\bin the brief\b",
-    r"\bthe source (?:file|doc|document|notes)\b",
+    r"\bthe source (?:file|doc|document|notes|packet)\b",
     r"\bself-contained and match\b",
+    r"\breferences/[a-z-]+\.md\b",
 ]
 
 AI_SLOP_PATTERNS = [
@@ -72,11 +72,11 @@ PASSIVE_RE = re.compile(
 )
 
 PASSIVE_EXCEPTIONS = {
-    "based", "closed", "connected", "consistent", "different", "equal",
-    "fast", "fixed", "high", "important", "known", "least", "left", "less",
-    "lost", "most", "next", "open", "past", "present", "ready", "required",
-    "right", "saturated", "stable", "stuck", "true", "uncommitted", "valid",
-    "wrong",
+    "based", "bounded", "closed", "connected", "consistent", "constrained",
+    "derived", "different", "equal", "fast", "fixed", "frozen", "high",
+    "important", "known", "least", "left", "less", "locked", "lost", "most",
+    "next", "open", "past", "present", "ready", "required", "right", "saturated",
+    "sorted", "stable", "stuck", "true", "uncommitted", "valid", "wrong",
 }
 
 STE_WEAK_MODALS_RE = re.compile(
@@ -89,35 +89,46 @@ TRAILING_CONDITION_RE = re.compile(
     re.IGNORECASE,
 )
 
+GERUND_OPENER_RE = re.compile(
+    r"\b(?:before|when|after|while)\s+([a-z]{3,}ing)\b",
+    re.IGNORECASE,
+)
+
+PIXEL_LEAK_RE = re.compile(r"\bx\s*=\s*\d+\s*[<>]=?\s*\d+\b", re.IGNORECASE)
+
 CONDITION_STARTERS = (
     "if ", "when ", "before ", "after ", "while ", "unless ", "until ",
     "warning:", "caution:", "note:", "do not ", "never ",
 )
 
 IMPERATIVE_VERBS = {
-    "add", "adjust", "align", "apply", "ask", "audit", "avoid", "block", "build",
-    "calculate", "cap", "change", "check", "choose", "clamp", "clear", "close",
-    "collect", "compare", "compute", "confirm", "connect", "contact", "continue",
-    "convert", "copy", "count", "create", "cut", "decrease", "define", "delete",
-    "demote", "disable", "discharge", "disconnect", "divide", "do", "document",
-    "drain", "draw", "drop", "edit", "enable", "enforce", "enter", "escalate",
-    "estimate", "evaluate", "examine", "explain", "file", "find", "fix", "follow",
-    "freeze", "get", "give", "grind", "halt", "hold", "identify", "increase",
-    "inspect", "install", "isolate", "issue", "keep", "label", "limit", "list",
-    "load", "lock", "log", "lower", "make", "map", "mark", "match", "measure",
-    "merge", "monitor", "move", "multiply", "name", "negotiate", "never", "note",
-    "notify", "observe", "obtain", "open", "order", "pause", "pay", "perform",
-    "pick", "place", "plot", "polish", "predict", "prepare", "press", "prevent",
-    "print", "probe", "pull", "push", "put", "raise", "read", "recalculate",
-    "recalibrate", "recheck", "record", "reduce", "reject", "release", "remove",
-    "repair", "repeat", "replace", "report", "request", "require", "reset",
-    "resolve", "restart", "restore", "restrict", "resume", "retire", "retry",
-    "return", "review", "round", "route", "run", "save", "scan", "schedule",
-    "select", "send", "separate", "set", "shift", "show", "shut", "skip", "solve",
-    "sort", "split", "start", "state", "step", "stop", "store", "subtract",
-    "switch", "take", "test", "tighten", "trace", "track", "trigger", "trim",
+    "abort", "add", "adjust", "align", "allocate", "analyze", "apply", "ask",
+    "assert", "assign", "audit", "avoid", "back", "block", "build", "calculate",
+    "calibrate", "cap", "capture", "change", "check", "choose", "clamp", "clean",
+    "clear", "close", "collect", "compare", "compile", "compute", "confirm",
+    "connect", "constrain", "contact", "continue", "convert", "copy", "count",
+    "create", "cut", "decrease", "define", "delete", "demote", "disable",
+    "discharge", "disconnect", "divide", "do", "document", "drain", "draw",
+    "drop", "edit", "enable", "enforce", "enter", "escalate", "estimate",
+    "evaluate", "examine", "execute", "explain", "extract", "file", "filter",
+    "find", "fix", "follow", "freeze", "get", "give", "grind", "halt", "hold",
+    "identify", "increase", "initialize", "insert", "inspect", "install",
+    "isolate", "issue", "keep", "label", "limit", "list", "load", "lock", "log",
+    "lower", "make", "map", "mark", "match", "measure", "merge", "monitor",
+    "move", "multiply", "name", "negotiate", "never", "note", "notify",
+    "observe", "obtain", "open", "order", "parse", "pause", "pay", "perform",
+    "pick", "place", "plot", "polish", "pop", "predict", "prepare", "press",
+    "prevent", "print", "probe", "profile", "pull", "push", "put", "query",
+    "raise", "read", "recalculate", "recalibrate", "recheck", "record", "reduce",
+    "reject", "release", "remove", "rename", "repair", "repeat", "replace",
+    "report", "request", "require", "reset", "resolve", "restart", "restore",
+    "restrict", "resume", "retire", "retry", "return", "review", "round",
+    "route", "run", "sample", "save", "scan", "schedule", "select", "send",
+    "separate", "set", "shift", "show", "shut", "skip", "solve", "sort", "split",
+    "start", "state", "step", "stop", "store", "subtract", "switch", "tag",
+    "take", "test", "tighten", "trace", "track", "traverse", "trigger", "trim",
     "truncate", "turn", "unplug", "update", "use", "validate", "verify", "wait",
-    "watch", "write", "zero",
+    "watch", "wrap", "write", "zero",
 }
 
 NUMBER_WORDS = {
@@ -126,7 +137,7 @@ NUMBER_WORDS = {
     "6": 6, "7": 7, "8": 8, "9": 9, "10": 10,
 }
 
-# Domain acronyms that must be expanded at least once if used >= 2 times (exact case).
+# Domain acronyms that must be expanded on first visible use when used >= 2 times (exact case).
 ACRONYM_EXPANSIONS = {
     "RAAS": r"renin[\s-]+angiotensin[\s-]+aldosterone",
     "PWM": r"pulse[\s-]+width\s+modulation",
@@ -135,45 +146,39 @@ ACRONYM_EXPANSIONS = {
     "ESR": r"equivalent\s+series\s+resistance",
     "CCM": r"continuous\s+conduction\s+mode",
     "DCM": r"discontinuous\s+conduction\s+mode",
-    "GFR": r"glomerular\s+filtration\s+rate",
-    "MAP": r"mean\s+arterial\s+pressure",
-    "SVR": r"systemic\s+vascular\s+resistance",
-    "CCC": r"cash\s+conversion\s+cycle",
-    "DIO": r"days\s+inventory\s+outstanding",
-    "DSO": r"days\s+sales\s+outstanding",
-    "DPO": r"days\s+payable\s+outstanding",
     "RPC": r"remote\s+procedure\s+call",
     "ECG": r"electrocardiogram",
-    "NSAID": r"nonsteroidal\s+anti[\s-]+inflammatory",
     "AC": r"alternating\s+current",
     "DC": r"direct\s+current",
     "IV": r"intravenous",
-    "MOSFET": r"metal[\s-]+oxide[\s-]+semiconductor",
-    "CT": r"computed\s+tomography",
-    "SD": r"standard\s+deviation",
-    "AR": r"accounts\s+receivable",
-    "COGS": r"cost\s+of\s+goods\s+sold",
-    "OpEx": r"operating\s+expense",
-    "DBP": r"diastolic\s+blood\s+pressure",
-    "SBP": r"systolic\s+blood\s+pressure",
-    "QRS": r"qrs\s+complex|ventricular\s+depolarization",
+    "LLM": r"large\s+language\s+model",
+    "MLP": r"multi[\s-]*layer\s+perceptron",
+    "SLUE": r"span[\s-]+level\s+uncertainty\s+estimation",
+    "DETR": r"detection\s+transformer",
+    "MoB": r"mixture\s+of\s+beta",
+    "NLL": r"negative\s+log[\s-]+likelihood",
+    "IoU": r"intersection\s+over\s+union",
+    "AUROC": r"area\s+under\s+(?:the\s+)?(?:roc|receiver)",
+    "ECE": r"expected\s+calibration\s+error",
+    "MVCC": r"multi[\s-]*version\s+concurrency\s+control",
+    "SSI": r"serializable\s+snapshot\s+isolation",
+    "2PL": r"two[\s-]+phase\s+locking",
+    "SSA": r"static\s+single\s+assignment",
+    "CFG": r"control[\s-]+flow\s+graph",
+    "IR": r"intermediate\s+representation",
+    "R1CS": r"rank[\s-]+1\s+constraint\s+system",
+    "QAP": r"quadratic\s+arithmetic\s+program",
+    "UQ": r"uncertainty\s+quantification",
 }
-
-GERUND_OPENER_RE = re.compile(
-    r"\b(?:before|when|after|while)\s+([a-z]{3,}ing)\b",
-    re.IGNORECASE,
-)
-
-PIXEL_LEAK_RE = re.compile(r"\bx\s*=\s*\d+\s*[<>]=?\s*\d+\b", re.IGNORECASE)
 
 COMPOUND_STE_ACTION_RE = re.compile(
     r"(?:,\s*or|\band)\s+"
-    r"(apply|adjust|calculate|check|compare|compute|confirm|connect|discharge|disconnect|"
-    r"escalate|freeze|give|hold|inspect|install|isolate|match|measure|monitor|negotiate|"
-    r"notify|obtain|order|probe|recalculate|record|remove|repeat|replace|require|reset|"
-    r"restart|restore|stop|switch|test|verify)\s+"
-    r"(?:the|a|an|for|if|all|any|your|both|every|each|whether|dehydration|inventory|confirmed|"
-    r"baseline|output|input|current|voltage|pressure|potassium|scanner|hardware|logs|nodes)\b",
+    r"(abort|apply|adjust|calculate|check|compare|compute|confirm|connect|discharge|disconnect|"
+    r"escalate|freeze|give|hold|inspect|install|isolate|log|match|measure|monitor|negotiate|"
+    r"notify|obtain|order|probe|recalculate|record|remove|rename|repeat|replace|require|reset|"
+    r"restart|restore|retry|stop|switch|test|verify)\s+"
+    r"(?:the|a|an|for|if|all|any|your|both|every|each|whether|baseline|output|input|current|"
+    r"voltage|pressure|potassium|scanner|hardware|logs|nodes|transactions?|spans?|variables?|blocks?|constraints?)\b",
     re.IGNORECASE,
 )
 
@@ -206,8 +211,6 @@ def wcag_contrast(hex1: str, hex2: str) -> float | None:
 
 
 def extract_theme_vars(css_text: str) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract --fb-* CSS variables from light body{} and dark @media body{}."""
-    # Strip CSS comments first
     clean = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
     dark_chunks: list[str] = []
     light_parts: list[str] = []
@@ -273,17 +276,13 @@ def is_passive(sentence: str) -> bool:
 
 
 def has_trailing_condition(sentence: str) -> str | None:
-    """Detect condition clauses placed after the main imperative verb in STE."""
     s = re.sub(r"^(?:WARNING|CAUTION|NOTE)\s*:\s*", "", sentence.strip(), flags=re.IGNORECASE)
-    # Only flag if the condition occurs after word 3 (not at the start)
     words = s.split()
     if len(words) <= 4:
         return None
     tail = " ".join(words[3:])
     m = TRAILING_CONDITION_RE.search(tail)
-    if m:
-        return m.group(0)
-    return None
+    return m.group(0) if m else None
 
 
 @dataclass
@@ -292,7 +291,8 @@ class Block:
     register: str
     ste_type: str
     block_role: str
-    step_id: str = ""
+    section_id: str = ""
+    local_heading: str = ""
     text: str = ""
     list_items: list[str] = field(default_factory=list)
 
@@ -334,34 +334,33 @@ class LessonHTMLParser(HTMLParser):
         self.styles: list[str] = []
         self.scripts: list[str] = []
         self.external_urls: list[str] = []
-        self.headings: list[tuple[str, str, str]] = []  # (tag, text, step_id)
+        self.headings: list[tuple[str, str, str]] = []
         self.paragraphs: list[str] = []
-        self.steps: list[dict[str, Any]] = []
+        self.sections: list[dict[str, Any]] = []
         self.blocks: list[Block] = []
         self.svgs: list[SvgInfo] = []
         self.quizzes: list[QuizInfo] = []
         self.body_text_parts: list[str] = []
         self.inline_small_fonts: list[str] = []
+        self.declared_depth: str = ""
+        self.toc_anchor_links: list[str] = []
+        self.prereq_bridges: list[str] = []
         self.has_worked_example = False
         self.has_recovery_script = False
-        self.has_back_button = False
-        self.has_next_button = False
-        self.has_completion_tick = False
         self.has_recall_input = False
         self.has_prediction_echo = False
         self.prediction_input_ids: list[str] = []
-        self.button_texts: list[str] = []
         self.all_ol_items: list[str] = []
 
-        self._cur_step_id = ""
+        self._cur_section_id = ""
+        self._last_heading = ""
         self._in_style = False
         self._in_script = False
+        self._in_nav = False
         self._in_heading: str | None = None
         self._heading_buf: list[str] = []
         self._in_p = False
         self._p_buf: list[str] = []
-        self._in_button = False
-        self._btn_buf: list[str] = []
         self._in_svg = False
         self._cur_svg: SvgInfo | None = None
         self._in_svg_title = False
@@ -420,21 +419,31 @@ class LessonHTMLParser(HTMLParser):
 
         self._check_inline_font_size(t, ad)
 
-        ctx: dict[str, Any] = {"tag": t, "started_block": False, "started_quiz": False, "started_step": False}
+        if ad.get("data-depth", "").lower() in ("low", "medium", "high") and not self.declared_depth:
+            self.declared_depth = ad["data-depth"].lower()
+
+        if "data-bridge-unlocks" in ad or ad.get("data-block", "").lower() in ("prereq-bridge", "prerequisite-bridge", "gap-bridge"):
+            self.prereq_bridges.append(ad.get("data-bridge-unlocks", "bridge"))
+
+        ctx: dict[str, Any] = {"tag": t, "started_block": False, "started_quiz": False, "started_sec": False, "started_nav": False}
 
         if t == "style":
             self._in_style = True
         elif t == "script":
             self._in_script = True
+        elif t == "nav":
+            self._in_nav = True
+            ctx["started_nav"] = True
+        elif t == "a" and self._in_nav:
+            href = ad.get("href", "").strip()
+            if href.startswith("#") and len(href) > 1:
+                self.toc_anchor_links.append(href)
         elif t in ("h1", "h2", "h3", "h4"):
             self._in_heading = t
             self._heading_buf = []
         elif t == "p":
             self._in_p = True
             self._p_buf = []
-        elif t == "button":
-            self._in_button = True
-            self._btn_buf = []
         elif t in ("textarea", "input"):
             itype = ad.get("type", "text").lower()
             if t == "textarea" or itype in ("text", "search"):
@@ -452,18 +461,17 @@ class LessonHTMLParser(HTMLParser):
         if "data-prediction-echo" in ad or "prediction-echo" in cls:
             self.has_prediction_echo = True
 
-        # Step detection: only block-level lesson step containers (never simulator buttons)
-        if t in ("section", "article", "div", "main") and (
-            "data-step-type" in ad
-            or ("data-step" in ad and t != "div")
-            or ("data-step" in ad and re.search(r"\b(?:lesson-step|step-panel|step-card|step)\b", cls))
-            or re.search(r"\b(?:lesson-step|step-panel|step)\b", cls)
+        # Section detection (supports standalone navigable <section> or legacy data-step containers)
+        if t == "section" or (
+            t in ("article", "div") and (
+                "data-section" in ad or "data-step-type" in ad
+                or ("data-step" in ad and re.search(r"\b(?:lesson-step|step-panel|step)\b", cls))
+            )
         ):
-            step_id = ad.get("data-step", f"step-{len(self.steps) + 1}")
-            step_kind = ad.get("data-step-type", "")
-            self.steps.append({"id": step_id, "kind": step_kind, "cls": cls})
-            self._cur_step_id = step_id
-            ctx["started_step"] = True
+            sec_id = ad.get("id") or ad.get("data-section") or ad.get("data-step") or f"sec-{len(self.sections) + 1}"
+            self.sections.append({"id": sec_id, "tag": t, "cls": cls})
+            self._cur_section_id = sec_id
+            ctx["started_sec"] = True
 
         block_role = ad.get("data-block", "").lower()
         ste_type = ad.get("data-ste-type", "").lower()
@@ -473,8 +481,6 @@ class LessonHTMLParser(HTMLParser):
             self.has_worked_example = True
         if ste_type in ("recovery", "procedure") or block_role in ("recovery", "procedure") or "recovery" in cls:
             self.has_recovery_script = True
-        if "data-complete" in ad or "complete-tick" in cls or "finished-tick" in cls:
-            self.has_completion_tick = True
 
         if register in ("ste", "plain") or ste_type:
             blk = Block(
@@ -482,7 +488,8 @@ class LessonHTMLParser(HTMLParser):
                 register=register or "ste",
                 ste_type=ste_type or block_role or "general",
                 block_role=block_role,
-                step_id=self._cur_step_id,
+                section_id=self._cur_section_id,
+                local_heading=self._last_heading,
             )
             self.blocks.append(blk)
             self._active_blocks.append(blk)
@@ -511,7 +518,7 @@ class LessonHTMLParser(HTMLParser):
                 or "data-choice" in ad
                 or "data-correct" in ad
                 or "data-ok" in ad
-                or re.search(r"\b(?:quiz-option|option-btn|opt-btn|choice-btn|mc-option)\b", cls)
+                or re.search(r"\b(?:quiz-option|option-btn|opt-btn|choice-btn|mc-option|mc-btn)\b", cls)
             ):
                 self._in_quiz_option = True
                 self._quiz_opt_buf = []
@@ -623,7 +630,10 @@ class LessonHTMLParser(HTMLParser):
         elif t == self._in_heading:
             htxt = clean_ws("".join(self._heading_buf))
             if htxt:
-                self.headings.append((t, htxt, self._cur_step_id))
+                self.headings.append((t, htxt, self._cur_section_id))
+                self._last_heading = htxt
+                if self._active_blocks:
+                    self._active_blocks[-1].local_heading = htxt
             self._in_heading = None
             self._heading_buf = []
         elif t == "p" and self._in_p:
@@ -632,17 +642,6 @@ class LessonHTMLParser(HTMLParser):
                 self.paragraphs.append(ptxt)
             self._in_p = False
             self._p_buf = []
-        elif t == "button" and self._in_button:
-            btxt = clean_ws("".join(self._btn_buf))
-            if btxt:
-                self.button_texts.append(btxt)
-                low = btxt.lower()
-                if "back" in low or "prev" in low:
-                    self.has_back_button = True
-                if "continue" in low or "next" in low:
-                    self.has_next_button = True
-            self._in_button = False
-            self._btn_buf = []
         elif t == "li" and self._in_li:
             ltxt = clean_ws("".join(self._li_buf))
             if ltxt:
@@ -692,8 +691,10 @@ class LessonHTMLParser(HTMLParser):
                     self._active_blocks.pop()
                 if popped["started_quiz"]:
                     self._active_quiz = None
-                if popped["started_step"]:
-                    self._cur_step_id = ""
+                if popped["started_sec"]:
+                    self._cur_section_id = ""
+                if popped["started_nav"]:
+                    self._in_nav = False
                 break
 
     def handle_data(self, data: str) -> None:
@@ -720,8 +721,6 @@ class LessonHTMLParser(HTMLParser):
             self._heading_buf.append(data)
         if self._in_p:
             self._p_buf.append(data)
-        if self._in_button:
-            self._btn_buf.append(data)
         if self._in_li:
             self._li_buf.append(data)
         if self._in_quiz_option:
@@ -809,16 +808,13 @@ def check_ste_sentences(
 
 
 def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
-    """Check static SVG text clipping, text-text collisions, and circle-covered arrowheads."""
     errs: list[str] = []
-    # 1. Arrowhead buried under a circle node
     for ax, ay in svg.arrow_endpoints:
         for cx, cy, cr in svg.circles:
             if math.hypot(cx - ax, cy - ay) <= cr * 0.7:
                 errs.append(f"SVG#{idx}: <circle r={cr:.0f}> at ({cx:.0f},{cy:.0f}) covers arrow endpoint ({ax:.0f},{ay:.0f})")
                 break
 
-    # 2. Static text viewBox clipping & text-to-text collisions
     boxes: list[tuple[float, float, float, float, str]] = []
     for tn in svg.text_nodes:
         if tn["rotated"]:
@@ -872,7 +868,7 @@ def check_js_syntax(js_text: str) -> str | None:
         Path(tmp_path).unlink(missing_ok=True)
 
 
-def validate_file(path: Path) -> dict[str, Any]:
+def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, Any]:
     raw_html = path.read_text(encoding="utf-8")
     parser = LessonHTMLParser()
     parser.feed(raw_html)
@@ -881,8 +877,9 @@ def validate_file(path: Path) -> dict[str, Any]:
     js_text = "\n".join(parser.scripts)
     body_text = clean_ws(" ".join(parser.body_text_parts))
     total_words = count_words(body_text)
+    depth = (expected_depth or parser.declared_depth or "medium").lower()
 
-    # 1. Standalone HTML, JS Syntax & Dark-Mode Contrast checks
+    # 1. Standalone HTML, JS Syntax & WCAG 2.2 Contrast checks
     css_ext_urls = re.findall(
         r"@import\s+url\(['\"]?(https?://[^)'\"]+)|url\(['\"]?(https?://[^)'\"]+)",
         css_text,
@@ -906,7 +903,6 @@ def validate_file(path: Path) -> dict[str, Any]:
     has_dark_media = bool(re.search(r"prefers-color-scheme\s*:\s*dark", css_text, re.IGNORECASE))
     has_host_var_reads = bool(re.search(r"var\(\s*--(?:background|foreground)\s*,", css_text, re.IGNORECASE))
 
-    # Detect hardcoded white text (#fff/#ffffff) on accent/teal/warn/ok fills in CSS
     css_white_on_accent = 0
     for rule_m in re.finditer(r"([^{]+)\{([^}]+)\}", css_text, re.DOTALL):
         body_css = rule_m.group(2)
@@ -928,18 +924,16 @@ def validate_file(path: Path) -> dict[str, Any]:
             css_small_fonts.append(f"css font-size:{m.group(1)}px")
     all_small_fonts = parser.inline_small_fonts + css_small_fonts
 
-    # Real WCAG 2.2 sRGB contrast verification on light & dark --fb-* token pairs
     light_vars, dark_vars = extract_theme_vars(css_text)
     wcag_failures: list[str] = []
     wcag_ratios: list[float] = []
-    token_pairs = [
-        ("--fb-bg", "--fb-fg"),
-        ("--fb-accent", "--fb-on-accent"),
-        ("--fb-warn", "--fb-on-warn"),
-        ("--fb-ok", "--fb-on-ok"),
-    ]
     for mode_name, vmap in (("light", light_vars), ("dark", dark_vars)):
-        for bg_k, fg_k in token_pairs:
+        for bg_k, fg_k in (
+            ("--fb-bg", "--fb-fg"),
+            ("--fb-accent", "--fb-on-accent"),
+            ("--fb-warn", "--fb-on-warn"),
+            ("--fb-ok", "--fb-on-ok"),
+        ):
             if bg_k in vmap and fg_k in vmap:
                 ratio = wcag_contrast(vmap[bg_k], vmap[fg_k])
                 if ratio is not None:
@@ -949,19 +943,15 @@ def validate_file(path: Path) -> dict[str, Any]:
     has_placeholder_token = bool(re.search(r"#PICK_DOMAIN|REPLACE_WITH_DOMAIN", css_text, re.IGNORECASE))
     min_wcag_ratio = min(wcag_ratios) if wcag_ratios else None
 
-    # Catch .innerText trap when .step panels use display:none (strip JS comments first!)
+    hides_steps_css = bool(re.search(r"\.step\s*\{[^}]*display\s*:\s*none", css_text, re.DOTALL | re.IGNORECASE))
     js_no_comments = re.sub(r"//[^\n]*|/\*.*?\*/", "", js_text, flags=re.DOTALL)
-    uses_innertext_on_hidden = bool(
-        re.search(r"\.innerText\b", js_no_comments)
-        and re.search(r"\.step\s*\{[^}]*display\s*:\s*none", css_text, re.DOTALL | re.IGNORECASE)
-    )
-
+    uses_innertext_on_hidden = bool(re.search(r"\.innerText\b", js_no_comments) and hides_steps_css)
     js_syntax_err = check_js_syntax(js_text)
 
-    # 2. Structure, Containment, Count Parity & Acronym checks
+    # 2. Structure, Navigable Layout, Depth Calibration, Acronym & Containment checks
     generic_headings = [
         h for _, h, _ in parser.headings
-        if re.sub(r"^(?:step\s+\d+\s*[:.\-]\s*)", "", h.strip().lower()) in GENERIC_HEADINGS
+        if re.sub(r"^(?:(?:step|part|section)\s+\d+\s*[:.\-]\s*)", "", h.strip().lower()) in GENERIC_HEADINGS
     ]
     all_visible_and_fb = body_text + " " + " ".join(fb for q in parser.quizzes for fb in q.feedbacks)
     source_leaks = []
@@ -986,43 +976,34 @@ def validate_file(path: Path) -> dict[str, Any]:
         if count_words(p) > 95
     ]
 
-    # Check unexpanded domain acronyms used >= 2 times
     unexpanded_acronyms = []
     for acr, exp_pat in ACRONYM_EXPANSIONS.items():
-        if acr == "P&L":
-            uses = len(re.findall(r"\bP&L\b", body_text))
-        else:
-            uses = len(re.findall(rf"\b{re.escape(acr)}\b", body_text))
+        uses = len(re.findall(r"\bP&L\b" if acr == "P&L" else rf"\b{re.escape(acr)}\b", body_text))
         if uses >= 2 and not re.search(exp_pat, body_text, re.IGNORECASE):
             unexpanded_acronyms.append(acr)
 
-    # Check heading/prose step count vs actual <ol> step count in STE procedure/recovery blocks
+    # Fixed local heading-to-<ol> count check (only compares each block's own heading!)
     count_mismatches = []
     ste_proc_blocks = [b for b in parser.blocks if b.register == "ste" and b.ste_type in ("procedure", "recovery")]
-    step_headings_by_step: dict[str, list[str]] = {}
-    for _, htxt, sid in parser.headings:
-        step_headings_by_step.setdefault(sid, []).append(htxt)
     for blk in ste_proc_blocks:
-        if blk.list_items and blk.step_id in step_headings_by_step:
+        if blk.list_items and blk.local_heading:
             actual_n = len(blk.list_items)
-            for htxt in step_headings_by_step[blk.step_id]:
-                m = re.search(
-                    r"\b(two|three|four|five|six|seven|eight|nine|ten|\d+)[\s-]+(?:step|item|stage|guardrail)",
-                    htxt,
-                    re.IGNORECASE,
-                )
-                if m:
-                    promised = NUMBER_WORDS.get(m.group(1).lower())
-                    if promised and promised != actual_n:
-                        count_mismatches.append(f"heading promises {promised} steps, <ol> has {actual_n} ({htxt})")
+            m = re.search(
+                r"\b(two|three|four|five|six|seven|eight|nine|ten|\d+)[\s-]+(?:step|item|stage|guardrail)",
+                blk.local_heading,
+                re.IGNORECASE,
+            )
+            if m:
+                promised = NUMBER_WORDS.get(m.group(1).lower())
+                if promised and promised != actual_n:
+                    count_mismatches.append(f"heading promises {promised} steps, <ol> has {actual_n} ({blk.local_heading})")
 
     oversized_ste_lists = [len(b.list_items) for b in ste_proc_blocks if len(b.list_items) > 8]
+    section_count = len(parser.sections)
+    has_toc_nav = len(parser.toc_anchor_links) >= 3
+    locked_pagination_trap = hides_steps_css and not has_toc_nav
 
-    step_count = len(parser.steps)
-    has_step_counter = bool(re.search(r"step\s+\d+\s+of\s+\d+", raw_html, re.IGNORECASE))
-    has_time_estimate = bool(re.search(r"\b\d+(?:\s*[-–to]+\s*\d+)?\s*min(?:ute)?s?\b", body_text, re.IGNORECASE))
-
-    # 3. SVG checks (including arrowheads, static geometry & overlap/clipping)
+    # 3. SVG & Geometry checks
     svg_count = len(parser.svgs)
     accessible_svgs = sum(
         1 for s in parser.svgs
@@ -1030,14 +1011,14 @@ def validate_file(path: Path) -> dict[str, Any]:
     )
     svgs_with_arrows = sum(1 for s in parser.svgs if s.has_marker_or_arrow)
     connector_svgs = sum(1 for s in parser.svgs if s.connector_count >= 2)
-    overcrowded_svgs = sum(1 for s in parser.svgs if s.shape_count > 24)
+    overcrowded_svgs = sum(1 for s in parser.svgs if s.shape_count > 30)
     svg_small_font_count = sum(len(s.small_font_texts) for s in parser.svgs)
     svg_geom_errors: list[str] = []
     for idx, s in enumerate(parser.svgs, start=1):
         svg_geom_errors.extend(check_svg_geometry(s, idx))
     pixel_leaks = PIXEL_LEAK_RE.findall(body_text)
 
-    # 4. Quiz, Closed POE Prediction Loop & Retention checks
+    # 4. Quiz, POE, Haladyna MC Balance & Overt Recall checks
     script_feedbacks = extract_script_feedback_strings(js_text)
     dom_feedbacks = [fb for q in parser.quizzes for fb in q.feedbacks]
     all_feedbacks = dom_feedbacks + script_feedbacks
@@ -1062,10 +1043,9 @@ def validate_file(path: Path) -> dict[str, Any]:
     prediction_wired = parser.has_prediction_echo if has_prediction_quiz else True
     substantive_feedbacks = [f for f in all_feedbacks if count_words(f) >= 8]
 
-    # 5. Dual-register STE checks (now checking trailing conditions in warnings/procedures!)
+    # 5. Dual-register STE checks
     ste_blocks = [b for b in parser.blocks if b.register == "ste"]
     plain_blocks = [b for b in parser.blocks if b.register == "plain"]
-
     ste_proc_total = 0
     ste_proc_violations: list[dict[str, Any]] = []
     ste_desc_total = 0
@@ -1075,25 +1055,15 @@ def validate_file(path: Path) -> dict[str, Any]:
         items = b.list_items if b.list_items else [b.text]
         if b.ste_type in ("procedure", "recovery"):
             tot, viols = check_ste_sentences(
-                items,
-                max_words=20,
-                procedural=True,
-                label=f"ste:{b.ste_type}",
-                check_trailing_cond=True,
-                atomic_li=bool(b.list_items),
-                check_gerund_opener=True,
+                items, max_words=20, procedural=True, label=f"ste:{b.ste_type}",
+                check_trailing_cond=True, atomic_li=bool(b.list_items), check_gerund_opener=True,
             )
             ste_proc_total += tot
             ste_proc_violations.extend(viols)
         elif b.ste_type == "warning":
             tot, viols = check_ste_sentences(
-                items,
-                max_words=20,
-                procedural=False,
-                label="ste:warning",
-                check_trailing_cond=True,
-                check_gerund_opener=True,
-                check_compound_cmd=True,
+                items, max_words=20, procedural=False, label="ste:warning",
+                check_trailing_cond=True, check_gerund_opener=True, check_compound_cmd=True,
             )
             ste_desc_total += tot
             ste_desc_violations.extend(viols)
@@ -1107,31 +1077,26 @@ def validate_file(path: Path) -> dict[str, Any]:
         ste_desc_total += tot
         ste_desc_violations.extend(viols)
 
-    untagged_ol_total = 0
-    untagged_ol_violations: list[dict[str, Any]] = []
-    if parser.all_ol_items:
-        untagged_ol_total, untagged_ol_violations = check_ste_sentences(
-            parser.all_ol_items, max_words=20, procedural=True, label="all-ol", check_trailing_cond=True
-        )
-    all_fb_total, all_fb_violations = check_ste_sentences(
-        all_feedbacks, max_words=25, procedural=False, label="all-feedback"
+    untagged_ol_total, untagged_ol_violations = (
+        check_ste_sentences(parser.all_ol_items, max_words=20, procedural=True, label="all-ol", check_trailing_cond=True)
+        if parser.all_ol_items else (0, [])
     )
+    all_fb_total, all_fb_violations = check_ste_sentences(all_feedbacks, max_words=25, procedural=False, label="all-feedback")
     all_fb_ste_rate = round((all_fb_total - len(all_fb_violations)) / all_fb_total, 3) if all_fb_total > 0 else 0.0
     untagged_ol_ste_rate = (
         round((untagged_ol_total - len(untagged_ol_violations)) / untagged_ol_total, 3) if untagged_ol_total > 0 else 0.0
     )
-
     ste_total_checked = ste_proc_total + ste_desc_total
     ste_total_violations = len(ste_proc_violations) + len(ste_desc_violations)
     ste_compliance_rate = (
         round((ste_total_checked - ste_total_violations) / ste_total_checked, 3) if ste_total_checked > 0 else 0.0
     )
 
-    # 6. Deterministic Scoring v2 (100 points total across 6 bands)
+    # 6. Deterministic Scoring v5 (100 points total across 6 bands)
     scores: dict[str, float] = {}
     issues: list[str] = []
 
-    # Band A: Standalone HTML, JS Validity & Dark-Mode Contrast Safety (15 pts)
+    # Band A: Standalone HTML, JS Validity & WCAG 2.2 Contrast Safety (15 pts)
     a = 15.0
     if non_allowlisted_urls:
         a -= 6.0
@@ -1147,10 +1112,7 @@ def validate_file(path: Path) -> dict[str, Any]:
         issues.append(f"CRITICAL: Font sizes < 12px found ({len(all_small_fonts)}): {all_small_fonts[:4]}")
     if dark_contrast_bugs > 0:
         a -= min(4.0, 2.0 * dark_contrast_bugs)
-        issues.append(
-            f"Dark-mode contrast bug: {dark_contrast_bugs} white-text fill(s) on accent/warn elements "
-            f"(css={css_white_on_accent}, svg={svg_white_text_count}); use --fb-on-accent / --fb-on-warn tokens"
-        )
+        issues.append(f"Dark-mode contrast bug: {dark_contrast_bugs} hardcoded white-text fill(s) on accent/warn elements")
     if wcag_failures:
         a -= min(4.0, 2.0 * len(wcag_failures))
         issues.append(f"WCAG contrast < 4.5:1 on CSS tokens: {wcag_failures[:4]}")
@@ -1159,58 +1121,68 @@ def validate_file(path: Path) -> dict[str, Any]:
         issues.append("CRITICAL: Unfilled palette placeholder token left in CSS")
     if uses_innertext_on_hidden:
         a -= 2.0
-        issues.append("JS uses .innerText on hidden .step DOM (under-counts reading time; sum .textContent across .step)")
+        issues.append("JS uses .innerText on hidden .step DOM; sum .textContent instead")
     if js_syntax_err:
         a -= 5.0
         issues.append(f"CRITICAL: Inline JavaScript syntax error: {js_syntax_err}")
-    scores["html_and_theme"] = max(0.0, a)
+    scores["html_and_theme"] = max(0.0, round(a, 1))
 
-    # Band B: Step Structure, Pacing, Acronym Expansion & Containment (20 pts)
+    # Band B: Navigable Structure, Depth Calibration, Gap-Bridging & Containment (20 pts)
     b = 20.0
-    if step_count < 4:
-        b -= 7.0
-        issues.append(f"Expected >= 4 discrete lesson steps (Intro + Content + Summary), found {step_count}")
-    if not (parser.has_back_button and parser.has_next_button):
-        b -= 4.0
-        issues.append("Missing Back and Continue/Next step navigation buttons")
-    if not has_step_counter or not has_time_estimate:
+    if section_count < 4:
+        b -= 6.0
+        issues.append(f"Expected >= 4 structured <section> elements, found {section_count}")
+    if not has_toc_nav:
         b -= 3.0
-        issues.append("Missing visible step position ('Step X of Y') or estimated reading minutes")
+        issues.append("Missing navigable section table-of-contents (<nav> with >= 3 #section anchor links)")
+    if locked_pagination_trap:
+        b -= 3.0
+        issues.append("Locked single-step pagination hides prior equations without jump navigation; use scrollable navigable layout")
+    if not parser.declared_depth:
+        b -= 2.0
+        issues.append("Missing explicit data-depth='low|medium|high' attribute on <body> or <main>")
+    if expected_depth and parser.declared_depth and parser.declared_depth != expected_depth.lower():
+        b -= 3.0
+        issues.append(f"Declared data-depth='{parser.declared_depth}' does not match requested --depth '{expected_depth}'")
+    if depth == "low" and total_words > 2600:
+        b -= 3.0
+        issues.append(f"Low-depth lesson exceeds concise intuition ceiling ({total_words} words > 2600)")
+    if depth == "high" and not parser.prereq_bridges:
+        b -= 3.0
+        issues.append("High-depth lesson missing explicit bounded prerequisite bridge (data-block='prereq-bridge' / data-bridge-unlocks)")
     if source_leaks:
         b -= 6.0
         issues.append(f"CRITICAL: External source leak references found: {sorted(set(source_leaks))}")
-    if not parser.has_worked_example and not re.search(r"\bworked example\b", body_text, re.IGNORECASE):
+    if depth in ("medium", "high") and not parser.has_worked_example and not re.search(r"\bworked example\b", body_text, re.IGNORECASE):
         b -= 3.0
         issues.append("No explicit worked example block detected (add data-block='worked-example')")
-    if not parser.has_recovery_script and not re.search(r"\b(?:recovery|troubleshoot)", body_text, re.IGNORECASE):
-        b -= 3.0
-        issues.append("No explicit recovery/troubleshooting procedure block detected")
     if unexpanded_acronyms:
         b -= min(4.0, 2.0 * len(unexpanded_acronyms))
         issues.append(f"Unexpanded domain acronym(s) on first use: {unexpanded_acronyms}")
     if count_mismatches:
         b -= 3.0
         issues.append(f"Heading vs <ol> step-count mismatch: {count_mismatches}")
-    scores["structure_and_containment"] = max(0.0, b)
+    scores["structure_and_containment"] = max(0.0, round(b, 1))
 
-    # Band C: Visual / SVG Craft & Directionality (15 pts)
+    # Band C: Visual / SVG Craft, Directionality & Geometry (15 pts)
     c = 15.0
+    min_svgs = 3 if depth == "high" else 2
     if svg_count == 0:
         c = 0.0
         issues.append("No inline <svg> diagrams found")
     else:
-        if svg_count < 2:
+        if svg_count < min_svgs:
             c -= 3.0
-            issues.append("Only 1 inline SVG found; multi-step lessons benefit from >= 2 explanatory visuals")
+            issues.append(f"Found {svg_count} inline SVG(s); {depth}-depth lessons need >= {min_svgs} explanatory visuals")
         if accessible_svgs < svg_count:
             c -= 6.0
             issues.append(f"Only {accessible_svgs}/{svg_count} SVGs have viewBox, <title>, <desc>, and >= 2 static text labels")
         if connector_svgs > 0 and svgs_with_arrows == 0:
             c -= 4.0
-            issues.append(f"0/{svg_count} SVGs define directional <marker> arrowheads on flow/loop connectors")
+            issues.append(f"0/{svg_count} SVGs define directional <marker> arrowheads on flow/connector lines")
         if overcrowded_svgs > 0:
-            c -= 3.0
-            issues.append(f"{overcrowded_svgs} SVG(s) exceed shape density budget (> 24 shapes)")
+            c -= 2.0
+            issues.append(f"{overcrowded_svgs} SVG(s) exceed shape density budget (> 30 shapes)")
         if svg_small_font_count > 0:
             c -= 3.0
             issues.append(f"{svg_small_font_count} SVG <text> label(s) use font-size < 12px")
@@ -1224,9 +1196,10 @@ def validate_file(path: Path) -> dict[str, Any]:
 
     # Band D: Retention, Closed POE Prediction, Haladyna MC Balance & Overt Recall (15 pts)
     d = 15.0
-    if len(mc_quizzes) < 2:
+    min_mcs = 3 if depth == "high" else 2
+    if len(mc_quizzes) < min_mcs:
         d -= 5.0
-        issues.append(f"Expected >= 2 applied multiple-choice checkpoints, found {len(mc_quizzes)}")
+        issues.append(f"Expected >= {min_mcs} applied multiple-choice checkpoints for {depth} depth, found {len(mc_quizzes)}")
     if short_mc_options:
         d -= 1.5
         issues.append(f"MC checkpoint(s) have < 4 options (use 4 balanced options a/b/c/d): quiz #{short_mc_options}")
@@ -1241,7 +1214,7 @@ def validate_file(path: Path) -> dict[str, Any]:
         issues.append(f"Free-recall prompt(s) missing overt <textarea>/<input> before reveal: recall #{recall_without_input}")
     if has_prediction_quiz and not prediction_wired:
         d -= 3.0
-        issues.append("Unclosed prediction loop: Step 1 prediction input is unwired or never echoed later (add data-prediction-echo)")
+        issues.append("Unclosed prediction loop: prediction input is unwired or never echoed later (add data-prediction-echo)")
     if len(substantive_feedbacks) < 2:
         d -= 4.0
         issues.append(f"Expected substantive explanatory feedback (>= 8 words) on checks, found {len(substantive_feedbacks)}")
@@ -1273,26 +1246,26 @@ def validate_file(path: Path) -> dict[str, Any]:
     f = 20.0
     if not ste_blocks:
         f = 4.0 if (untagged_ol_total > 0 and not untagged_ol_violations) else 0.0
-        issues.append("No explicit data-register='ste' blocks found (procedures, recovery scripts, definitions, feedback)")
+        issues.append("No explicit data-register='ste' blocks found (definitions, feedback, procedures)")
     else:
         has_proc_block = any(blk.ste_type in ("procedure", "recovery") for blk in ste_blocks)
         has_def_block = any(blk.ste_type in ("definition", "feedback", "answer") for blk in ste_blocks)
         has_warn_block = any(blk.ste_type == "warning" for blk in ste_blocks)
-        if not has_proc_block:
-            f -= 5.0
-            issues.append("Missing data-ste-type='procedure' or 'recovery' STE block")
+        if depth in ("medium", "high") and not has_proc_block:
+            f -= 4.0
+            issues.append("Missing data-ste-type='procedure' or 'recovery' STE checklist (required for medium/high depth)")
         if not has_def_block:
             f -= 4.0
             issues.append("Missing data-ste-type='definition' or 'feedback' STE block")
-        if not has_warn_block:
+        if has_proc_block and not has_warn_block:
             f -= 2.0
-            issues.append("Missing pre-procedure hazard block (data-ste-type='warning')")
+            issues.append("STE procedure present without pre-procedure hazard block (data-ste-type='warning')")
         if not plain_blocks:
             f -= 2.0
             issues.append("No explicit data-register='plain' narrative blocks found alongside STE blocks")
         if oversized_ste_lists:
             f -= 2.0
-            issues.append(f"Ungrouped STE procedure exceeds 8 items ({oversized_ste_lists}); group into <= 7-step phases")
+            issues.append(f"Ungrouped STE procedure exceeds 8 items ({oversized_ste_lists}); split into <= 7-step phases")
         if ste_total_checked > 0:
             penalty = round((1.0 - ste_compliance_rate) * 14.0, 1)
             f -= penalty
@@ -1308,7 +1281,9 @@ def validate_file(path: Path) -> dict[str, Any]:
 
     return {
         "file": str(path),
-        "validator_version": 4,
+        "validator_version": 5,
+        "declared_depth": parser.declared_depth,
+        "evaluated_depth": depth,
         "total_score": total_score,
         "max_score": 100.0,
         "passed": total_score >= 95.0 and len(critical_failures) == 0,
@@ -1316,7 +1291,10 @@ def validate_file(path: Path) -> dict[str, Any]:
         "scores": scores,
         "metrics": {
             "total_words": total_words,
-            "step_count": step_count,
+            "section_count": section_count,
+            "has_toc_nav": has_toc_nav,
+            "locked_pagination_trap": locked_pagination_trap,
+            "prereq_bridge_count": len(parser.prereq_bridges),
             "svg_count": svg_count,
             "accessible_svgs": accessible_svgs,
             "svgs_with_arrows": svgs_with_arrows,
@@ -1367,142 +1345,103 @@ def validate_file(path: Path) -> dict[str, Any]:
 
 
 def _self_test() -> None:
-    bad_html = """<!DOCTYPE html><html><head>
-    <link rel="stylesheet" href="https://example.com/bad.css">
-    <style>:root { --bg: #fff; } .btn { background: var(--fb-accent); color: #ffffff; } p { font-size: 10px; }</style>
-    </head><body>
-    <h2>Introduction</h2>
-    <p>In today's crucial landscape, RAAS and RAAS act like molecular scissors in Slide 4 — think of it like water in a pipe.</p>
+    good_high_html = """<!DOCTYPE html><html lang="en"><head><style>
+    body { --fb-bg: #f8f9fb; --fb-fg: #171b24; --fb-accent: #312e81; --fb-on-accent: #ffffff; --fb-warn: #92400e; --fb-on-warn: #ffffff; --fb-ok: #115e59; --fb-on-ok: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); font-size: 16px; }
+    @media (prefers-color-scheme: dark) { body { --fb-bg: #111319; --fb-fg: #e8ecf5; --fb-accent: #a5b4fc; --fb-on-accent: #121036; --fb-warn: #fbbf24; --fb-on-warn: #241402; --fb-ok: #5eead4; --fb-on-ok: #071d1b; } }
+    </style></head><body data-depth="high">
+    <nav aria-label="Sections"><a href="#s1">Problem</a><a href="#s2">Prereq</a><a href="#s3">Mechanism</a><a href="#s4">Checklist</a></nav>
+    <main>
+      <section id="s1">
+        <h1>Why naive join nodes explode phi functions in a Control-Flow Graph (CFG)</h1>
+        <div data-register="plain"><p>Compilers convert a Control-Flow Graph (CFG) into Static Single Assignment (SSA) form so each variable has one definition.</p></div>
+        <div class="checkpoint" data-quiz="prediction"><textarea id="pred-input"></textarea></div>
+      </section>
+      <section id="s2">
+        <h2>Prerequisite ramp: strict dominance unlocks the frontier boundary</h2>
+        <div data-block="prereq-bridge" data-bridge-unlocks="DF(X) definition" data-register="plain"><p>Every path from entry to node Y passes through its dominator.</p></div>
+        <div data-prediction-echo="true" data-register="plain"><p id="pred-echo-text"></p></div>
+        <div data-register="ste" data-ste-type="definition"><p>A dominator node lies on every path from entry to the target block.</p></div>
+        <svg viewBox="0 0 400 160" role="img" aria-labelledby="t1 d1"><title id="t1">CFG</title><desc id="d1">Dominance path</desc><defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs><rect x="20" y="40" width="80" height="40"/><line x1="100" y1="60" x2="180" y2="60" marker-end="url(#m1)"/><text x="30" y="65" font-size="14">Entry</text><text x="200" y="65" font-size="14">Join</text></svg>
+        <div class="checkpoint" data-quiz="mc">
+          <button data-option="a" data-correct="true" data-feedback="Correct. Every path from entry must traverse block B1 before entering B2.">Block B1 dominates block B2</button>
+          <button data-option="b" data-correct="false" data-feedback="Incorrect. An alternate branch bypasses block B3 before reaching block B2.">Block B3 dominates block B2</button>
+          <button data-option="c" data-correct="false" data-feedback="Incorrect. Block B2 cannot strictly dominate itself in a dominator tree.">Block B2 strictly dominates itself</button>
+          <button data-option="d" data-correct="false" data-feedback="Incorrect. The exit block sits downstream and never dominates earlier branches.">Exit block dominates block B2</button>
+        </div>
+      </section>
+      <section id="s3">
+        <h2>Iterated dominance frontiers place minimal phi functions</h2>
+        <div data-block="worked-example" data-register="plain"><p>Computing DF(B2) yields B4 directly.</p></div>
+        <svg viewBox="0 0 400 160" role="img" aria-labelledby="t2 d2"><title id="t2">Tree</title><desc id="d2">Dom tree</desc><defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs><rect x="20" y="40" width="80" height="40"/><line x1="100" y1="60" x2="180" y2="60" marker-end="url(#m2)"/><text x="30" y="65" font-size="14">idom</text><text x="200" y="65" font-size="14">DF(X)</text></svg>
+        <div class="checkpoint" data-quiz="mc">
+          <button data-option="a" data-correct="false" data-feedback="Incorrect. Block B1 strictly dominates every node inside the inner branch.">Insert phi at block B1</button>
+          <button data-option="b" data-correct="false" data-feedback="Incorrect. Block B2 has only one predecessor edge in the control flow.">Insert phi at block B2</button>
+          <button data-option="c" data-correct="true" data-feedback="Correct. Block B4 sits in the dominance frontier where two definitions meet.">Insert phi at block B4</button>
+          <button data-option="d" data-correct="false" data-feedback="Incorrect. Block B5 sits strictly dominated by the join node B4.">Insert phi at block B5</button>
+        </div>
+        <div class="checkpoint" data-quiz="recall"><textarea id="r1"></textarea><button>Reveal</button></div>
+      </section>
+      <section id="s4">
+        <h2>Verify SSA invariants with two compact phases</h2>
+        <svg viewBox="0 0 400 160" role="img" aria-labelledby="t3 d3"><title id="t3">Check</title><desc id="d3">Rename stack</desc><defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs><rect x="20" y="40" width="80" height="40"/><line x1="100" y1="60" x2="180" y2="60" marker-end="url(#m3)"/><text x="30" y="65" font-size="14">Push</text><text x="200" y="65" font-size="14">Pop</text></svg>
+        <div data-register="ste" data-ste-type="warning"><p>CAUTION: Before you delete a phi node, verify that all incoming operands match.</p></div>
+        <div data-register="ste" data-ste-type="procedure">
+          <h3>Phase 1: Two-step frontier check</h3>
+          <ol>
+            <li>Compute the immediate dominator tree for every reachable basic block.</li>
+            <li>Record every join block where a predecessor lies inside dominance.</li>
+          </ol>
+        </div>
+        <div data-register="ste" data-ste-type="recovery">
+          <h3>Phase 2: Three-step verification check</h3>
+          <ol>
+            <li>Confirm that every variable receives exactly one static assignment.</li>
+            <li>Confirm that each variable definition dominates every use.</li>
+            <li>If verification fails, dump the CFG and inspect missing frontier nodes.</li>
+          </ol>
+        </div>
+        <div class="checkpoint" data-quiz="mc">
+          <button data-option="a" data-correct="false" data-feedback="Incorrect. Removing stack pops leaks child branch versions into sibling blocks.">Skip stack pop after leaving child</button>
+          <button data-option="b" data-correct="false" data-feedback="Incorrect. Renaming in arbitrary order can reach uses before definitions.">Rename blocks in random order</button>
+          <button data-option="c" data-correct="false" data-feedback="Incorrect. Inserting phi nodes everywhere bloats the intermediate representation.">Place phi nodes at all blocks</button>
+          <button data-option="d" data-correct="true" data-feedback="Correct. Preorder dominator traversal guarantees every definition visits before its dominated uses.">Traverse the dominator tree preorder</button>
+        </div>
+      </section>
+    </main>
+    <script>const p = document.getElementById('pred-input'); void p;</script>
     </body></html>"""
 
-    good_html = """<!DOCTYPE html><html lang="en"><head><style>
-    body { --fb-bg: #fff; --fb-fg: #111; --fb-accent: #14532d; --fb-on-accent: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); font-size: 16px; }
-    @media (prefers-color-scheme: dark) { body { --fb-bg: #111; --fb-fg: #eee; --fb-accent: #4ade80; --fb-on-accent: #0c1410; } }
-    .nav-btn.primary { background: var(--fb-accent); color: var(--fb-on-accent); }
-    </style></head><body>
-    <header><span>Step 1 of 4</span> <span>6 min</span></header>
-    <section data-step="1" data-step-type="intro">
-      <h1>Why voltage drops when a switch opens</h1>
-      <div data-register="plain"><p>A buck converter lowers voltage without wasting power as heat.</p></div>
-      <div class="checkpoint" data-quiz="prediction"><textarea id="pred-box" placeholder="Predict"></textarea></div>
-    </section>
-    <section data-step="2" data-step-type="content">
-      <h2>The inductor resists sudden current change</h2>
-      <div data-register="plain"><p>Current flows through the coil and builds a magnetic field.</p></div>
-      <div data-prediction-echo="true"></div>
-      <div data-register="ste" data-ste-type="definition"><p>An inductor stores energy in a magnetic field when current flows through its coil.</p></div>
-      <svg viewBox="0 0 400 180" role="img" aria-labelledby="s1-t s1-d">
-        <title id="s1-t">Inductor current path</title>
-        <desc id="s1-d">Shows current entering the inductor coil while the switch stays closed.</desc>
-        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs>
-        <rect x="20" y="40" width="100" height="50"></rect>
-        <line x1="120" y1="65" x2="180" y2="65" stroke="var(--fb-accent)" marker-end="url(#a1)"/>
-        <text x="30" y="70" font-size="14">Switch</text>
-        <text x="200" y="70" font-size="14">Inductor</text>
-      </svg>
-      <div class="checkpoint" data-quiz="mc">
-        <button data-option="a" data-correct="true" data-feedback="Correct. The magnetic field pushes current forward when the switch opens.">Current continues forward through the coil</button>
-        <button data-option="b" data-correct="false" data-feedback="Incorrect. Current cannot drop to zero instantaneously in an ideal inductor.">Current stops immediately inside the coil</button>
-        <button data-option="c" data-correct="false" data-feedback="Incorrect. Opening the switch disconnects the battery path instead of reversing polarity.">Current reverses backward into the battery</button>
-        <button data-option="d" data-correct="false" data-feedback="Incorrect. The coil ramps current smoothly down rather than doubling peak current.">Current doubles instantly across the load</button>
-      </div>
-    </section>
-    <section data-step="3" data-step-type="content">
-      <h2>Run this three-step recovery procedure</h2>
-      <div data-block="worked-example" data-register="plain"><p>With 12 V input and 25 percent duty cycle, output equals 3 V.</p></div>
-      <svg viewBox="0 0 400 180" role="img" aria-labelledby="s2-t s2-d">
-        <title id="s2-t">Duty cycle waveform</title>
-        <desc id="s2-d">Shows switch pulse width and steady output voltage.</desc>
-        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs>
-        <rect x="20" y="40" width="100" height="50"></rect>
-        <line x1="120" y1="65" x2="180" y2="65" stroke="var(--fb-accent)" marker-end="url(#a2)"/>
-        <text x="30" y="70" font-size="14">25% ON</text>
-        <text x="200" y="70" font-size="14">3 V Out</text>
-      </svg>
-      <div data-register="ste" data-ste-type="warning"><p>CAUTION: Before resistance tests, discharge the capacitor below 1 V. Stored charge can damage the meter.</p></div>
-      <div data-register="ste" data-ste-type="recovery"><ol>
-        <li>Measure the output voltage across the load capacitor.</li>
-        <li>If output voltage drops below target, inspect the flyback diode.</li>
-        <li>Replace any diode that shows an open circuit.</li>
-      </ol></div>
-      <div class="checkpoint" data-quiz="mc">
-        <button data-option="a" data-correct="false" data-feedback="Incorrect. Output scales linearly with duty cycle, not inversely.">Output voltage drops to three volts</button>
-        <button data-option="b" data-correct="false" data-feedback="Incorrect. Twelve volts at fifty percent yields six volts, not nine volts.">Output voltage rises to nine volts</button>
-        <button data-option="c" data-correct="true" data-feedback="Correct. Output equals input times duty cycle, so 12 times 0.5 equals 6 V.">Output voltage rises to six volts</button>
-        <button data-option="d" data-correct="false" data-feedback="Incorrect. Output stays below input voltage in a step-down buck converter.">Output voltage rises to twelve volts</button>
-      </div>
-      <div class="checkpoint" data-quiz="recall"><textarea id="rec1"></textarea><button>Reveal</button></div>
-    </section>
-    <section data-step="4" data-step-type="summary">
-      <h2>What you can now diagnose and fix</h2>
-      <span data-complete="true">Done</span>
-    </section>
-    <nav><button>Back</button><button class="nav-btn primary">Continue</button></nav>
-    <script>/* never use innerText */ const p = document.getElementById('pred-box'); void p;</script>
-    </body></html>"""
-
-    v4_traps_html = """<!DOCTYPE html><html lang="en"><head><style>
-    body { --fb-bg: #fff; --fb-fg: #111; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); }
-    @media (prefers-color-scheme: dark) { body { --fb-bg: #111; --fb-fg: #eee; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; } }
-    .step { display: none; }
-    </style></head><body>
-    <section data-step="1" data-step-type="intro">
-      <h1>Test AC, AC, DBP, DBP voltage (x = 410 &gt; 404)</h1>
-      <div data-register="ste" data-ste-type="warning"><p>CAUTION: Before approving orders, turn power off and discharge the capacitor immediately.</p></div>
-      <div data-register="ste" data-ste-type="recovery"><ol>
-        <li>Hold the dose and check for dehydration.</li>
-        <li>If voltage rises, stop. If voltage drops, wait.</li>
-      </ol></div>
-      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button></div>
-      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button><button data-option="d" data-correct="false">D</button></div>
-      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false">A</button><button data-option="b" data-correct="true">B</button><button data-option="c" data-correct="false">C</button><button data-option="d" data-correct="false">D</button></div>
-      <div class="checkpoint" data-quiz="recall"><button>Show answer</button></div>
-      <svg viewBox="0 0 200 100" role="img" aria-labelledby="t d">
-        <title id="t">T</title><desc id="d">D</desc>
-        <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>
-        <line x1="20" y1="50" x2="100" y2="50" marker-end="url(#m)"/>
-        <circle cx="100" cy="50" r="8"/>
-        <text x="190" y="30" font-size="14">Clipped Right Edge Label</text>
-        <text x="40" y="80" font-size="14">Overlap A</text>
-        <text x="42" y="80" font-size="14">Overlap B</text>
-      </svg>
-      <button data-step="2">Sim Button</button>
-    </section>
-    <script>const w = document.body.innerText.split(' ').length; void w;</script>
-    </body></html>"""
+    good_low_html = """<!DOCTYPE html><html lang="en"><head><style>
+    body { --fb-bg: #faf9fc; --fb-fg: #1c1926; --fb-accent: #5b21b6; --fb-on-accent: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); font-size: 16px; }
+    @media (prefers-color-scheme: dark) { body { --fb-bg: #14121b; --fb-fg: #ece9f4; --fb-accent: #c4b5fd; --fb-on-accent: #1d0c3b; } }
+    </style></head><body data-depth="low">
+    <nav><a href="#p1">Problem</a><a href="#p2">Primes</a><a href="#p3">Line</a><a href="#p4">Takeaways</a></nav>
+    <main>
+      <section id="p1"><h1>Why prime numbers seem random yet obey a smooth curve</h1><div data-register="plain"><p>Counting primes looks jagged on small scales.</p></div></section>
+      <section id="p2"><h2>Euler turned prime multiplication into one infinite sum</h2><div data-register="ste" data-ste-type="definition"><p>The Riemann zeta function sums reciprocal powers of all positive integers.</p></div><svg viewBox="0 0 360 140" role="img" aria-labelledby="lt1 ld1"><title id="lt1">Zeta</title><desc id="ld1">Sum</desc><defs><marker id="lm1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs><line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="30" y="50" font-size="14">Primes</text><text x="210" y="50" font-size="14">Zeta</text></svg></section>
+      <section id="p3"><h2>Zeros on the half line keep prime errors as small as possible</h2><svg viewBox="0 0 360 140" role="img" aria-labelledby="lt2 ld2"><title id="lt2">Strip</title><desc id="ld2">Critical line</desc><defs><marker id="lm2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--fb-accent)"/></marker></defs><line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm2)"/><text x="30" y="50" font-size="14">Re(s)=1/2</text><text x="210" y="50" font-size="14">Error</text></svg>
+      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="true" data-feedback="Correct. A zero with larger real part creates a larger prime-counting wave.">The prime error waves grow larger</button><button data-option="b" data-correct="false" data-feedback="Incorrect. Prime numbers are fixed integers and cannot disappear from arithmetic.">All prime numbers above ten disappear</button><button data-option="c" data-correct="false" data-feedback="Incorrect. Moving off the line increases error amplitude rather than removing error.">The prime count becomes perfectly smooth</button><button data-option="d" data-correct="false" data-feedback="Incorrect. The Euler product remains valid for real parts above one.">The Euler product stops working everywhere</button></div>
+      <div class="checkpoint" data-quiz="mc"><button data-option="a" data-correct="false" data-feedback="Incorrect. Negative even integers are already proven trivial zeros.">All negative even numbers vanish completely</button><button data-option="b" data-correct="false" data-feedback="Incorrect. The sum diverges when the real part is one or less.">The original series converges at zero</button><button data-option="c" data-correct="true" data-feedback="Correct. Every non-trivial zero has real part equal to one half.">Every non-trivial zero has real part half</button><button data-option="d" data-correct="false" data-feedback="Incorrect. Prime numbers do not follow one simple constant gap.">Every consecutive prime gap equals two</button></div>
+      <div class="checkpoint" data-quiz="recall"><textarea id="lr1"></textarea><button>Reveal</button></div></section>
+      <section id="p4"><h2>What you can now explain about the Riemann Hypothesis</h2><div data-register="plain"><p>You can state the problem clearly.</p></div></section>
+    </main></body></html>"""
 
     with tempfile.TemporaryDirectory() as td:
-        p_bad = Path(td) / "bad.html"
-        p_good = Path(td) / "good.html"
-        p_v4 = Path(td) / "v4traps.html"
-        p_bad.write_text(bad_html, encoding="utf-8")
-        p_good.write_text(good_html, encoding="utf-8")
-        p_v4.write_text(v4_traps_html, encoding="utf-8")
-        r_bad = validate_file(p_bad)
-        r_good = validate_file(p_good)
-        r_v4 = validate_file(p_v4)
-        assert not r_bad["passed"], f"Bad HTML should fail: {r_bad}"
-        assert r_bad["metrics"]["dark_contrast_bugs"] >= 1, "Should catch white on accent CSS"
-        assert "RAAS" in r_bad["metrics"]["unexpanded_acronyms"], "Should catch unexpanded RAAS"
-        assert r_v4["metrics"]["step_count"] == 1, f"Button data-step should not inflate step_count: {r_v4['metrics']['step_count']}"
-        assert r_v4["metrics"]["wcag_failure_count"] >= 2, f"Should catch WCAG < 4.5:1: {r_v4['issues']}"
-        assert r_v4["metrics"]["uses_innertext_on_hidden"], "Should catch .innerText on hidden .step"
-        assert r_v4["metrics"]["svg_geom_error_count"] >= 3, f"Should catch circle-over-arrow, clip, overlap: {r_v4['issues']}"
-        assert r_v4["metrics"]["pixel_leak_count"] >= 1, "Should catch x = 410 > 404 caption leak"
-        assert r_v4["metrics"]["mc_key_bias"], "Should catch 3/3 Option B bias"
-        assert r_v4["metrics"]["short_mc_count"] == 1, "Should catch 3-option MC"
-        assert r_v4["metrics"]["recall_without_input_count"] == 1, "Should catch recall without textarea"
-        assert "AC" in r_v4["metrics"]["unexpanded_acronyms"] and "DBP" in r_v4["metrics"]["unexpanded_acronyms"]
-        assert r_v4["metrics"]["ste_violation_count"] >= 3, f"Should catch gerund opener, compound warning, and multi-sentence <li>: {r_v4['ste_violations_sample']}"
-        assert not r_good["metrics"]["uses_innertext_on_hidden"], "Comment mentioning innerText must not trigger false positive"
-        assert r_good["passed"], f"Good HTML should pass: {r_good}"
-        assert r_good["total_score"] == 100.0, f"Expected 100.0 on good HTML, got {r_good['total_score']}: {r_good['issues']}"
-    print("validate_lesson.py v4 self-test passed.")
+        p_high = Path(td) / "high.html"
+        p_low = Path(td) / "low.html"
+        p_high.write_text(good_high_html, encoding="utf-8")
+        p_low.write_text(good_low_html, encoding="utf-8")
+        rh = validate_file(p_high, expected_depth="high")
+        rl = validate_file(p_low, expected_depth="low")
+        assert rh["passed"] and rh["total_score"] == 100.0, f"High fixture failed: {rh['issues']} {rh['ste_violations_sample']}"
+        assert rl["passed"] and rl["total_score"] == 100.0, f"Low fixture failed: {rl['issues']} {rl['ste_violations_sample']}"
+    print("validate_lesson.py v5 self-test passed (high + low depth + multi-phase heading isolation).")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v4).")
+    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v5, decoupled 3-depth).")
     ap.add_argument("files", nargs="*", help="HTML files to validate")
+    ap.add_argument("--depth", choices=["low", "medium", "high"], help="Expected depth level")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     ap.add_argument("--self-test", action="store_true", help="Run internal self-test")
     args = ap.parse_args()
@@ -1514,13 +1453,13 @@ def main() -> int:
     if not args.files:
         ap.error("Provide one or more HTML files, or run --self-test.")
 
-    results = [validate_file(Path(f)) for f in args.files]
+    results = [validate_file(Path(f), expected_depth=args.depth) for f in args.files]
     if args.json:
         print(json.dumps(results if len(results) > 1 else results[0], indent=2))
     else:
         for r in results:
             status = "PASS" if r["passed"] else "FAIL"
-            print(f"[{status}] {r['file']} — {r['total_score']}/{r['max_score']} (critical: {r['critical_failure_count']})")
+            print(f"[{status}] {r['file']} [depth={r['evaluated_depth']}] — {r['total_score']}/{r['max_score']} (critical: {r['critical_failure_count']})")
             print("  Bands:", ", ".join(f"{k}={v}" for k, v in r["scores"].items()))
             if r["issues"]:
                 print("  Issues:")

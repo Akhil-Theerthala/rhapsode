@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metal Fatigue and Crack Propagation Under Cyclic Loads</title>
+  <style>
+    body {
+      /* Materials / Physics / Earth palette from visual-and-html.md */
+      --fb-bg: #f9faf7;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f0f3ee;
+      --fb-fg: #1a201b;
+      --fb-muted: #4b554e;
+      --fb-border: #ccd4cb;
+      --fb-accent: #1b5e3c;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9a3412;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #1e40af;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.62;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #111713;
+        --fb-surface: #18201b;
+        --fb-surface-alt: #1f2a23;
+        --fb-fg: #e7efe9;
+        --fb-muted: #a1b0a5;
+        --fb-border: #2e3d33;
+        --fb-accent: #6ee7a8;
+        --fb-on-accent: #071f13;
+        --fb-warn: #f69d71;
+        --fb-on-warn: #240d04;
+        --fb-ok: #93c5fd;
+        --fb-on-ok: #0a1636;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    .lesson-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+
+    .lesson-header {
+      border-bottom: 1px solid var(--fb-border);
+      padding-bottom: 14px;
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .lesson-title {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--fb-accent);
+    }
+
+    .lesson-meta {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--fb-muted);
+      display: flex;
+      gap: 14px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: var(--fb-border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--fb-accent);
+      width: 14%;
+      transition: width 0.25s ease;
+    }
+
+    .step { display: none; }
+    .step.active { display: block; }
+
+    h1, h2, h3 {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      line-height: 1.28;
+      margin-top: 0;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    h1 { font-size: 28px; margin-bottom: 16px; }
+    h2 { font-size: 23px; margin-bottom: 14px; }
+    h3 { font-size: 18px; margin: 22px 0 10px; }
+
+    p { margin: 0 0 14px; }
+
+    .mono {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 14px;
+    }
+
+    .formula-box {
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px;
+      margin: 16px 0;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .formula-expr {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .formula-guard {
+      font-size: 14px;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    .worked-example {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px;
+      margin: 18px 0;
+    }
+
+    .worked-label {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-ok);
+      padding: 12px 16px;
+      margin: 18px 0;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .figure-wrap {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px;
+      margin: 18px 0;
+      overflow-x: auto;
+    }
+
+    .figure-wrap svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+    }
+
+    figcaption {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 10px;
+      text-align: left;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--fb-surface);
+    }
+
+    th, td {
+      border: 1px solid var(--fb-border);
+      padding: 8px 10px;
+      text-align: left;
+    }
+
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    td.num, th.num {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      text-align: right;
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      background: var(--fb-surface-alt);
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .sim-controls label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .sim-controls input[type="range"] {
+      width: 160px;
+      accent-color: var(--fb-accent);
+    }
+
+    .sim-btn {
+      padding: 6px 12px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--foreground, var(--fb-fg));
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sim-btn.active {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .readout-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .readout-card {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 8px 10px;
+    }
+
+    .readout-name {
+      font-size: 12px;
+      color: var(--fb-muted);
+      display: block;
+    }
+
+    .readout-val {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      margin-top: 8px;
+    }
+
+    .status-badge.ok {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+    }
+
+    .status-badge.warn {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+    }
+
+    .ste-def {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 12px 14px;
+      margin: 14px 0;
+    }
+
+    .ste-def p {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+
+    .ste-def p:last-child { margin-bottom: 0; }
+
+    .ste-warning {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-radius: 4px;
+      padding: 12px 14px;
+      margin: 16px 0 12px;
+      font-size: 15px;
+    }
+
+    .ste-warning p { margin: 0; }
+
+    .ste-procedure {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 10px 0 20px;
+    }
+
+    .ste-procedure ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .ste-procedure li {
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+
+    .ste-procedure li:last-child { margin-bottom: 0; }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px;
+      margin: 22px 0;
+    }
+
+    .checkpoint-prompt {
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px;
+      font-family: inherit;
+      font-size: 15px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--fb-bg);
+      color: var(--foreground, var(--fb-fg));
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+
+    .mc-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mc-btn {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-bg);
+      color: var(--foreground, var(--fb-fg));
+      border-radius: 4px;
+      font-size: 15px;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+
+    .mc-btn:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .mc-btn.selected-correct {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .mc-btn.selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+
+    .reveal-btn {
+      padding: 8px 14px;
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border: 1px solid var(--fb-accent);
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .feedback-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 4px;
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+      font-size: 14px;
+      display: none;
+    }
+
+    .feedback-box.visible { display: block; }
+    .feedback-box.wrong { border-left-color: var(--fb-warn); }
+
+    .done-mark {
+      display: inline-block;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .summary-list {
+      padding-left: 20px;
+      margin: 0 0 18px;
+    }
+
+    .summary-list li {
+      margin-bottom: 10px;
+    }
+
+    .lesson-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fb-border);
+      gap: 12px;
+    }
+
+    .nav-btn {
+      padding: 10px 18px;
+      border-radius: 4px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .nav-btn.primary {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    svg text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    svg text.mono-svg {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="lesson-shell">
+    <header class="lesson-header">
+      <div class="lesson-title">Metal Fatigue and Crack Propagation</div>
+      <div class="lesson-meta">
+        <span id="step-pos">Step 1 of 7</span>
+        <span id="read-time">14 min</span>
+      </div>
+    </header>
+
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <!-- STEP 1: INTRO -->
+    <section class="step active" data-step="1" data-step-type="intro">
+      <h1>A bracket can snap at less than half its static strength</h1>
+      <div data-register="plain">
+        <p>Consider a flat 6061-T6 aluminum mounting bracket. It measures 40 millimeters (mm) wide and 5 mm thick, with a centered 8 mm bolt hole. Its net metal cross-section is 160 square millimeters. A static test shows it does not permanently bend until stress reaches 276 megapascals (MPa).</p>
+        <p>In service, an actuator pulls this bracket from 0 to 16 kilonewtons (kN) and releases it, over and over. Dividing force by net area gives an average stress of 100 MPa, just 36 percent of its bending limit. On the first pull, nothing bends. After tens of thousands of identical pulls, the bracket snaps cleanly in two beside the bolt hole.</p>
+        <p>This progressive damage under repeated loading is called <strong>metal fatigue</strong>. By the end of this lesson, you can calculate peak hole stress, separate crack initiation from crack growth, read a stress-versus-cycles (S-N) curve, and run a safe inspection and recovery procedure on cyclic-load brackets.</p>
+        <p>Watch for two ideas as you move through the steps: why geometric cutouts multiply local stress, and how a tiny crack changes the physics of each load cycle.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <p class="checkpoint-prompt">Predict before continuing: Why does this bracket snap after thousands of 16 kN pulls even though a single 16 kN pull causes zero permanent bending?</p>
+        <textarea id="pred-input" placeholder="Write one or two sentences about what happens at the bolt hole during repeated pulls..."></textarea>
+      </div>
+    </section>
+
+    <!-- STEP 2: STRESS CONCENTRATION -->
+    <section class="step" data-step="2" data-step-type="content">
+      <h2>Sharp holes multiply local stress far above the average</h2>
+      <div data-register="plain">
+        <p>When a flat metal plate carries tension without any cutout, internal force flows evenly across the entire width. Every millimeter of metal carries the same load.</p>
+        <p>Cut a round hole through the center of that plate and the force path changes. Internal load cannot cross empty air. Force lines detour around the hole and crowd tightly against the left and right hole edges. That crowding makes local tensile stress right beside the hole much higher than the average stress across the remaining metal.</p>
+        <p>That elevated local stress explains why the first failure always starts at the edge of the bolt hole, not in the smooth solid metal away from the hole. Even when average stress looks safe, peak stress at the hole rim sits dangerously close to the limit of the metal.</p>
+      </div>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your Step 1 prediction:</strong> <span id="pred-echo-text">You skipped the Step 1 prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> The hole forces internal load paths to crowd together at the rim, driving local stress to 2.5 times the average. Repeated pulls push microscopic crystal planes back and forth at that edge until a crack forms and snaps the bracket.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Nominal stress (&sigma;<sub>nom</sub>)</strong> is the applied tensile force divided by the net cross-section area at the hole.</p>
+        <p><strong>Stress concentration factor (K<sub>t</sub>)</strong> is the ratio of peak edge stress to nominal stress for an uncracked geometry.</p>
+        <p><strong>Peak local stress (&sigma;<sub>max</sub>)</strong> is the highest tensile stress at the hole edge, equal to K<sub>t</sub> times &sigma;<sub>nom</sub>.</p>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-expr">&sigma;<sub>max</sub> = K<sub>t</sub> &times; &sigma;<sub>nom</sub> = K<sub>t</sub> &times; (F / ((W &minus; d) &times; t))</div>
+        <p class="formula-guard">Scope guard: Linear elastic material, uncracked centered circular hole in a flat plate under axial tension, net-section definition where K<sub>t</sub> &asymp; 2 + (1 &minus; d/W)<sup>3</sup>. Valid only while &sigma;<sub>max</sub> stays below yield strength &sigma;<sub>y</sub> and d &lt; W.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hole ratio (d / W)</th>
+              <th class="num">0.10</th>
+              <th class="num">0.20</th>
+              <th class="num">0.30</th>
+              <th class="num">0.40</th>
+              <th class="num">0.50</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Net-section factor K<sub>t</sub></td>
+              <td class="num">2.73</td>
+              <td class="num">2.51</td>
+              <td class="num">2.34</td>
+              <td class="num">2.22</td>
+              <td class="num">2.13</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <span class="worked-label">WORKED EXAMPLE: ANCHOR BRACKET</span>
+        <p>Width W = 40 mm, thickness t = 5 mm, hole diameter d = 8 mm, load F = 16 kN (16,000 newtons).</p>
+        <p>Net width: W &minus; d = 40 &minus; 8 = 32 mm. Net area: A<sub>net</sub> = 32 &times; 5 = 160 mm<sup>2</sup>. Nominal stress: &sigma;<sub>nom</sub> = 16,000 / 160 = 100 MPa.</p>
+        <p>Hole ratio: d / W = 8 / 40 = 0.20. From the lookup table, K<sub>t</sub> = 2.51. Peak local stress: &sigma;<sub>max</sub> = 2.51 &times; 100 = 251 MPa. Notice 251 MPa is below 276 MPa yield, so the plate stays elastic on one pull, yet the hole rim experiences 91 percent of yield strength on every cycle.</p>
+      </div>
+
+      <figure class="figure-wrap">
+        <div class="sim-controls">
+          <label>Hole diameter ratio (d/W):
+            <input type="range" id="hole-ratio-slider" min="0.10" max="0.50" step="0.05" value="0.20">
+            <span class="mono" id="hole-ratio-val">0.20</span>
+          </label>
+          <span class="mono">Fixed: W = 40 mm, t = 5 mm, F = 16 kN</span>
+        </div>
+        <svg id="sim-kt-svg" viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Interactive plate with centered hole showing crowded load paths and local stress bar">
+          <title>Force flow around a centered circular hole</title>
+          <desc>Flat tensile plate under axial pull showing internal force lines crowding around a centered hole and a side stress comparison chart between nominal stress and peak hole-edge stress.</desc>
+          <defs>
+            <marker id="arrow-force" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <!-- Tensile plate -->
+          <rect x="65" y="45" width="310" height="150" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <!-- Force arrows left and right -->
+          <line x1="60" y1="80" x2="22" y2="80" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <line x1="60" y1="120" x2="22" y2="120" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <line x1="60" y1="160" x2="22" y2="160" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <line x1="380" y1="80" x2="418" y2="80" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <line x1="380" y1="120" x2="418" y2="120" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <line x1="380" y1="160" x2="418" y2="160" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arrow-force)"/>
+          <!-- Streamlines updated by JS -->
+          <g id="kt-streamlines" fill="none" stroke="var(--fb-accent)" stroke-width="1.6">
+            <path d="M 65 65 C 165 65 185 60 220 60 C 255 60 275 65 375 65"/>
+            <path d="M 65 92 C 165 92 185 78 220 78 C 255 78 275 92 375 92"/>
+            <path d="M 65 112 C 160 112 180 98 220 98 C 260 98 280 112 375 112"/>
+            <path d="M 65 128 C 160 128 180 142 220 142 C 260 142 280 128 375 128"/>
+            <path d="M 65 148 C 165 148 185 162 220 162 C 255 162 275 148 375 148"/>
+            <path d="M 65 175 C 165 175 185 180 220 180 C 255 180 275 175 375 175"/>
+          </g>
+          <!-- Hole circle updated by JS -->
+          <circle id="kt-hole" cx="220" cy="120" r="15" fill="var(--fb-bg)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <!-- Peak stress dots at hole top and bottom -->
+          <circle id="kt-hot-top" cx="220" cy="105" r="4" fill="var(--fb-warn)"/>
+          <circle id="kt-hot-bot" cx="220" cy="135" r="4" fill="var(--fb-warn)"/>
+          <text x="220" y="34" font-size="13" font-weight="700" fill="var(--fb-fg)" text-anchor="middle">Peak local stress edges</text>
+          <text x="220" y="216" font-size="12" fill="var(--fb-muted)" text-anchor="middle">Plate width W = 40 mm</text>
+
+          <!-- Right-side bar chart comparing nominal vs peak stress -->
+          <line x1="458" y1="195" x2="618" y2="195" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <!-- Yield line (300 MPa scale: 195 -> 45, height 150px) -->
+          <line x1="458" y1="57" x2="618" y2="57" stroke="var(--fb-warn)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <rect x="462" y="37" width="118" height="17" fill="var(--fb-surface)" opacity="0.92"/>
+          <text x="464" y="50" font-size="12" font-weight="700" fill="var(--fb-warn)">Yield: 276 MPa</text>
+          <!-- Nominal bar -->
+          <rect id="kt-bar-nom" x="478" y="145" width="44" height="50" fill="var(--fb-ok)"/>
+          <text id="kt-bar-nom-lbl" x="500" y="139" font-size="12" font-weight="700" fill="var(--fb-fg)" text-anchor="middle" class="mono-svg">100</text>
+          <text x="500" y="214" font-size="12" fill="var(--fb-muted)" text-anchor="middle">Nominal</text>
+          <!-- Peak bar -->
+          <rect id="kt-bar-max" x="548" y="69" width="44" height="126" fill="var(--fb-warn)"/>
+          <text id="kt-bar-max-lbl" x="570" y="63" font-size="12" font-weight="700" fill="var(--fb-fg)" text-anchor="middle" class="mono-svg">251</text>
+          <text x="570" y="214" font-size="12" fill="var(--fb-muted)" text-anchor="middle">Peak</text>
+          <text x="538" y="26" font-size="13" font-weight="700" fill="var(--fb-fg)" text-anchor="middle">Stress (MPa)</text>
+        </svg>
+        <div class="readout-strip">
+          <div class="readout-card"><span class="readout-name">Net area A<sub>net</sub></span><span class="readout-val" id="ro-anet">160 mm&sup2;</span></div>
+          <div class="readout-card"><span class="readout-name">Nominal &sigma;<sub>nom</sub></span><span class="readout-val" id="ro-snom">100 MPa</span></div>
+          <div class="readout-card"><span class="readout-name">Factor K<sub>t</sub></span><span class="readout-val" id="ro-kt">2.51</span></div>
+          <div class="readout-card"><span class="readout-name">Peak &sigma;<sub>max</sub></span><span class="readout-val" id="ro-smax">251 MPa</span></div>
+        </div>
+        <div id="kt-status-badge" class="status-badge ok">Elastic single pull (&sigma;<sub>max</sub> &lt; 276 MPa)</div>
+        <figcaption>Move the hole diameter ratio slider to watch how removing metal shrinks net area, drops K<sub>t</sub> slightly, and still drives peak edge stress above yield once the hole grows too wide.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 1: A flat steel bar measures 50 mm wide and 4 mm thick with a centered 15 mm hole (d/W = 0.30, K<sub>t</sub> = 2.34). A 12 kN pull loads the bar. What is the peak local stress at the hole edge?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. That uses the gross width (50 mm) without subtracting the hole or multiplying by the concentration factor.">a) About 60 megapascals at the hole edge</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. That calculates nominal net stress (12,000 N divided by 140 mm&sup2;) without applying the concentration factor K_t.">b) About 86 megapascals at the hole edge</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="true" data-feedback="Correct. Net area is 35 times 4 equals 140 mm&sup2;, giving 85.7 MPa nominal. Multiplying by 2.34 gives 201 MPa.">c) About 201 megapascals at the hole edge</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. That multiplies the nominal stress by an excessive factor of nearly 3.5 instead of 2.34.">d) About 300 megapascals at the hole edge</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: CRACK INITIATION VS PROPAGATION -->
+    <section class="step" data-step="3" data-step-type="content">
+      <h2>Cracks start by slip and grow faster with every cycle</h2>
+      <div data-register="plain">
+        <p>Metal fatigue happens in two distinct physical stages before final snap. During the first stage, repeated peak stress at the hole rim forces layers of metal atoms to slide past each other along crystal planes. That back-and-forth slip builds microscopic ridges and shallow grooves on the surface. One groove deepens until it forms a sharp starting crack. Engineers spend most of a smooth bracket's life inside this stage.</p>
+        <p>Once a crack exists, the second stage takes over. A crack tip is far sharper than any drilled hole. Every tensile pull prizes the crack tip slightly open, stretches the atoms at the tip past their elastic limit, and permanently advances the crack by a tiny fraction of a millimeter. When the load drops back down, the crack faces touch again and leave a subtle ripple line on the fracture surface.</p>
+        <p>Crucially, the crack grows faster as it gets longer, even if the external force never changes. A longer crack blocks more of the cross-section and acts as a longer lever arm pushing stress into the remaining tip. Once the crack-tip intensity crosses the intrinsic resistance of the metal, the next single pull tears the remaining ligament apart instantly.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Crack initiation</strong> is the stage where cyclic slip at a surface flaw creates a microscopic crack.</p>
+        <p><strong>Crack propagation</strong> is the stage where each tensile load cycle advances an existing crack deeper through the cross-section.</p>
+        <p><strong>Stress intensity factor (K<sub>I</sub>)</strong> quantifies the stress field strength right at the tip of an opening crack.</p>
+        <p><strong>Fracture toughness (K<sub>Ic</sub>)</strong> is the critical stress intensity value where a crack tears rapidly to final failure.</p>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-expr">K<sub>I</sub> = Y &times; &sigma; &times; &radic;(&pi; &times; a)</div>
+        <p class="formula-guard">Scope guard: Linear elastic fracture mechanics for an opening-mode edge crack. Input nominal stress &sigma; in MPa, crack length a in meters (m), and dimensionless geometry factor Y (typically 1.12 for a surface edge crack). Valid only when the plastic zone at the tip is much smaller than a.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <span class="worked-label">WORKED EXAMPLE: GROWING CRACK ON THE ANCHOR BRACKET</span>
+        <p>Our 6061-T6 aluminum bracket carries &sigma; = 100 MPa nominal stress with edge factor Y = 1.12 and fracture toughness K<sub>Ic</sub> &asymp; 29 MPa&middot;&radic;m.</p>
+        <p>At crack length a = 1.0 mm (0.001 m): K<sub>I</sub> = 1.12 &times; 100 &times; &radic;(&pi; &times; 0.001) = 6.28 MPa&middot;&radic;m. Growth per cycle is tiny.</p>
+        <p>At a = 5.0 mm (0.005 m): K<sub>I</sub> = 1.12 &times; 100 &times; &radic;(&pi; &times; 0.005) = 14.0 MPa&middot;&radic;m. The crack now grows noticeably faster.</p>
+        <p>At a = 16.0 mm (0.016 m): K<sub>I</sub> = 1.12 &times; 100 &times; &radic;(&pi; &times; 0.016) = 25.1 MPa&middot;&radic;m. At a &asymp; 21 mm, K<sub>I</sub> crosses 29 MPa&middot;&radic;m and the remaining metal snaps immediately.</p>
+      </div>
+
+      <figure class="figure-wrap">
+        <svg viewBox="0 0 640 210" width="640" height="210" role="img" aria-label="Cross-section of a fractured bracket showing crack initiation site, rippled propagation zone, and rough fast-fracture zone">
+          <title>Three zones on a fatigue fracture surface</title>
+          <desc>Schematic cross-section of a failed bracket plate showing the bolt hole on the left, the small initiation site at the hole edge, curved progression lines across the smooth propagation zone, and the rough final fast-fracture region on the right.</desc>
+          <defs>
+            <marker id="arrow-zone" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--fb-fg)"/>
+            </marker>
+          </defs>
+          <!-- Outer fractured face -->
+          <rect x="40" y="65" width="560" height="90" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <!-- Bolt hole cutaway -->
+          <rect x="40" y="65" width="90" height="90" fill="var(--fb-bg)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <text x="85" y="115" font-size="13" font-weight="700" fill="var(--fb-muted)" text-anchor="middle">Bolt hole</text>
+          <!-- Zone 1: Initiation site -->
+          <rect x="130" y="65" width="22" height="90" fill="var(--fb-warn)" opacity="0.88"/>
+          <circle cx="136" cy="110" r="6" fill="var(--fb-on-warn)"/>
+          <!-- Zone 2: Propagation zone with curved beach marks -->
+          <rect x="152" y="65" width="288" height="90" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="1"/>
+          <path d="M 190 65 Q 210 110 190 155" fill="none" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <path d="M 245 65 Q 272 110 245 155" fill="none" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <path d="M 308 65 Q 340 110 308 155" fill="none" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <path d="M 378 65 Q 416 110 378 155" fill="none" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <!-- Zone 3: Final fast fracture (jagged texture) -->
+          <rect x="440" y="65" width="160" height="90" fill="var(--fb-ok)" opacity="0.22"/>
+          <path d="M 440 65 L 448 80 L 440 96 L 452 114 L 442 132 L 450 155" fill="none" stroke="var(--fb-fg)" stroke-width="2"/>
+          <path d="M 475 78 L 492 92 L 484 112 L 502 128 L 495 144" fill="none" stroke="var(--fb-ok)" stroke-width="1.4"/>
+          <path d="M 525 76 L 542 94 L 535 118 L 558 136 L 548 148" fill="none" stroke="var(--fb-ok)" stroke-width="1.4"/>
+          <!-- Labels & arrows -->
+          <text x="141" y="42" font-size="13" font-weight="700" fill="var(--fb-warn)" text-anchor="middle">1. Initiation</text>
+          <line x1="141" y1="48" x2="141" y2="62" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arrow-zone)"/>
+          <text x="296" y="42" font-size="13" font-weight="700" fill="var(--fb-accent)" text-anchor="middle">2. Smooth propagation</text>
+          <text x="520" y="42" font-size="13" font-weight="700" fill="var(--fb-ok)" text-anchor="middle">3. Fast fracture</text>
+          <!-- Crack length arrow -->
+          <line x1="132" y1="176" x2="436" y2="176" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arrow-zone)"/>
+          <text x="285" y="196" font-size="12" fill="var(--fb-muted)" text-anchor="middle">Crack length (a) grows left to right until K&#7522; reaches K&#7522;c</text>
+        </svg>
+        <figcaption>Engineers inspect broken parts for these three zones. Curved ripple marks point directly back to the exact edge where the crack started.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-prompt">Recall prompt 1: In one or two sentences, explain why a fatigue crack advances faster per cycle as it grows longer, even though the external cyclic force stays constant.</p>
+        <textarea id="recall-1" placeholder="Type your explanation before revealing the model answer..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>The stress intensity factor K<sub>I</sub> increases with the square root of crack length. A longer crack concentrates higher stress at its tip, so each cycle stretches and tears more metal.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: S-N CURVE AND ENDURANCE LIMIT -->
+    <section class="step" data-step="4" data-step-type="content">
+      <h2>The S-N curve maps cyclic stress to safe service life</h2>
+      <div data-register="plain">
+        <p>Before installing a bracket, engineers need to know how many cycles it survives at a given load. They measure that number by testing dozens of identical metal bars under constant cyclic stress until each bar snaps. Plotting cyclic stress amplitude on the vertical axis against cycles to failure on a logarithmic horizontal axis produces a downward-sloping curve.</p>
+        <p>Lower stress produces exponentially longer life because smaller pulls cause less slip per cycle. Beyond one million cycles, low-carbon structural steels flatten into a horizontal shelf. At stress amplitudes below that shelf, dislocations remain pinned inside the steel crystal structure and do not build surface cracks, giving effectively infinite life. Aluminum alloys like 6061-T6 have no horizontal shelf. Their curve keeps sloping downward even after hundreds of millions of cycles.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Stress amplitude (&sigma;<sub>a</sub>)</strong> is half the difference between maximum and minimum cyclic stress: (&sigma;<sub>max</sub> &minus; &sigma;<sub>min</sub>) / 2.</p>
+        <p><strong>S-N curve</strong> is a graph plotting cyclic stress amplitude against cycles to failure on a logarithmic horizontal scale.</p>
+        <p><strong>Endurance limit (S<sub>e</sub>)</strong> is the stress amplitude below which a metal survives indefinitely without fatigue failure.</p>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-expr">&sigma;<sub>a</sub> = (&sigma;<sub>max</sub> &minus; &sigma;<sub>min</sub>) / 2</div>
+        <p class="formula-guard">Scope guard: Standard S-N curves report fully reversed loading (mean stress = 0, stress ratio R = &sigma;<sub>min</sub> / &sigma;<sub>max</sub> = &minus;1) on polished room-temperature specimens. Any positive tensile mean stress (such as cycling 0 to 100 MPa) lowers the allowed stress amplitude below the chart curve.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Alloy (machined, R = &minus;1)</th>
+              <th class="num">10<sup>4</sup> cycles</th>
+              <th class="num">10<sup>5</sup> cycles</th>
+              <th class="num">10<sup>6</sup> cycles</th>
+              <th class="num">10<sup>7</sup> cycles</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>American Iron and Steel Institute (AISI) 1020 Steel</td>
+              <td class="num">280 MPa</td>
+              <td class="num">220 MPa</td>
+              <td class="num">170 MPa</td>
+              <td class="num">170 MPa (shelf)</td>
+            </tr>
+            <tr>
+              <td>6061-T6 Aluminum</td>
+              <td class="num">210 MPa</td>
+              <td class="num">155 MPa</td>
+              <td class="num">125 MPa</td>
+              <td class="num">105 MPa (no shelf)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="figure-wrap">
+        <div class="sim-controls">
+          <button type="button" class="sim-btn active" id="btn-mat-al" data-sim-step="al">6061-T6 Aluminum</button>
+          <button type="button" class="sim-btn" id="btn-mat-steel" data-sim-step="steel">AISI 1020 Steel</button>
+          <label>Cyclic &sigma;<sub>a</sub>:
+            <input type="range" id="sn-stress-slider" min="90" max="280" step="5" value="155">
+            <span class="mono" id="sn-stress-val">155 MPa</span>
+          </label>
+        </div>
+        <svg id="sim-sn-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Interactive S-N curve comparing AISI 1020 steel endurance limit against sloping 6061-T6 aluminum curve">
+          <title>S-N curves for AISI 1020 steel and 6061-T6 aluminum</title>
+          <desc>Log-linear S-N plot with stress amplitude on the vertical axis and cycles to failure from 10^4 to 10^8 on the horizontal axis. Shows a horizontal endurance shelf at 170 MPa for steel and a continuously sloping curve for aluminum.</desc>
+          <!-- Plot axes generated cleanly with JS-matching mapX/mapY -->
+          <rect x="75" y="25" width="520" height="205" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1"/>
+          <g id="sn-grid" stroke="var(--fb-border)" stroke-width="1" stroke-dasharray="3 4"></g>
+          <g id="sn-axes-lines" stroke="var(--fb-fg)" stroke-width="1.5"></g>
+          <g id="sn-ticks-x" font-size="12" fill="var(--fb-muted)" text-anchor="middle"></g>
+          <g id="sn-ticks-y" font-size="12" fill="var(--fb-muted)" text-anchor="end"></g>
+          <!-- Curves -->
+          <polyline id="sn-curve-steel" fill="none" stroke="var(--fb-ok)" stroke-width="2.5"/>
+          <polyline id="sn-curve-al" fill="none" stroke="var(--fb-accent)" stroke-width="2.5"/>
+          <!-- Shelf label -->
+          <text id="sn-shelf-lbl" x="515" y="138" font-size="12" font-weight="700" fill="var(--fb-ok)" text-anchor="middle">Steel endurance limit</text>
+          <text id="sn-al-lbl" x="515" y="198" font-size="12" font-weight="700" fill="var(--fb-accent)" text-anchor="middle">Aluminum (no shelf)</text>
+          <!-- Operating point crosshairs + dot -->
+          <line id="sn-guide-h" x1="75" y1="120" x2="200" y2="120" stroke="var(--fb-warn)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line id="sn-guide-v" x1="200" y1="120" x2="200" y2="230" stroke="var(--fb-warn)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <circle id="sn-dot" cx="200" cy="120" r="6" fill="var(--fb-warn)" stroke="var(--fb-surface)" stroke-width="2"/>
+          <!-- Axis titles -->
+          <text x="335" y="268" font-size="13" font-weight="700" fill="var(--fb-fg)" text-anchor="middle">Cycles to failure (N, log scale)</text>
+          <text x="20" y="128" font-size="13" font-weight="700" fill="var(--fb-fg)" text-anchor="middle" transform="rotate(-90 20 128)">Stress amplitude &sigma;a (MPa)</text>
+        </svg>
+        <div class="readout-strip">
+          <div class="readout-card"><span class="readout-name">Selected alloy</span><span class="readout-val" id="ro-alloy">6061-T6 Al</span></div>
+          <div class="readout-card"><span class="readout-name">Stress amplitude</span><span class="readout-val" id="ro-sa">155 MPa</span></div>
+          <div class="readout-card"><span class="readout-name">Estimated life (N)</span><span class="readout-val" id="ro-life">1.0 &times; 10<sup>5</sup> cycles</span></div>
+        </div>
+        <div id="sn-status-badge" class="status-badge warn">Finite life regime (plan inspection)</div>
+        <figcaption>Toggle between steel and aluminum or drag the stress slider. Notice how dropping steel stress below 170 MPa moves onto the horizontal endurance shelf, while aluminum continues toward failure.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 2: A fully reversed bracket operates at 150 MPa stress amplitude for 50 million cycles. Using the S-N reference table above, which statement holds true?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="true" data-feedback="Correct. Steel sits below its 170 MPa endurance shelf, so it survives indefinitely without fatigue fracture.">a) AISI 1020 steel survives below its endurance limit</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Aluminum has no endurance limit and already drops to 125 MPa at one million cycles.">b) 6061-T6 aluminum survives below its endurance limit</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. Steel tolerates 150 MPa indefinitely because that lies below its 170 MPa shelf.">c) Both alloys fail before one hundred thousand cycles</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Aluminum loses strength continuously beyond one million cycles and will eventually crack.">d) Both alloys flatten onto an infinite life shelf</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5: DESIGN & PREVENTION -->
+    <section class="step" data-step="5" data-step-type="content">
+      <h2>Lower local stress before cracks can start</h2>
+      <div data-register="plain">
+        <p>Every fatigue failure depends on three levers you already know: peak local stress at a cutout, cyclic stress amplitude across the part, and the surface flaws where slip turns into a crack. Engineers prevent fatigue most cheaply by reducing the stress concentration factor before the bracket ever sees a load.</p>
+        <p>Replacing a sharp inner corner with a smooth rounded fillet lets internal force lines curve gradually instead of crowding into one pixel-thin crease. Polishing away machining scratches removes ready-made micro-grooves that would otherwise skip crack initiation. Adding thickness drops nominal stress across the entire cross-section.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <span class="worked-label">WORKED EXAMPLE: CUTTING K<sub>t</sub> WITHOUT ADDING WEIGHT</span>
+        <p>On a stepped cyclic-load bracket carrying &sigma;<sub>nom</sub> = 100 MPa, a sharp inner corner creates K<sub>t</sub> = 2.5. Peak local stress hits 2.5 &times; 100 = 250 MPa.</p>
+        <p>Machining a larger smooth fillet radius at that same corner reduces K<sub>t</sub> to 1.8. Peak local stress drops immediately to 1.8 &times; 100 = 180 MPa. That cuts peak stress by 28 percent without adding a single gram of metal.</p>
+      </div>
+
+      <figure class="figure-wrap">
+        <svg viewBox="0 0 640 190" width="640" height="190" role="img" aria-label="Comparison between a sharp corner bracket crowding force lines and a rounded fillet corner smoothing force lines">
+          <title>Sharp corner versus smooth fillet stress paths</title>
+          <desc>Side-by-side comparison of two L-brackets. Left bracket shows a sharp 90-degree corner with crowded force lines and a red high-stress hotspot. Right bracket shows a generous rounded fillet radius spreading the force lines smoothly.</desc>
+          <!-- Left: sharp corner -->
+          <path d="M 40 30 L 140 30 L 140 110 L 260 110 L 260 160 L 40 160 Z" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <path d="M 75 30 L 75 130 L 260 130" fill="none" stroke="var(--fb-accent)" stroke-width="1.6"/>
+          <path d="M 105 30 L 105 120 L 260 120" fill="none" stroke="var(--fb-accent)" stroke-width="1.6"/>
+          <path d="M 128 30 L 128 113 L 260 113" fill="none" stroke="var(--fb-warn)" stroke-width="2"/>
+          <circle cx="140" cy="110" r="7" fill="var(--fb-warn)"/>
+          <text x="150" y="180" font-size="13" font-weight="700" fill="var(--fb-warn)" text-anchor="middle">Sharp corner: high K&#8348; (2.5)</text>
+
+          <!-- Right: smooth fillet -->
+          <path d="M 360 30 L 460 30 L 460 72 Q 460 110 498 110 L 580 110 L 580 160 L 360 160 Z" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <path d="M 395 30 L 395 100 Q 395 138 435 138 L 580 138" fill="none" stroke="var(--fb-accent)" stroke-width="1.6"/>
+          <path d="M 425 30 L 425 88 Q 425 126 465 126 L 580 126" fill="none" stroke="var(--fb-accent)" stroke-width="1.6"/>
+          <path d="M 448 30 L 448 76 Q 448 114 488 114 L 580 114" fill="none" stroke="var(--fb-ok)" stroke-width="1.8"/>
+          <text x="470" y="180" font-size="13" font-weight="700" fill="var(--fb-accent)" text-anchor="middle">Smooth fillet: lower K&#8348; (1.8)</text>
+        </svg>
+        <figcaption>Smoothing the inside corner spreads load paths evenly across a larger arc length and lowers peak local stress sharply.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 3: A machined bracket keeps developing fatigue cracks right at a sharp 90-degree inner step. Weight limits prohibit adding a thicker plate. Which design change attacks the root cause directly?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. Painting hides surface cracks during inspection without reducing local stress concentration.">a) Paint the inner step with thick epoxy coating</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Tightening bolts harder increases local contact stress and accelerates initiation.">b) Tighten mounting bolts past their rated torque</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. Drilling extra holes removes load-carrying area and creates new stress concentrators.">c) Drill extra lightening holes beside the corner</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="true" data-feedback="Correct. Increasing the corner fillet radius spreads crowded force lines and cuts K_t immediately.">d) Increase the corner fillet radius and polish</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-prompt">Recall prompt 2: Why must a low-stress aluminum bracket still follow a scheduled replacement interval, whereas a steel bracket below its endurance limit can operate indefinitely?</p>
+        <textarea id="recall-2" placeholder="Write your answer in one or two sentences..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>Aluminum has no endurance limit, so its S-N curve keeps falling as cycles accumulate. Steel below its endurance shelf suffers zero cumulative fatigue damage.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 6: INSPECTION & RECOVERY PROCEDURE -->
+    <section class="step" data-step="6" data-step-type="content">
+      <h2>Run this inspection and recovery procedure on cyclic-load brackets</h2>
+      <div data-register="plain">
+        <p>Follow these two closed checklists whenever a cyclic-load bracket reaches its inspection interval or shows abnormal movement. Complete every step of Phase 1 before starting Phase 2.</p>
+      </div>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>WARNING:</strong> Before you touch a loaded bracket, remove all mechanical load. A snapped bracket releases stored elastic energy.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="procedure">
+        <h3>Phase 1: Six-step bracket inspection procedure</h3>
+        <ol>
+          <li>Remove all external load from the bracket assembly.</li>
+          <li>Lock the actuator in the unpowered state.</li>
+          <li>Remove grease and paint from every hole edge and fillet corner.</li>
+          <li>Inspect each hole edge with a bright light and ten-power magnifier.</li>
+          <li>Apply dye penetrant to every stressed corner and edge.</li>
+          <li>Record the length of any visible crack in millimeters.</li>
+        </ol>
+      </div>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you weld a cracked bracket, discard the cracked part. Welding adds residual stress that speeds crack growth.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <h3>Phase 2: Six-step failure-prevention recovery procedure</h3>
+        <ol>
+          <li>If you find any visible crack, remove the bracket from service immediately.</li>
+          <li>Mark the removed bracket as scrap so workers cannot reinstall it.</li>
+          <li>If the bracket shows zero cracks, measure the corner fillet radius.</li>
+          <li>If peak local stress exceeds the S-N limit, install a thicker replacement bracket.</li>
+          <li>Verify that all mounting bolts match the specified torque value.</li>
+          <li>After you install the replacement, schedule an inspection before half its rated life.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- STEP 7: SUMMARY -->
+    <section class="step" data-step="7" data-step-type="summary">
+      <div class="done-mark" data-complete="true">Lesson complete</div>
+      <h2>What you can now predict, calculate, and inspect</h2>
+      <div data-register="plain">
+        <ul class="summary-list">
+          <li><strong>Spot stress multipliers:</strong> Holes and sharp corners crowd internal load paths, so peak local stress equals K<sub>t</sub> times nominal net stress (&sigma;<sub>max</sub> = K<sub>t</sub> &times; &sigma;<sub>nom</sub>).</li>
+          <li><strong>Separate fatigue stages:</strong> Repeated slip initiates a tiny crack at the rim, and each load cycle propagates it faster as crack length increases.</li>
+          <li><strong>Predict crack criticality:</strong> Stress intensity factor K<sub>I</sub> = Y&sigma;&radic;(&pi;a) grows with the square root of crack length until it hits fracture toughness K<sub>Ic</sub>.</li>
+          <li><strong>Read the S-N curve:</strong> Steel alloys flatten at an endurance limit for infinite life below that shelf, while aluminum keeps losing life at high cycle counts.</li>
+          <li><strong>Prevent field failure:</strong> Smooth corner fillets, lower stress amplitude, and execute the closed inspection and scrap-on-crack procedure before fracture occurs.</li>
+        </ul>
+      </div>
+    </section>
+
+    <nav class="lesson-nav">
+      <button type="button" class="nav-btn" id="btn-back" disabled>Back</button>
+      <button type="button" class="nav-btn primary" id="btn-next">Continue</button>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const steps = Array.from(document.querySelectorAll('.step'));
+      const btnBack = document.getElementById('btn-back');
+      const btnNext = document.getElementById('btn-next');
+      const stepPos = document.getElementById('step-pos');
+      const progressFill = document.getElementById('progress-fill');
+      let current = 0;
+
+      // Full-lesson reading time using .textContent across all .step elements
+      const totalWords = steps.reduce((acc, el) => acc + (el.textContent || '').trim().split(/\s+/).filter(Boolean).length, 0);
+      const figs = document.querySelectorAll('svg').length;
+      const mcs = document.querySelectorAll('[data-quiz="mc"]').length;
+      const recalls = document.querySelectorAll('[data-quiz="recall"]').length;
+      const rt = document.getElementById('read-time');
+      if (rt) {
+        rt.textContent = Math.ceil(totalWords / 160 + 0.75 * figs + 0.75 * mcs + 1.5 * recalls) + ' min';
+      }
+
+      function showStep(idx) {
+        current = Math.max(0, Math.min(steps.length - 1, idx));
+        steps.forEach((s, i) => s.classList.toggle('active', i === current));
+        if (stepPos) stepPos.textContent = 'Step ' + (current + 1) + ' of ' + steps.length;
+        if (progressFill) progressFill.style.width = ((current + 1) / steps.length * 100) + '%';
+        if (btnBack) btnBack.disabled = current === 0;
+        if (btnNext) {
+          btnNext.disabled = current === steps.length - 1;
+          btnNext.textContent = current === steps.length - 1 ? 'Finished' : 'Continue';
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      if (btnBack) btnBack.addEventListener('click', () => showStep(current - 1));
+      if (btnNext) btnNext.addEventListener('click', () => showStep(current + 1));
+
+      // Sync Step 1 POE prediction verbatim into Step 2 echo box
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          const val = predInput.value.trim();
+          predEcho.textContent = val || 'You skipped the Step 1 prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // Multiple choice handlers with retries and immediate explanatory feedback
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const buttons = Array.from(box.querySelectorAll('.mc-btn'));
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('selected-correct', 'selected-wrong'));
+            const ok = btn.dataset.correct === 'true';
+            btn.classList.add(ok ? 'selected-correct' : 'selected-wrong');
+            if (fb) {
+              fb.textContent = btn.dataset.feedback || '';
+              fb.classList.add('visible');
+              fb.classList.toggle('wrong', !ok);
+            }
+          });
+        });
+      });
+
+      // Recall reveal buttons
+      document.querySelectorAll('[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.dataset.reveal);
+          if (target) target.classList.add('visible');
+        });
+      });
+
+      // Interactive Simulator 1: Stress Concentration Factor (Kt)
+      const ktSlider = document.getElementById('hole-ratio-slider');
+      const ktValLabel = document.getElementById('hole-ratio-val');
+      const ktHole = document.getElementById('kt-hole');
+      const ktHotTop = document.getElementById('kt-hot-top');
+      const ktHotBot = document.getElementById('kt-hot-bot');
+      const ktLines = document.getElementById('kt-streamlines');
+      const barNom = document.getElementById('kt-bar-nom');
+      const barNomLbl = document.getElementById('kt-bar-nom-lbl');
+      const barMax = document.getElementById('kt-bar-max');
+      const barMaxLbl = document.getElementById('kt-bar-max-lbl');
+      const roAnet = document.getElementById('ro-anet');
+      const roSnom = document.getElementById('ro-snom');
+      const roKt = document.getElementById('ro-kt');
+      const roSmax = document.getElementById('ro-smax');
+      const ktBadge = document.getElementById('kt-status-badge');
+
+      function updateKtSim() {
+        if (!ktSlider) return;
+        const ratio = parseFloat(ktSlider.value); // d/W
+        const W = 40;
+        const t = 5;
+        const F = 16000;
+        const d = ratio * W;
+        const Anet = (W - d) * t;
+        const snom = F / Anet;
+        const Kt = 2 + Math.pow(1 - ratio, 3);
+        const smax = Kt * snom;
+
+        ktValLabel.textContent = ratio.toFixed(2);
+        roAnet.innerHTML = Math.round(Anet) + ' mm&sup2;';
+        roSnom.textContent = Math.round(snom) + ' MPa';
+        roKt.textContent = Kt.toFixed(2);
+        roSmax.textContent = Math.round(smax) + ' MPa';
+
+        // Update SVG hole radius (plate height 150px represents W=40mm -> 3.75px/mm)
+        const rPx = (d * 3.75) / 2;
+        ktHole.setAttribute('r', rPx.toFixed(1));
+        ktHotTop.setAttribute('cy', (120 - rPx).toFixed(1));
+        ktHotBot.setAttribute('cy', (120 + rPx).toFixed(1));
+
+        // Update streamlines so they always clear the hole edge
+        const gapTop = 120 - rPx;
+        const gapBot = 120 + rPx;
+        const avail = gapTop - 45;
+        const paths = [];
+        const startsTop = [65, 90, 110];
+        startsTop.forEach((sy, i) => {
+          const midY = 45 + (avail * (i + 1)) / 4;
+          paths.push(`<path d="M 65 ${sy} C 155 ${sy} 180 ${midY.toFixed(1)} 220 ${midY.toFixed(1)} C 260 ${midY.toFixed(1)} 285 ${sy} 375 ${sy}"/>`);
+        });
+        const startsBot = [130, 150, 175];
+        startsBot.forEach((sy, i) => {
+          const midY = gapBot + (avail * (i + 1)) / 4;
+          paths.push(`<path d="M 65 ${sy} C 155 ${sy} 180 ${midY.toFixed(1)} 220 ${midY.toFixed(1)} C 260 ${midY.toFixed(1)} 285 ${sy} 375 ${sy}"/>`);
+        });
+        ktLines.innerHTML = paths.join('');
+
+        // Bar chart mapping: 0 MPa -> y=195, 300 MPa -> y=45 (max height 150px)
+        const scaleMax = 350;
+        const mapBarY = (s) => 195 - Math.min(s, scaleMax) / 300 * 150;
+        const yNom = mapBarY(snom);
+        const yMax = mapBarY(smax);
+        barNom.setAttribute('y', yNom.toFixed(1));
+        barNom.setAttribute('height', (195 - yNom).toFixed(1));
+        barNomLbl.setAttribute('y', (yNom - 6).toFixed(1));
+        barNomLbl.textContent = Math.round(snom);
+
+        const yMaxClamped = Math.max(28, yMax);
+        barMax.setAttribute('y', yMaxClamped.toFixed(1));
+        barMax.setAttribute('height', (195 - yMaxClamped).toFixed(1));
+        barMaxLbl.setAttribute('y', (yMaxClamped - 6).toFixed(1));
+        barMaxLbl.textContent = Math.round(smax);
+
+        if (smax >= 276) {
+          ktBadge.className = 'status-badge warn';
+          ktBadge.innerHTML = 'Local yielding at hole edge (&sigma;<sub>max</sub> &ge; 276 MPa)';
+        } else {
+          ktBadge.className = 'status-badge ok';
+          ktBadge.innerHTML = 'Elastic single pull (&sigma;<sub>max</sub> &lt; 276 MPa)';
+        }
+      }
+      if (ktSlider) {
+        ktSlider.addEventListener('input', updateKtSim);
+        updateKtSim();
+      }
+
+      // Interactive Simulator 2: S-N Curve Explorer with shared mapX/mapY
+      const btnAl = document.getElementById('btn-mat-al');
+      const btnSteel = document.getElementById('btn-mat-steel');
+      const snSlider = document.getElementById('sn-stress-slider');
+      const snStressVal = document.getElementById('sn-stress-val');
+      const roAlloy = document.getElementById('ro-alloy');
+      const roSa = document.getElementById('ro-sa');
+      const roLife = document.getElementById('ro-life');
+      const snBadge = document.getElementById('sn-status-badge');
+
+      // Shared plot coordinates (exact same transform for ticks, grid, curves, dot)
+      const plotL = 75, plotR = 595, plotT = 25, plotB = 230;
+      const logMin = 4, logMax = 8;
+      const sMin = 80, sMax = 300;
+      const mapX = (logN) => plotL + ((logN - logMin) / (logMax - logMin)) * (plotR - plotL);
+      const mapY = (s) => plotB - ((s - sMin) / (sMax - sMin)) * (plotB - plotT);
+
+      const steelPts = [[4, 280], [5, 220], [6, 170], [8, 170]];
+      const alPts = [[4, 210], [5, 155], [6, 125], [7, 105], [8, 90]];
+
+      function buildSnStatic() {
+        const grid = document.getElementById('sn-grid');
+        const ticksX = document.getElementById('sn-ticks-x');
+        const ticksY = document.getElementById('sn-ticks-y');
+        const axes = document.getElementById('sn-axes-lines');
+        if (!grid) return;
+
+        axes.innerHTML = `<line x1="${plotL}" y1="${plotT}" x2="${plotL}" y2="${plotB}"/><line x1="${plotL}" y1="${plotB}" x2="${plotR}" y2="${plotB}"/>`;
+        let gx = '', tx = '';
+        for (let e = 4; e <= 8; e++) {
+          const x = mapX(e).toFixed(1);
+          gx += `<line x1="${x}" y1="${plotT}" x2="${x}" y2="${plotB}"/>`;
+          tx += `<text x="${x}" y="${plotB + 18}">10^${e}</text>`;
+        }
+        let gy = '', ty = '';
+        [100, 150, 200, 250, 300].forEach((s) => {
+          const y = mapY(s).toFixed(1);
+          gy += `<line x1="${plotL}" y1="${y}" x2="${plotR}" y2="${y}"/>`;
+          ty += `<text x="${plotL - 8}" y="${(parseFloat(y) + 4).toFixed(1)}">${s}</text>`;
+        });
+        grid.innerHTML = gx + gy;
+        ticksX.innerHTML = tx;
+        ticksY.innerHTML = ty;
+
+        document.getElementById('sn-curve-steel').setAttribute('points', steelPts.map(([l, s]) => `${mapX(l).toFixed(1)},${mapY(s).toFixed(1)}`).join(' '));
+        document.getElementById('sn-curve-al').setAttribute('points', alPts.map(([l, s]) => `${mapX(l).toFixed(1)},${mapY(s).toFixed(1)}`).join(' '));
+      }
+
+      let activeAlloy = 'al';
+
+      function interpLogN(pts, stress) {
+        if (stress >= pts[0][1]) return pts[0][0];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [l1, s1] = pts[i];
+          const [l2, s2] = pts[i + 1];
+          if (s1 === s2) {
+            if (stress <= s1) return Infinity;
+          } else if (stress <= s1 && stress >= s2) {
+            const frac = (s1 - stress) / (s1 - s2);
+            return l1 + frac * (l2 - l1);
+          }
+        }
+        return Infinity;
+      }
+
+      function updateSnSim() {
+        if (!snSlider) return;
+        const s = parseFloat(snSlider.value);
+        snStressVal.textContent = s + ' MPa';
+        roSa.textContent = s + ' MPa';
+        roAlloy.textContent = activeAlloy === 'steel' ? 'AISI 1020' : '6061-T6 Al';
+
+        const pts = activeAlloy === 'steel' ? steelPts : alPts;
+        const logN = interpLogN(pts, s);
+
+        const gH = document.getElementById('sn-guide-h');
+        const gV = document.getElementById('sn-guide-v');
+        const dot = document.getElementById('sn-dot');
+
+        const cy = mapY(s);
+        if (!isFinite(logN)) {
+          const cx = mapX(7.6);
+          gH.setAttribute('y1', cy.toFixed(1));
+          gH.setAttribute('y2', cy.toFixed(1));
+          gH.setAttribute('x2', cx.toFixed(1));
+          gV.setAttribute('x1', cx.toFixed(1));
+          gV.setAttribute('x2', cx.toFixed(1));
+          gV.setAttribute('y1', cy.toFixed(1));
+          dot.setAttribute('cx', cx.toFixed(1));
+          dot.setAttribute('cy', cy.toFixed(1));
+          roLife.textContent = 'Infinite (> 10^7)';
+          snBadge.className = 'status-badge ok';
+          snBadge.textContent = 'Infinite life regime (below endurance limit)';
+        } else {
+          const cx = mapX(logN);
+          gH.setAttribute('y1', cy.toFixed(1));
+          gH.setAttribute('y2', cy.toFixed(1));
+          gH.setAttribute('x2', cx.toFixed(1));
+          gV.setAttribute('x1', cx.toFixed(1));
+          gV.setAttribute('x2', cx.toFixed(1));
+          gV.setAttribute('y1', cy.toFixed(1));
+          dot.setAttribute('cx', cx.toFixed(1));
+          dot.setAttribute('cy', cy.toFixed(1));
+          const exp = Math.floor(logN);
+          const mant = Math.pow(10, logN - exp).toFixed(1);
+          roLife.innerHTML = mant + ' &times; 10<sup>' + exp + '</sup>';
+          snBadge.className = 'status-badge warn';
+          snBadge.textContent = 'Finite life regime (plan inspection)';
+        }
+      }
+
+      if (btnAl && btnSteel && snSlider) {
+        buildSnStatic();
+        btnAl.addEventListener('click', () => {
+          activeAlloy = 'al';
+          btnAl.classList.add('active');
+          btnSteel.classList.remove('active');
+          updateSnSim();
+        });
+        btnSteel.addEventListener('click', () => {
+          activeAlloy = 'steel';
+          btnSteel.classList.add('active');
+          btnAl.classList.remove('active');
+          updateSnSim();
+        });
+        snSlider.addEventListener('input', updateSnSim);
+        updateSnSim();
+      }
+
+      showStep(0);
+    })();
+  </script>
+</body>
+</html>
