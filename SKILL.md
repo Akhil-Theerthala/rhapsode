@@ -1,114 +1,105 @@
 ---
 name: lesson-making
 description: >-
-  Guides agents to design and generate high-retention, low-cognitive-load lessons
-  from first principles using user-provided sources (transcripts, slides, papers,
-  briefs), independent research, or both. Enforces content triage and containment,
-  prerequisite dependency checking, causal narrative framing, mechanism-first
-  instruction, dual language registers (ISO 24495-1:2023 Plain language for scenes
-  and motivations; ASD-STE100 Simplified Technical English for procedures,
-  recovery scripts, definitions, and checkpoint answers), closed Predict-Observe-Explain
-  loops, Haladyna-balanced checks, Degani-Wiener human-factors checklists,
-  constructive alignment, domain-authentic visual/HTML skill composition, linked
-  simulation fidelity, SME accuracy audits, and deterministic HTML validation.
-  Use whenever creating a lesson, interactive tutorial, technical explainer, study
-  module, or turning raw lecture/research material into teaching content.
+  Guides agents to design and generate standalone, high-retention, low-cognitive-load
+  interactive lessons from first principles for complex technical, mathematical,
+  research-paper, and software-design topics. Uses user-provided sources (papers,
+  slides, transcripts, briefs), targeted external research, or both across three
+  explicit depth levels (low, medium, high) with bounded source-centered prerequisite
+  gap bridging. Enforces problem-first demystification, design-rationale mapping,
+  causal ABT narrative framing, mechanism-first instruction, dual language registers
+  (ISO 24495-1:2023 Plain language for scenes, intuition, and motivations; ASD-STE100
+  Simplified Technical English for procedures, definitions, warnings, and checkpoint
+  answers), Distill-style navigable HTML/SVG visual composition, Haladyna-balanced
+  checks, SME accuracy audits, and deterministic HTML validation. Use whenever
+  creating a standalone lesson, interactive explainer, research-paper walkthrough,
+  or turning dense technical material into teaching content.
 ---
 
 # Lesson Making
 
 ## First principles: what a lesson is
 
-A lesson is not a topic summary or a flat list of facts. A lesson is a bounded causal bridge that moves a learner from a known baseline state to one verified capability inside a 4-chunk working-memory limit.
+A lesson is not a topic summary, a slide dump, or a rigid quiz wizard. A lesson is a **self-contained causal bridge** that moves a learner from not even knowing what the problem is to a clear, verified mental model—and, at higher depths, operational mastery—without cognitive overload.
 
-A lesson can be built from user-provided materials (lecture transcripts, slides, research papers, briefs), independent research, or both. Regardless of source, the finished lesson must be self-contained: the learner never needs an external slide deck, transcript, lookup table, or hidden prerequisite to follow every step and pass every check.
+This skill operates **completely independently** of personal chat-format preferences. It generates a standalone, scrollable, navigable interactive HTML lesson (in the tradition of Distill.pub, Bartosz Ciechanowski, Jay Alammar, and Andrej Karpathy) directly from user sources, external research, or both.
 
 ## Workflow (follow in strict order)
 
-### 1. Define the lesson contract
+### 1. Define the lesson contract, depth level, and problem statement
 
-Write a 3-line private contract before drafting:
+Before drafting, write a 4-line private contract:
 
-- **Target capability:** One observable action the learner can perform after finishing (diagnose, calculate, predict, or recover a failure). Never write "understand X".
-- **Proof of mastery:** The diagnostic questions, free-recall prompts, and recovery task that prove the learner gained the capability.
-- **Learner baseline and format:** Assumed prior knowledge, plus delivery format (default: single standalone interactive `.html` file). If the user has standing learning instructions in their workspace or global config, honor them alongside this skill.
+- **Depth level (`low`, `medium`, or `high` — default `medium`):** Select the exact depth requested by the user (details in [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md)). Declare `data-depth="low|medium|high"` on `<body>`.
+- **Problem demystification:** State in one plain sentence *what the actual problem is* and *why the naive approach fails*—assuming the learner may not even understand the problem statement yet.
+- **Target capability & proof:** One observable action the learner can perform after finishing (explain why each formula term exists, hand-trace the algorithm, diagnose a failure, or run an operational checklist), proven by applied checks.
+- **Design-rationale map:** For every major equation term, architectural module, or theorem in the target source, write one line answering: *"What breaks if you remove this piece?"*
 
-### 2. Sort, contain, and audit dependencies (triage before writing)
+### 2. Sort, contain, and run bounded prerequisite gap-bridging
 
-Read all user-provided files and gather missing causal facts via research. Sort every candidate fact privately into three buckets (details in [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md)):
+Read all user-provided sources first. Dense papers, slides, and posts almost always omit upstream prerequisites that the learner does not know they are missing. **Keep the user's source and core problem as the central spine; use external research ONLY to fill missing causal gaps, strictly bounded by depth level:**
 
-| Bucket | Rule | Action |
-|---|---|---|
-| **Core (Must-Know)** | Removing this fact breaks the target capability. | Teach directly, one idea per content step. |
-| **Prerequisite (Inline Once)** | Required to understand a Core step. | State briefly inline where first needed. |
-| **Contained / Cut** | Trivia, speaker banter, history digressions, tangents, off-scope tools, decorative examples. | Delete completely. Do not sneak into sidebars. |
+| Depth | Target Reader & Goal | Prerequisite Gap-Bridging Budget (External Research) | Math / Formalism & Scope |
+|---|---|---|---|
+| **`low`** | Weak math/background; wants to grasp **what the problem is**, **what the math/system does intuitively**, and **why each piece exists** to follow research talks. | **0–1 hop (inline intuition only).** No separate prerequisite chapters. Translate scary symbols into 2-to-3-number or visual behavior inline; external research verifies plain meaning only. | Conceptual/visual math on toy numbers; skip derivations and formal proofs. Target `1,100–2,000` words, `>= 2` SVGs, `>= 2` MCs + `>= 1` recall. |
+| **`medium`** *(default)* | Wants a **working mental model**: follow the source's real formulas/architecture, trace concrete examples by hand, and apply or debug the system. | **1–2 hops (top 2–3 targeted gap bridges).** Pull external sources *only* to fill the 2–3 missing concepts blocking the source (`data-block="prereq-bridge" data-bridge-unlocks="..."`), then return immediately to the source spine. | Concrete small-example hand trace before general equations; explicit scope guards; operational STE checklist when relevant. Target `1,800–3,200` words, `>= 2` SVGs, `>= 2` MCs + `>= 1` recall. |
+| **`high`** | Wants **deep first-principles mastery** despite missing upstream foundations so they can read the full research series or implement/debug the system. | **2–3 hops (explicit Bounded Prerequisite Ramp).** Research upstream foundational works and build a compact ramp (`data-block="prereq-bridge" data-bridge-unlocks="..."`) before the main mechanism. | Ground-up symbol unpacking, concrete + symbolic worked traces, edge cases/failure modes, rigorous STE verification checklist. Target `2,600–4,600` words, `>= 3` SVGs, `>= 3` MCs + `>= 2` recalls. |
 
-Then run a private **Concept Inventory and Dependency Check**:
-- Scope the lesson to **3 to 6 content steps** (plus 1 Intro and 1 Summary).
-- Cap new domain terms at **3 to 4 per content step**. Split dense cascades across two focused steps.
-- Verify **zero forward references**: no prose, table, SVG label, simulator banner, or recovery step may reference a term, symbol, or rule before the step that introduces it.
-- **Expand every domain acronym** on its first visible use (including short clinical, physical, or financial symbols such as `AC`, `DC`, `IV`, `SBP`, `DBP`, `QRS`, `P&L`, `ROC`).
+**Hard Stop Rule (Anti-Rabbit-Hole Invariant):** Every external prerequisite concept MUST explicitly state which exact equation, symbol, or design choice in the target source it unlocks (`data-bridge-unlocks="<target element>"`). If an external topic does not directly unlock an element in the target source, **delete it**.
+
+Then run a private **Triage & Dependency Check**:
+- **Cut** speaker banter, historical detours, off-scope tangents, and external file references (`"the brief states"`, `"Slide 4"`).
+- **Zero forward references:** Introduce at most 3–4 new domain terms per section; never use a term, symbol, or banner before defining it.
+- **Expand every domain acronym** on its first visible use (`Large Language Model (LLM)`, `DEtection TRansformer (DETR)`, `Serializable Snapshot Isolation (SSI)`, `Static Single Assignment (SSA)`, `Control-Flow Graph (CFG)`).
 
 ### 3. Build the causal narrative spine (ABT)
 
-Replace "And, And, And" exposition with an **And, But, Therefore** spine built around one real-world failure, bench measurement, clinical case, or operational problem:
+Replace flat "And, And, And" exposition with an **And, But, Therefore** causal arc anchored in one concrete problem, running example, or failure scenario:
+- **And:** Ground the concrete baseline problem or normal system behavior.
+- **But:** Expose the exact breakdown, paradox, or flaw in the naive approach.
+- **Therefore:** Drive every section as a causal response that introduces one element because the previous section left an unsolved gap. Never bold mechanical **but** / **Therefore** tags in prose.
 
-- **And:** Establish the concrete baseline system and normal behavior.
-- **But:** Introduce the breakdown, anomaly, or constraint that creates tension.
-- **Therefore:** Drive every content step as a causal response that resolves one gap left by the previous step. Do not bold **but** or **Therefore** as template signposts; let the causal logic read naturally.
+### 4. Teach every section mechanism-first with color-coded math & visuals
 
-Never force decorative fictional stories onto formal math or syntax; open directly with a concrete technical problem.
-
-### 4. Teach every content step mechanism-first
-
-For each content step (one idea per step):
-
-1. **Point-stating heading:** State the causal takeaway in sentence case (ISO 24495-1). Never use generic titles (`Introduction`, `Overview`, `Background`, `Summary`).
-2. **Concrete before symbolic:** Show the observable physical, biological, logical, or numerical cause first. Never substitute misleading analogies for real causes.
-3. **Name and bound after mechanism:** Give the formal technical term or equation *after* showing how the mechanism works. Immediately state every simplifying assumption or domain guard beneath the formula, and exercise every displayed equation in at least one worked calculation.
-4. **Zero-magic worked example:** Wrap concrete numerical, code, clinical, or ledger walkthroughs in `data-block="worked-example"`. Keep core scenario numbers consistent across steps, inline any lookup table referenced by a procedure, and show why each transition happens.
-5. **Verified explanatory visual:** Draw real causal, structural, flow, or state geometry as inline `<svg>` figures with `<defs><marker>` arrowheads matched to stroke tokens and static pre-JS fallback geometry. Keep wire/vessel endpoints continuous, stop arrows at node perimeters (`endpoint - radius`), align axis ticks and curves via one shared mapping function, and never leak raw pixel coordinates into captions.
+1. **Point-stating heading:** State the causal takeaway in sentence case (ISO 24495-1). Never use generic headings (`Introduction`, `Overview`, `Summary`).
+2. **Problem -> Cause -> Name -> Why it is here:** Show observable behavior on a small concrete example first, name the formal term/equation *after* the mechanism, state its simplifying assumptions/scope guards directly underneath, and explain *why* the source includes that element.
+3. **Color-coded equation anatomy (Distill/3Blue1Brown craft):** Match semantic CSS token colors across prose terms, displayed equation components, and SVG figure elements so the reader maps symbols to geometry at a glance.
+4. **Zero-magic worked example (`data-block="worked-example"`):** At `medium` and `high` depth, trace the same anchor example numerically/step-by-step and exercise every displayed equation at least once. Inline any compact lookup table referenced by the text.
+5. **Verified static-first `<svg>` visuals:** Draw real domain geometry (matrix/subspace diagrams, attention heatmaps, probability curves, dependency graphs, CFG/dominator trees) with `<defs><marker>` arrowheads, shared `mapX`/`mapY` coordinate mapping, zero clipping/overlaps, and complete static pre-JS fallback markup. Never leak pixel coordinates into captions.
 
 ### 5. Enforce the dual language register
 
-Separate narrative guidance from operational and definitional text. Tag HTML blocks explicitly with `data-register="plain"` or `data-register="ste"`. Read [references/language-registers.md](references/language-registers.md) before drafting.
+Separate narrative guidance from operational and definitional text using `data-register="plain"` and `data-register="ste"`. Read [references/language-registers.md](references/language-registers.md) before drafting.
 
 | Lesson element | Register | HTML markup | Hard rules |
 |---|---|---|---|
-| Problem scenes, motivations, causal walkthroughs, transitions | **ISO 24495-1:2023 (Plain language)** | `data-register="plain"` | Relevant (goal-only), Findable (point headings, paragraphs <= 90 words), Understandable (familiar words, active voice, mechanism before jargon), Usable (ties directly to action). Zero AI slop words. Zero em dashes (`—`). |
-| Procedures and recovery / troubleshooting scripts | **ASD-STE100 (Procedural)** | `data-register="ste" data-ste-type="procedure"` or `"recovery"` | **Max 20 words per sentence. Exactly ONE sentence and ONE atomic action per `<li>`.** Split compound `and`/`or` commands. Use finite verbs (`Before you ...`, never `Before ...ing`). **Urgency first** and **closed human state transitions** (include explicit numbered power-off/isolation and input-measurement steps; human actions only). Condition FIRST (`If X, do Y.`). Guard conditional branches with `If`. Max 7 steps per `<ol>`; match heading count to `<li>` count. |
-| Formal definitions, checkpoint feedback, recall model answers | **ASD-STE100 (Descriptive)** | `data-register="ste" data-ste-type="definition"` or `"feedback"` | **Max 25 words per sentence.** Put one defined term per `<p>` (never bundle 4 definitions into one long paragraph). Keep recall model answers concise (1 to 2 short sentences). Active voice; noun clusters <= 3 nouns; one exact name per concept. |
-| Hazards and supplemental tips inside procedures | **ASD-STE100 (Warnings / Notes)** | `data-register="ste" data-ste-type="warning"` | Place Warnings/Cautions immediately *before* the risky step. **Max 20 words per sentence; single atomic command; finite verb condition FIRST (`Before you ...`).** State exact hazard. Notes never contain commands. |
+| Problem frames, prerequisite intuition, motivations, causal narrative | **ISO 24495-1:2023 (Plain language)** | `data-register="plain"` | Relevant (goal-only), Findable (point headings, paragraphs <= 90 words), Understandable (familiar words, active voice, mechanism before jargon), Usable. Zero AI slop. Zero em dashes (`—`). |
+| Operational, diagnostic, debugging, or recovery procedures | **ASD-STE100 (Procedural)** | `data-register="ste" data-ste-type="procedure"` or `"recovery"` | **Max 20 words/sentence. Exactly ONE sentence and ONE atomic imperative action per `<li>`.** Split compound `and`/`or` commands. Finite verbs only (`Before you ...`, never `Before ...ing`). Urgency first + closed human state transitions (human actions only; record inputs before formulas). Condition FIRST (`If X, do Y.`). Max 7 steps per `<ol>`; heading count matches `<li>` count. |
+| Formal definitions, checkpoint feedback, recall model answers | **ASD-STE100 (Descriptive)** | `data-register="ste" data-ste-type="definition"` or `"feedback"` | **Max 25 words/sentence.** One defined term per `<p>`. Concise recall answers (1–2 short sentences). Active voice; noun clusters <= 3 nouns; one exact name per concept. |
+| Hazards and cautions before procedures | **ASD-STE100 (Warnings)** | `data-register="ste" data-ste-type="warning"` | Place immediately *before* the risky procedure. **Max 20 words/sentence, single atomic command, finite-verb condition FIRST.** State exact hazard. |
 
-### 6. Build retention mechanics and domain-authentic visual HTML
+### 6. Build retention mechanics and Distill-style navigable HTML
 
-**Retention, Haladyna balance, and constructive alignment:**
-- **Unspoiled Predict-Observe-Explain (POE) loop:** Put a core-concept prediction input (`id="pred-input"`, `data-quiz="prediction"`) in Step 1. Capture it in JS and **echo it verbatim** inside `[data-prediction-echo="true"]` on the **very first step** that reveals the predicted outcome (never one step after a worked example already answered it).
-- **Haladyna-balanced checkpoints:** Add a check every 1 to 2 steps: at least 2 to 3 applied diagnostic multiple-choice questions (**4 balanced options `a/b/c/d`** within 5 words of each other, rotating correct keys across `a`, `b`, `c`, and `d` so no letter dominates, using **fresh transfer numbers** rather than copying the worked table right above) plus 1 to 2 free-recall prompts with an **overt `<textarea>` commit box** above each reveal button. Every question and model answer MUST rely strictly on mechanisms taught in earlier steps.
-- **Explanatory feedback:** Every MC option shows immediate STE feedback (`>= 8` words, `<= 25` words/sentence) explaining why right works or why wrong fails, with retries allowed.
-- **Summary step:** 4 to 6 concrete capability takeaways plus a completion marker (`data-complete="true"`).
+- **Navigable standalone layout (never trap prior equations):** Use a scrollable Distill.pub / Ciechanowski essay layout with a **sticky `<nav>` Table of Contents** linking directly to every `<section id="...">` so learners can always scroll or jump back to prerequisite bridges, tables, and formulas.
+- **Unspoiled Predict-Observe-Explain (POE) loop:** When opening with a counterintuitive failure or paradox, place `<textarea id="pred-input">` (`data-quiz="prediction"`) before the answer and echo it verbatim in `[data-prediction-echo="true"]` on the **very first** resolution section (never spoil it in the paragraph right above).
+- **Haladyna-balanced checks & overt retrieval:** Include applied 4-option MC checks (`a/b/c/d` balanced within 5 words, rotating correct keys across `a`, `b`, `c`, `d`, using fresh transfer scenarios/numbers) with immediate STE feedback, plus overt free-recall prompts with `<textarea>` commit boxes above reveal buttons. Every question must trace strictly to taught mechanisms.
+- **Visual skill composition:** Read [references/visual-and-html.md](references/visual-and-html.md) for companion skill routing (`frontend-design`, `diagram-design`, `anatomy`, `canvas-design`, `generative_ui`), the **6-Domain WCAG-Verified Palette & Typography Matrix** (`>= 4.5:1` light & dark on `body` only), and PhET linked-simulation fidelity.
 
-**Visual skill composition and linked simulation fidelity:**
-Read [references/visual-and-html.md](references/visual-and-html.md) for companion skill routing (`frontend-design`, `diagram-design`, `anatomy`, `canvas-design`, `generative_ui`), the **6-Domain WCAG-Verified Palette & Typography Matrix** (never clone one stock palette across unrelated subjects), paired `--fb-on-*` contrast tokens (`>= 4.5:1` in light and dark mode), and PhET linked-representation rules (sync SVG geometry with text, reproduce the anchor case, delete dead branches, keep stacked-bar labels clear of neighboring bars, and compute reading time from `.step` `.textContent`).
+### 7. Run SME technical audit and deterministic verification
 
-### 7. Run SME technical audit and mechanical verification
-
-Before validating mechanically, run a 3-part **SME, Alignment, and Geometry Audit**:
-1. **Physics, math, clinical, and protocol consistency:** Verify conservation/equilibrium laws across every label on the same diagram (single model assumption), explicit formula parameter/boundary guards, complete proof comparison rules, table-column semantics, and clinical/hardware contraindications.
-2. **Constructive alignment & closed human checklists:** Verify every quiz item, recall prompt, and recovery step relies solely on taught mechanisms, inline lookup tables, and explicit human-executable state transitions.
-3. **Visual & simulation fidelity:** Verify `<desc>` matches drawn SVG parts, axis ticks share the curve's `mapX`/`mapY` transform, every control updates both SVG shapes and text, and zero pixel coordinates appear in learner captions.
-
-Then run the deterministic validator from this skill's directory:
+1. Audit mathematical/algorithmic/systems accuracy (conservation/equilibrium consistency, complete proof comparison rules, explicit scope guards, realistic human operator steps).
+2. Audit depth fidelity (`low` stays intuitive and concise; `medium` bridges top 2–3 gaps; `high` maps every upstream ramp bridge explicitly to a target formula/mechanism).
+3. Run the deterministic validator matching the requested depth:
 
 ```bash
-python3 scripts/validate_lesson.py <path-to-lesson.html>
+python3 scripts/validate_lesson.py --depth <low|medium|high> <path-to-lesson.html>
 ```
 
-Fix every reported WCAG contrast error, `.innerText` trap, SVG geometry or caption leak, unexpanded acronym, unclosed POE echo, MC key bias, missing recall `<textarea>`, STE gerund/warning/atomic-step violation, count mismatch, or JS error until the validator prints `[PASS]` (`>= 95.0/100`, zero critical failures).
+Fix every reported issue until the validator prints `[PASS]` (`>= 95.0/100`, zero critical failures).
 
 ## Reference files
 
-- [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md) — Content Triage, Concept Inventory & Dependency Matrix, Constructive Alignment, Haladyna MC Design, and Universal SME Accuracy Audit.
-- [references/language-registers.md](references/language-registers.md) — ISO 24495-1:2023 and ASD-STE100 rulebook, Degani-Wiener human-factors state transitions, finite-verb `-ing` ban, single-action `<li>` atomicity, and BAD vs. GOOD rewrites.
-- [references/visual-and-html.md](references/visual-and-html.md) — Companion skill routing, 6-Domain WCAG-Verified Palette & Typography Matrix, PhET linked-simulation fidelity, synchronized SVG coordinate invariants, and standalone HTML contract.
-- [references/checklists-and-examples.md](references/checklists-and-examples.md) — Anti-anchoring placeholder HTML skeleton, `.textContent` reading-time script, POE echo and overt recall wiring, and Stage 7 audit list.
+- [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md) — Three-Depth Architecture (`low`/`medium`/`high`), Bounded Gap-Bridging & Hard-Stop Unlock Rules, Problem Demystification, Constructive Alignment, Haladyna MC Balance, and SME Audit.
+- [references/language-registers.md](references/language-registers.md) — ISO 24495-1:2023 and ASD-STE100 rulebook, Degani-Wiener human state transitions, finite-verb `-ing` ban, single-action `<li>` atomicity, and BAD vs. GOOD rewrites.
+- [references/visual-and-html.md](references/visual-and-html.md) — Distill/Ciechanowski navigable layout, companion skill routing, 6-Domain WCAG-Verified Palette Matrix, color-coded math, PhET linked-simulation fidelity, and SVG micro-geometry invariants.
+- [references/checklists-and-examples.md](references/checklists-and-examples.md) — Anti-anchoring Distill-style navigable HTML v5 skeleton, prerequisite-bridge markup, POE & recall wiring, and Stage 7 audit list.

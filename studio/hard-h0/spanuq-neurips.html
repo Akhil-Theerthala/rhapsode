@@ -1,0 +1,1525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SpanUQ — Span-Level Uncertainty Quantification for LLMs</title>
+<style>
+  :root {
+    --bg: #faf8f5;
+    --surface: #ffffff;
+    --surface-2: #f3efe8;
+    --ink: #1d2024;
+    --ink-soft: #4e5560;
+    --ink-muted: #6c737f;
+    --border: #e1dcd3;
+    --border-strong: #c9c2b6;
+    --accent: #25557d;
+    --accent-soft: #e9f1f7;
+    --low: #1d7a64;
+    --low-bg: #e5f5f0;
+    --med: #b47318;
+    --med-bg: #fbf3e1;
+    --high: #b83227;
+    --high-bg: #fbe9e7;
+    --radius: 10px;
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --max-w: 980px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; animation: none !important; }
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Sticky Nav */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(250, 248, 245, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0.65rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    overflow-x: auto;
+  }
+  .brand {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+    margin-right: 0.5rem;
+  }
+  .nav-links {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: nowrap;
+  }
+  .nav-links a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 0.28rem 0.6rem;
+    border-radius: 6px;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-links a:hover, .nav-links a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* Layout */
+  .wrap {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 1.25rem 4rem;
+  }
+
+  header.hero {
+    padding: 3.2rem 0 2.2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.65rem;
+  }
+  h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 4.2vw, 2.95rem);
+    line-height: 1.15;
+    margin: 0 0 0.9rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  .lead {
+    font-size: 1.12rem;
+    color: var(--ink-soft);
+    max-width: 72ch;
+    margin: 0 0 1.5rem;
+  }
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.85rem;
+    margin-top: 1.25rem;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.85rem 1rem;
+  }
+  .stat .num {
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat .lbl {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    margin-top: 0.15rem;
+  }
+
+  /* Sections */
+  section {
+    padding: 2.8rem 0 1.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+  section:last-of-type { border-bottom: none; }
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
+  }
+  h2 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.48rem, 2.6vw, 1.95rem);
+    line-height: 1.22;
+    margin: 0 0 0.85rem;
+    font-weight: 700;
+  }
+  h3 {
+    font-family: var(--font-sans);
+    font-size: 1.05rem;
+    font-weight: 650;
+    margin: 1.4rem 0 0.45rem;
+    color: var(--ink);
+  }
+  p { margin: 0 0 0.95rem; max-width: 74ch; }
+  .muted { color: var(--ink-muted); font-size: 0.92rem; }
+  code, .mono {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: var(--surface-2);
+    padding: 0.12rem 0.35rem;
+    border-radius: 4px;
+  }
+
+  .math-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 0.85rem 1.1rem;
+    margin: 1rem 0 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.93rem;
+    overflow-x: auto;
+    color: var(--ink);
+  }
+
+  .callout {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.95rem 1.15rem;
+    margin: 1.1rem 0;
+    font-size: 0.95rem;
+  }
+  .callout strong { color: var(--ink); }
+  .callout.warn {
+    background: #fdf6ec;
+    border-color: #ebd4b0;
+    border-left: 3px solid var(--med);
+  }
+
+  /* Interactive Lab Panel */
+  .lab {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin: 1.25rem 0 1.5rem;
+  }
+  .lab-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .lab-title {
+    font-weight: 650;
+    font-size: 0.96rem;
+    color: var(--ink);
+  }
+  .lab-tag {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    background: var(--surface-2);
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+  }
+
+  /* Buttons / Segmented controls */
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  button.btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.86rem;
+    font-weight: 550;
+    padding: 0.42rem 0.8rem;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  button.btn:hover { background: var(--surface-2); }
+  button.btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  button.btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Section 1: Granularity Comparator */
+  .sample-passage {
+    font-family: var(--font-serif);
+    font-size: 1.09rem;
+    line-height: 2.05;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.15rem 1.25rem;
+    margin: 0.85rem 0;
+  }
+  .tok {
+    display: inline-block;
+    padding: 0.05rem 0.24rem;
+    border-radius: 4px;
+    margin: 0 1px;
+    position: relative;
+  }
+  .tok-low { background: transparent; }
+  .tok-med { background: var(--med-bg); border-bottom: 2px solid #d49b3e; }
+  .tok-high { background: var(--high-bg); border-bottom: 2px solid var(--high); }
+  .tok-false-low { background: #e8ecf1; border-bottom: 2px dashed #5d748f; }
+  .span-chip {
+    display: inline;
+    padding: 0.14rem 0.38rem;
+    border-radius: 5px;
+    border-bottom: 2px solid;
+    cursor: help;
+  }
+  .span-low { background: var(--low-bg); border-color: var(--low); color: #134d3f; }
+  .span-med { background: var(--med-bg); border-color: var(--med); color: #784b0d; }
+  .span-high { background: var(--high-bg); border-color: var(--high); color: #7f1e16; }
+  .seq-wrap {
+    background: var(--med-bg);
+    border: 1.5px solid var(--med);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+  }
+  .score-pill {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.08rem 0.32rem;
+    border-radius: 4px;
+    margin-left: 0.25rem;
+    vertical-align: middle;
+    background: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.12);
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    font-size: 0.86rem;
+    color: var(--ink-soft);
+    margin-top: 0.6rem;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    margin-top: 0.75rem;
+  }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 0.35rem;
+    vertical-align: middle;
+  }
+
+  /* Comparison Table */
+  .table-wrap { overflow-x: auto; margin: 1rem 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.65rem 0.8rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-2);
+    font-weight: 650;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-soft);
+  }
+  tr:last-child td { border-bottom: none; }
+
+  /* Section 2: Architecture SVG */
+  .arch-svg { width: 100%; height: auto; display: block; }
+  .arch-node { cursor: pointer; }
+  .arch-node rect { transition: fill 0.15s, stroke 0.15s, stroke-width 0.15s; }
+  .arch-node:hover rect { stroke: var(--accent); stroke-width: 2.2; }
+  .arch-detail {
+    margin-top: 0.9rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 0.95rem 1.15rem;
+  }
+  .layer-bars {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.45rem;
+    align-items: end;
+    height: 110px;
+    padding: 0.75rem 0.5rem 0.25rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-top: 0.75rem;
+  }
+  .lbar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+  .lbar {
+    width: 100%;
+    border-radius: 4px 4px 0 0;
+    background: #b9cad8;
+    transition: height 0.25s, background 0.25s;
+  }
+  .lbar.peak { background: var(--accent); }
+  .lbar-lbl { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-muted); }
+
+  /* Section 3: Hungarian Matching */
+  .match-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 1.15rem;
+    align-items: start;
+  }
+  @media (max-width: 760px) {
+    .match-grid { grid-template-columns: 1fr; }
+  }
+  .cost-table td, .cost-table th {
+    padding: 0.42rem 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    text-align: center;
+  }
+  .cost-table td.assigned {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .cost-table td.collision {
+    background: var(--high-bg);
+    color: var(--high);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 2px var(--high);
+  }
+  .cost-table td.null-match {
+    background: var(--surface-2);
+    color: var(--ink-muted);
+  }
+
+  /* Section 4: MoB Plotter */
+  .mob-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.25rem;
+    align-items: start;
+  }
+  @media (max-width: 760px) {
+    .mob-grid { grid-template-columns: 1fr; }
+  }
+  .slider-row {
+    margin-bottom: 0.7rem;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.83rem;
+    font-family: var(--font-mono);
+    color: var(--ink-soft);
+    margin-bottom: 0.15rem;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .readout-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin-top: 0.85rem;
+  }
+  .readout {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0.55rem 0.75rem;
+  }
+  .readout .k { font-size: 0.74rem; color: var(--ink-muted); }
+  .readout .v { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+
+  /* Section 5: Loss Ablation */
+  .loss-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+  .loss-card {
+    background: var(--bg);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 9px;
+    padding: 0.8rem 0.95rem;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .loss-card.on {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .loss-card.off {
+    opacity: 0.68;
+    border-style: dashed;
+  }
+  .loss-card .l-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 650;
+    font-size: 0.88rem;
+    margin-bottom: 0.3rem;
+  }
+  .pill-state {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #fff;
+  }
+  .loss-card.off .pill-state {
+    background: var(--high);
+  }
+  .loss-card p { font-size: 0.82rem; color: var(--ink-soft); margin: 0; }
+  .ablation-out {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.9rem 1.05rem;
+    font-size: 0.9rem;
+  }
+
+  /* Section 6: Production Playbook */
+  .steps {
+    counter-reset: step;
+    display: grid;
+    gap: 0.8rem;
+    margin: 1rem 0 1.4rem;
+  }
+  .step-item {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 0.85rem;
+    align-items: start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.95rem 1.1rem;
+  }
+  .step-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-item h4 { margin: 0 0 0.25rem; font-size: 0.98rem; }
+  .step-item p { margin: 0; font-size: 0.9rem; color: var(--ink-soft); }
+  .checklist label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .checklist label:last-child { border-bottom: none; }
+  .checklist input { margin-top: 0.25rem; accent-color: var(--accent); }
+  .progress-bar {
+    height: 8px;
+    background: var(--surface-2);
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 0.6rem 0 0.35rem;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--low);
+    width: 0%;
+    transition: width 0.25s;
+  }
+
+  /* Section 7: Quiz */
+  .quiz-q {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.15rem;
+    margin-bottom: 0.9rem;
+  }
+  .quiz-q h4 { margin: 0 0 0.6rem; font-size: 0.96rem; }
+  .quiz-opts { display: grid; gap: 0.45rem; }
+  .quiz-opt {
+    text-align: left;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .quiz-opt:hover { background: var(--surface-2); }
+  .quiz-opt.correct { background: var(--low-bg); border-color: var(--low); color: #134d3f; font-weight: 600; }
+  .quiz-opt.wrong { background: var(--high-bg); border-color: var(--high); color: #7f1e16; }
+  .quiz-fb {
+    margin-top: 0.6rem;
+    font-size: 0.86rem;
+    color: var(--ink-soft);
+    display: none;
+  }
+  .quiz-fb.show { display: block; }
+
+  footer {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+  }
+  @media print {
+    .topbar { display: none; }
+    .lab { break-inside: avoid; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Lesson sections">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">SpanUQ Lesson</a>
+    <div class="nav-links">
+      <a href="#s1">1. Why UQ Breaks</a>
+      <a href="#s2">2. Probe Pipeline</a>
+      <a href="#s3">3. DETR &amp; Matching</a>
+      <a href="#s4">4. Mixture of Beta</a>
+      <a href="#s5">5. Training Loss</a>
+      <a href="#s6">6. Production Playbook</a>
+      <a href="#s7">7. Self-Check</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap" id="top">
+  <header class="hero">
+    <div class="kicker">NeurIPS 2026 Brief · Medium-Depth Interactive Lesson</div>
+    <h1>How SpanUQ Pinpoints Uncertain Claims Inside LLM Outputs</h1>
+    <p class="lead">
+      When an LLM writes a paragraph, one sentence might be rock-solid fact while a single date or name is fabricated. SpanUQ attaches a lightweight ~25M-parameter probe to a frozen backbone to detect <strong>coherent claim spans</strong> and predict a <strong>bounded uncertainty distribution</strong> for each span—all in a single forward pass.
+    </p>
+    <div class="stat-strip">
+      <div class="stat"><div class="num">~25M</div><div class="lbl">Probe parameters on frozen backbone</div></div>
+      <div class="stat"><div class="num">10–20×</div><div class="lbl">Faster than multi-sample baselines</div></div>
+      <div class="stat"><div class="num">20,000</div><div class="lbl">SpanUQ-Bench prompts (~293k spans)</div></div>
+      <div class="stat"><div class="num">[0, 1]</div><div class="lbl">Continuous soft label &amp; Beta mixture</div></div>
+    </div>
+  </header>
+
+  <!-- SECTION 1 -->
+  <section id="s1">
+    <div class="sec-num">Section 1 · Task Motivation</div>
+    <h2>Why Token-Level and Sequence-Level UQ Both Fail</h2>
+    <p>
+      To deploy LLMs safely, you need to know <em>which specific claim</em> in an answer cannot be trusted. Existing uncertainty quantification (UQ) methods sit at two broken extremes:
+    </p>
+    <ul>
+      <li><strong>Token-level UQ</strong> (per-token negative log-probability or token entropy) tracks <em>lexical</em> surprise, not factual doubt. Function words (<code>"the"</code>, <code>"was"</code>) and phrasing choices (<code>"born in"</code> vs. <code>"native to"</code>) look highly uncertain even when the fact is obvious. Meanwhile, once the first subword of a fabricated name or year is sampled, later subwords often show <em>low</em> entropy.</li>
+      <li><strong>Sequence-level UQ</strong> (such as Semantic Entropy across <code>K = 10–20</code> sampled completions) collapses an entire multi-sentence answer into a single scalar score. That hides which sentence is wrong and multiplies inference latency by <strong>10–20×</strong>.</li>
+    </ul>
+
+    <p>
+      SpanUQ formalizes <strong>Span-Level Uncertainty Estimation (SLUE)</strong>: given prompt <code>x</code> and a single generated response <code>y = (y₁, …, yₜ)</code>, jointly detect semantically coherent claim spans <code>sₘ = [bₘ, eₘ]</code> and predict a calibrated continuous uncertainty score <code>uₘ ∈ [0, 1]</code> for each span.
+    </p>
+
+    <div class="lab" id="granularity-lab">
+      <div class="lab-head">
+        <div class="lab-title">Interactive Lab: Compare UQ Granularities on One Answer</div>
+        <span class="lab-tag">Illustrative walkthrough</span>
+      </div>
+      <div class="btn-group" role="tablist" aria-label="UQ Paradigm">
+        <button class="btn active" data-mode="token" role="tab" aria-selected="true">Token-Level Entropy</button>
+        <button class="btn" data-mode="seq" role="tab" aria-selected="false">Sequence Semantic Entropy (K=15)</button>
+        <button class="btn" data-mode="span" role="tab" aria-selected="false">SpanUQ (SLUE, 1× Pass)</button>
+      </div>
+      <div id="granularity-output" class="sample-passage" aria-live="polite"></div>
+      <div id="granularity-meta" class="meta-row"></div>
+      <div id="granularity-legend" class="legend"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Paradigm</th>
+            <th>Unit Scored</th>
+            <th>Inference Cost</th>
+            <th>Core Failure Mode</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Token Entropy / NLL</strong></td>
+            <td>Individual subword token</td>
+            <td><code>1×</code> forward pass</td>
+            <td>Noisy on syntax/synonyms; misses low-entropy continuation of hallucinated entities.</td>
+          </tr>
+          <tr>
+            <td><strong>Semantic Entropy</strong></td>
+            <td>Entire generated response</td>
+            <td><code>10–20×</code> sampling passes</td>
+            <td>Hides <em>which</em> claim inside a mostly-correct paragraph is fabricated.</td>
+          </tr>
+          <tr>
+            <td><strong>SpanUQ (SLUE)</strong></td>
+            <td>Coherent claim span <code>[bₘ, eₘ]</code></td>
+            <td><code>1×</code> pass + ~25M probe</td>
+            <td>Bound to frozen backbone's internal signal; degrades under domain shift (see §6).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>How SpanUQ-Bench Labels Ambiguity</h3>
+    <p>
+      In <strong>SpanUQ-Bench</strong> (20,000 prompts producing ~293,000 annotated spans across QA, biography, and reasoning benchmarks), spans do <em>not</em> receive brittle binary <code>0/1</code> flags. Instead, each span receives a <strong>continuous soft label</strong> <code>uₘ* ∈ [0, 1]</code> derived from multi-sample claim verification—the fraction of independent reference samples or verifiers that contradict or fail to support that exact claim. Soft labels preserve graded ambiguity (e.g., <code>0.4</code> means partial disagreement, not a forced true/false coin flip).
+    </p>
+  </section>
+
+  <!-- SECTION 2 -->
+  <section id="s2">
+    <div class="sec-num">Section 2 · Probe Architecture</div>
+    <h2>Why Every Piece of the ~25M Probe Exists</h2>
+    <p>
+      SpanUQ keeps the LLM backbone <strong>frozen</strong> so generation quality never changes and deployment adds zero retraining risk to the main model. Instead, it attaches a lightweight ~25M-parameter probe that reads internal signals produced during the <strong>same single forward pass</strong> used to generate the text.
+    </p>
+
+    <div class="lab">
+      <div class="lab-head">
+        <div class="lab-title">Interactive Diagram: Click Any Stage to Inspect Its Role</div>
+        <span class="lab-tag">Frozen backbone + single pass</span>
+      </div>
+      <svg class="arch-svg" viewBox="0 0 880 185" role="img" aria-label="SpanUQ architecture pipeline">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c8794"/>
+          </marker>
+        </defs>
+        <!-- Arrows -->
+        <line x1="175" y1="90" x2="215" y2="90" stroke="#7c8794" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="395" y1="90" x2="435" y2="90" stroke="#7c8794" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="635" y1="90" x2="675" y2="90" stroke="#7c8794" stroke-width="2" marker-end="url(#arr)"/>
+
+        <!-- Node 1 -->
+        <g class="arch-node" data-stage="layers" tabindex="0" role="button" aria-label="Stage 1: Multi-Layer Hidden-State Fusion">
+          <rect x="10" y="34" width="165" height="112" rx="10" fill="#f3efe8" stroke="#c9c2b6" stroke-width="1.6"/>
+          <text x="92" y="60" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#25557d">STAGE 1 · FROZEN</text>
+          <text x="92" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Multi-Layer</text>
+          <text x="92" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Hidden-State Fusion</text>
+          <text x="92" y="126" text-anchor="middle" font-size="10.5" fill="#6c737f">mid-to-late residual states</text>
+        </g>
+
+        <!-- Node 2 -->
+        <g class="arch-node" data-stage="encoder" tabindex="0" role="button" aria-label="Stage 2: Shallow Token Encoder">
+          <rect x="218" y="34" width="177" height="112" rx="10" fill="#ffffff" stroke="#c9c2b6" stroke-width="1.6"/>
+          <text x="306" y="60" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#25557d">STAGE 2 · PROBE</text>
+          <text x="306" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Shallow Token</text>
+          <text x="306" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Encoder</text>
+          <text x="306" y="126" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#6c737f">H ∈ ℝ^(T × d)</text>
+        </g>
+
+        <!-- Node 3 -->
+        <g class="arch-node" data-stage="detr" tabindex="0" role="button" aria-label="Stage 3: DETR-Style Span Decoder">
+          <rect x="438" y="34" width="197" height="112" rx="10" fill="#e9f1f7" stroke="#25557d" stroke-width="2"/>
+          <text x="536" y="60" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#25557d">STAGE 3 · DETR</text>
+          <text x="536" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Span Query Decoder</text>
+          <text x="536" y="102" text-anchor="middle" font-size="12" fill="#4e5560">Q ∈ ℝ^(M × d) ×-attend H</text>
+          <text x="536" y="126" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#25557d">[bₘ, eₘ] + ∅ + zₘ</text>
+        </g>
+
+        <!-- Node 4 -->
+        <g class="arch-node" data-stage="mob" tabindex="0" role="button" aria-label="Stage 4: Mixture of Beta Head">
+          <rect x="678" y="34" width="192" height="112" rx="10" fill="#ffffff" stroke="#c9c2b6" stroke-width="1.6"/>
+          <text x="774" y="60" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#25557d">STAGE 4 · HEAD</text>
+          <text x="774" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">Mixture of Beta</text>
+          <text x="774" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2024">(MoB) Head</text>
+          <text x="774" y="126" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#6c737f">{(πₖ, αₖ, βₖ)} on (0,1)</text>
+        </g>
+      </svg>
+
+      <div id="arch-detail" class="arch-detail" aria-live="polite"></div>
+
+      <h3 style="margin-top:1.1rem;font-size:0.9rem;">Intuition: Why Fuse <em>Mid-to-Late</em> Layers Instead of the Final Logits?</h3>
+      <p class="muted" style="margin-bottom:0.4rem;">
+        Early layers encode local grammar and phrasing. The final vocabulary projection compresses representations down to next-token formatting probabilities. Learned scalar weights naturally concentrate on mid-to-late residual hidden states where factual confidence signals peak before projection.
+      </p>
+      <div class="layer-bars" id="layer-bars" aria-label="Illustrative learned scalar weights across transformer layers"></div>
+    </div>
+  </section>
+
+  <!-- SECTION 3 -->
+  <section id="s3">
+    <div class="sec-num">Section 3 · Bridging Concept #1</div>
+    <h2>DETR-Style Span Queries &amp; Hungarian Bipartite Matching</h2>
+    <p>
+      The brief mentions <strong>DETR-style span queries</strong> and <strong>Hungarian bipartite matching</strong> without explaining them. Here is the plain-English mechanism behind both:
+    </p>
+    <ul>
+      <li><strong>Why not check every possible span?</strong> A response of length <code>T</code> has <code>O(T²)</code> contiguous <code>(start, end)</code> pairs. Scoring all of them wastes compute and creates massive overlap.</li>
+      <li><strong>Why not use regex sentence splitters?</strong> A single sentence often holds <em>two</em> claims—one true and one false. Brittle punctuation rules cannot split them semantically.</li>
+      <li><strong>The DETR idea (borrowed from object detection):</strong> Create a fixed bank of <code>M</code> learnable vectors called <strong>span queries</strong> (<code>Q ∈ ℝ^(M × d)</code>). Think of each query as a blank "claim slot." Through cross-attention, all <code>M</code> queries inspect the encoded tokens <code>H</code> in parallel. Each slot predicts a start index <code>bₘ</code>, an end index <code>eₘ</code>, and either "active claim" or <strong>no-span (<code>∅</code>)</strong>, alongside its latent vector <code>zₘ</code>.</li>
+      <li><strong>Why Hungarian matching is required during training:</strong> Span queries have no fixed order—query #2 does not have to predict the second sentence. If you naively matched each ground-truth span to whichever query happens to be closest (<em>greedy</em>), two queries could collapse onto the same easy span and leave a harder claim unmatched. <strong>Hungarian bipartite matching</strong> finds the exact <em>one-to-one</em> assignment between ground-truth spans and query slots that minimizes total localization + classification cost. Every leftover query is explicitly trained to predict <code>∅</code> (no-span).</li>
+    </ul>
+
+    <div class="lab">
+      <div class="lab-head">
+        <div class="lab-title">Interactive Lab: Greedy Collision vs. Hungarian Optimal Matching</div>
+        <span class="lab-tag">5 queries → 3 spans + 2 ∅</span>
+      </div>
+      <div class="btn-group" style="margin-bottom:0.9rem;">
+        <button class="btn active" id="btn-hungarian">Hungarian Matching (Optimal 1-to-1)</button>
+        <button class="btn" id="btn-greedy">Naive Greedy (Can Collide)</button>
+        <button class="btn" id="btn-shuffle">Shuffle Cost Matrix</button>
+      </div>
+      <div class="match-grid">
+        <div>
+          <table class="cost-table" id="cost-matrix-table" aria-label="Query to span matching cost matrix"></table>
+          <p class="muted" id="match-summary" style="margin-top:0.65rem;margin-bottom:0;"></p>
+        </div>
+        <div>
+          <svg id="bipartite-svg" viewBox="0 0 320 225" width="100%" role="img" aria-label="Bipartite matching graph between queries and ground-truth spans"></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4 -->
+  <section id="s4">
+    <div class="sec-num">Section 4 · Bridging Concept #2</div>
+    <h2>Why a Mixture of Beta (MoB) Beats MSE Regression</h2>
+    <p>
+      If you train a probe with standard <strong>Mean Squared Error (MSE)</strong> to predict a single number <code>û ∈ [0, 1]</code>, you hit two immediate problems:
+    </p>
+    <ol>
+      <li><strong>Boundary mismatch:</strong> Standard Gaussian/MSE assumptions do not respect the strict <code>[0, 1]</code> interval of a soft uncertainty label.</li>
+      <li><strong>Ambiguity collapse:</strong> An average of <code>0.50</code> cannot distinguish between <em>consensus uncertainty</em> ("everyone agrees this claim is 50/50 shaky") and <em>polarized disagreement</em> ("half of verifiers say 0.0 true, half say 1.0 false").</li>
+    </ol>
+    <p>
+      SpanUQ fixes both by predicting the parameters of a <strong>Mixture of Beta distributions</strong> from each decoded span vector <code>zₘ</code>:
+    </p>
+    <div class="math-box">
+      p(u | zₘ) = Σ<sub>k=1..K</sub> πₖ · Beta(u; αₖ, βₖ), &nbsp; where u ∈ (0, 1), &nbsp; Σ πₖ = 1, &nbsp; αₖ, βₖ &gt; 0
+    </div>
+    <p class="muted">
+      Each <code>Beta(u; α, β)</code> lives strictly inside <code>(0, 1)</code>. Mixing <code>K</code> Beta components lets a single span output <strong>unimodal</strong>, <strong>skewed</strong>, or <strong>U-shaped (polarized)</strong> uncertainty profiles.
+    </p>
+
+    <div class="lab">
+      <div class="lab-head">
+        <div class="lab-title">Interactive Lab: Mixture of Beta (K=2) Density Explorer</div>
+        <span class="lab-tag">Exact PDF on (0, 1)</span>
+      </div>
+      <div class="btn-group" style="margin-bottom:1rem;">
+        <button class="btn" data-preset="confident">Confident Fact (Low u)</button>
+        <button class="btn" data-preset="unimodal">Graded Ambiguity (Unimodal)</button>
+        <button class="btn active" data-preset="ushape">Polarized (U-Shaped)</button>
+        <button class="btn" data-preset="halluc">Likely Hallucination (High u)</button>
+      </div>
+      <div class="mob-grid">
+        <div>
+          <svg id="mob-svg" viewBox="0 0 460 245" width="100%" role="img" aria-label="Mixture of Beta probability density plot"></svg>
+          <div class="readout-pair">
+            <div class="readout">
+              <div class="k">Mean E[u] (what MSE alone sees)</div>
+              <div class="v" id="mob-mean">0.50</div>
+            </div>
+            <div class="readout">
+              <div class="k">Std Dev √Var(u) (shape spread)</div>
+              <div class="v" id="mob-std">0.38</div>
+            </div>
+          </div>
+          <p class="muted" id="mob-caption" style="margin-top:0.65rem;margin-bottom:0;"></p>
+        </div>
+        <div>
+          <div class="slider-row">
+            <label for="s-pi"><span>Weight π₁ (π₂ = 1 − π₁)</span><span id="v-pi">0.50</span></label>
+            <input id="s-pi" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
+          </div>
+          <div class="slider-row">
+            <label for="s-a1"><span>Component 1 · α₁</span><span id="v-a1">1.2</span></label>
+            <input id="s-a1" type="range" min="0.5" max="12" step="0.1" value="1.2" />
+          </div>
+          <div class="slider-row">
+            <label for="s-b1"><span>Component 1 · β₁</span><span id="v-b1">8.0</span></label>
+            <input id="s-b1" type="range" min="0.5" max="12" step="0.1" value="8.0" />
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:0.8rem 0;" />
+          <div class="slider-row">
+            <label for="s-a2"><span>Component 2 · α₂</span><span id="v-a2">8.0</span></label>
+            <input id="s-a2" type="range" min="0.5" max="12" step="0.1" value="8.0" />
+          </div>
+          <div class="slider-row">
+            <label for="s-b2"><span>Component 2 · β₂</span><span id="v-b2">1.2</span></label>
+            <input id="s-b2" type="range" min="0.5" max="12" step="0.1" value="1.2" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5 -->
+  <section id="s5">
+    <div class="sec-num">Section 5 · Training Objective</div>
+    <h2>Four Loss Terms Working Together</h2>
+    <p>
+      Training a joint localization-and-uncertainty probe requires four complementary forces. Toggle any term off below to see the specific failure it prevents.
+    </p>
+
+    <div class="lab">
+      <div class="lab-head">
+        <div class="lab-title">Interactive Ablation: Toggle Loss Terms On / Off</div>
+        <span class="lab-tag">Joint objective</span>
+      </div>
+      <div class="loss-grid" id="loss-grid">
+        <button class="loss-card on" data-loss="ce" type="button">
+          <div class="l-top"><span>1. Boundary CE + ∅</span><span class="pill-state">ON</span></div>
+          <p>Cross-entropy on start <code>bₘ</code>, end <code>eₘ</code>, and no-span class <code>∅</code>.</p>
+        </button>
+        <button class="loss-card on" data-loss="iou" type="button">
+          <div class="l-top"><span>2. Span IoU Loss</span><span class="pill-state">ON</span></div>
+          <p>Measures overlap between predicted and true token intervals.</p>
+        </button>
+        <button class="loss-card on" data-loss="nll" type="button">
+          <div class="l-top"><span>3. Beta NLL Loss</span><span class="pill-state">ON</span></div>
+          <p>Maximizes log-probability of the soft label <code>uₘ*</code> under the MoB.</p>
+        </button>
+        <button class="loss-card on" data-loss="rank" type="button">
+          <div class="l-top"><span>4. Contrastive Ranking</span><span class="pill-state">ON</span></div>
+          <p>Orders riskier spans above safer spans <em>within the same answer</em>.</p>
+        </button>
+      </div>
+      <div class="ablation-out" id="ablation-out" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- SECTION 6 -->
+  <section id="s6">
+    <div class="sec-num">Section 6 · Diagnostic &amp; Deployment Procedure</div>
+    <h2>Using SpanUQ Safely in Production</h2>
+    <p>
+      SpanUQ outperforms token-entropy heuristics, sequence-level semantic entropy, and sliding-window probes on SpanUQ-Bench localization F1 and uncertainty AUROC/ECE while running 10–20× faster. However, the paper brief identifies three concrete failure boundaries: <strong>domain shift</strong>, <strong>query capacity <code>M</code> / nested sub-clauses</strong>, and <strong>unknown unknowns (confident memorization errors)</strong>. Follow this 5-step procedure before and during production use:
+    </p>
+
+    <div class="steps">
+      <div class="step-item">
+        <div class="step-num">1</div>
+        <div>
+          <h4>Verify Backbone &amp; Domain Alignment</h4>
+          <p>A SpanUQ probe is trained against one specific frozen backbone's hidden states. Never transplant a probe across model versions or fine-tunes without re-fitting. Before launch, measure ECE and AUROC on an in-domain audit set matching your real prompts (QA vs. biography vs. reasoning).</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num">2</div>
+        <div>
+          <h4>Size Query Capacity <code>M</code> &amp; Deduplicate Nested Spans</h4>
+          <p>If a generation contains more assessable claims than the probe's query bank <code>M</code>, late or minor claims get dropped. Apply post-hoc overlap/IoU deduplication to resolve nested or conflicting sub-clauses before highlighting spans in your UI.</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num">3</div>
+        <div>
+          <h4>Use Both Mean and Shape to Set Action Thresholds</h4>
+          <p>Do not flatten the MoB head into a single blind threshold. Separate low-<code>uₘ</code> (pass), high-<code>uₘ</code> (flag/verify), and <strong>high-variance / U-shaped</strong> spans (polarized verifier disagreement—route to multi-sample checking or human review).</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num">4</div>
+        <div>
+          <h4>Add an External Guard Against Unknown Unknowns</h4>
+          <p>Single-pass probing can only read uncertainty that already exists in the backbone's internal states. It <strong>cannot</strong> detect confident memorization errors (hallucinations the model believes are certain). On high-stakes entities (dosages, citations, legal clauses), pair SpanUQ with retrieval verification regardless of <code>uₘ</code>.</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num">5</div>
+        <div>
+          <h4>Monitor Calibration Drift Continuously</h4>
+          <p>Track rolling ECE/AUROC via periodic multi-sample audits, monitor the fraction of responses saturating query capacity <code>M</code>, and trigger probe recalibration when prompt topics drift.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="lab">
+      <div class="lab-head">
+        <div class="lab-title">Deployment Policy Simulator &amp; Launch Checklist</div>
+        <span class="lab-tag">Interactive runbook</span>
+      </div>
+      <div class="btn-group" style="margin-bottom:0.85rem;">
+        <button class="btn active" data-env="qa">Customer QA Bot</button>
+        <button class="btn" data-env="bio">Biography / Profile Summary</button>
+        <button class="btn" data-env="legal">Long-Form Legal / Medical Draft</button>
+      </div>
+      <div id="env-panel" class="ablation-out" style="margin-bottom:1.1rem;" aria-live="polite"></div>
+
+      <div style="font-weight:650;font-size:0.9rem;margin-bottom:0.2rem;">Pre-Launch Readiness Checklist</div>
+      <div class="progress-bar"><div class="progress-fill" id="chk-fill"></div></div>
+      <div class="muted" id="chk-text" style="font-size:0.8rem;margin-bottom:0.5rem;">0 of 5 checks completed</div>
+      <div class="checklist" id="checklist">
+        <label><input type="checkbox" /> Probe matches the exact frozen backbone checkpoint and layer indices.</label>
+        <label><input type="checkbox" /> In-domain audit set verified ECE &amp; AUROC (no unmeasured domain shift).</label>
+        <label><input type="checkbox" /> Query capacity <code>M</code> covers 99th-percentile claim count; IoU deduplication enabled.</label>
+        <label><input type="checkbox" /> Policy handles both high mean <code>E[u]</code> and high-spread / U-shaped MoB outputs.</label>
+        <label><input type="checkbox" /> External retrieval/grounding covers high-stakes entities to catch unknown unknowns.</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 7 -->
+  <section id="s7">
+    <div class="sec-num">Section 7 · Knowledge Check</div>
+    <h2>Verify Your Understanding</h2>
+
+    <div class="quiz-q" data-answer="1">
+      <h4>1. Why does raw per-token entropy often highlight the wrong words in an LLM answer?</h4>
+      <div class="quiz-opts">
+        <button class="quiz-opt" data-idx="0">It requires 10–20× more forward passes than sequence-level UQ.</button>
+        <button class="quiz-opt" data-idx="1">Function words and synonym choices carry high lexical entropy even for certain facts, while hallucinated entity continuations often have low entropy.</button>
+        <button class="quiz-opt" data-idx="2">Tokenizers cannot split named entities into subwords.</button>
+      </div>
+      <div class="quiz-fb">Exactly. Token entropy measures <em>next-token phrasing uncertainty</em>, not whether the underlying claim is true.</div>
+    </div>
+
+    <div class="quiz-q" data-answer="2">
+      <h4>2. What specific training failure does Hungarian bipartite matching prevent in SpanUQ's DETR-style decoder?</h4>
+      <div class="quiz-opts">
+        <button class="quiz-opt" data-idx="0">Gradient explosion inside the frozen LLM backbone.</button>
+        <button class="quiz-opt" data-idx="1">Beta distributions assigning probability mass outside [0, 1].</button>
+        <button class="quiz-opt" data-idx="2">Multiple span queries collapsing onto the same ground-truth claim while leaving other claims unmatched.</button>
+      </div>
+      <div class="quiz-fb">Correct. Hungarian matching enforces a minimum-cost one-to-one assignment between queries and ground-truth spans, routing leftover queries to <code>∅</code> (no-span).</div>
+    </div>
+
+    <div class="quiz-q" data-answer="0">
+      <h4>3. Two spans both have a mean uncertainty E[u] = 0.50. Why is the full Mixture of Beta still useful?</h4>
+      <div class="quiz-opts">
+        <button class="quiz-opt" data-idx="0">It distinguishes unimodal 50/50 ambiguity from U-shaped polarized disagreement (half 0.0, half 1.0).</button>
+        <button class="quiz-opt" data-idx="1">It guarantees the frozen LLM cannot make confident memorization errors.</button>
+        <button class="quiz-opt" data-idx="2">It removes the need for span localization loss during training.</button>
+      </div>
+      <div class="quiz-fb">Yes. A single MSE scalar hides distribution shape. Polarized U-shaped profiles signal strong verifier disagreement that warrants escalation or verification.</div>
+    </div>
+
+    <div class="quiz-q" data-answer="1">
+      <h4>4. Which error mode can a single-pass SpanUQ probe <em>never</em> guarantee catching on its own?</h4>
+      <div class="quiz-opts">
+        <button class="quiz-opt" data-idx="0">Slightly shifted start/end boundaries around a date.</button>
+        <button class="quiz-opt" data-idx="1">Confident memorization errors (unknown unknowns) where internal hidden states carry no uncertainty signal.</button>
+        <button class="quiz-opt" data-idx="2">High-entropy function words like "the" or "of".</button>
+      </div>
+      <div class="quiz-fb">Right. A probe can only read signals present in the frozen backbone's hidden states—pair high-stakes entities with external retrieval or fact-checking.</div>
+    </div>
+  </section>
+
+  <footer>
+    Grounded in the <strong>SpanUQ — Span-Level Uncertainty Quantification for LLM Generation (NeurIPS 2026 Brief)</strong> source packet. Sample text passages, layer-weight bar heights, and toy matching matrices are illustrative walkthroughs created to make the mechanisms concrete. All interactive plots run locally with zero external dependencies.
+  </footer>
+</main>
+
+<script>
+(() => {
+  /* ---------------- Section 1: Granularity Comparator ---------------- */
+  const gOut = document.getElementById('granularity-output');
+  const gMeta = document.getElementById('granularity-meta');
+  const gLegend = document.getElementById('granularity-legend');
+  const gBtns = document.querySelectorAll('#granularity-lab [data-mode]');
+
+  const gViews = {
+    token: {
+      html: `<span class="tok tok-low">Ada</span> <span class="tok tok-low">Lovelace</span> <span class="tok tok-med">was</span> <span class="tok tok-med">born</span> <span class="tok tok-med">in</span> <span class="tok tok-low">London</span> <span class="tok tok-low">in</span> <span class="tok tok-low">1815</span><span class="tok tok-low">.</span> <span class="tok tok-low">She</span> <span class="tok tok-med">studied</span> <span class="tok tok-high">under</span> <span class="tok tok-low">Mary</span> <span class="tok tok-low">Somerville</span> <span class="tok tok-med">and</span> <span class="tok tok-low">later</span> <span class="tok tok-med">served</span> <span class="tok tok-high">as</span> <span class="tok tok-med">the</span> <span class="tok tok-low">chief</span> <span class="tok tok-false-low">architect</span> <span class="tok tok-false-low">of</span> <span class="tok tok-false-low">the</span> <span class="tok tok-false-low">Zuse</span> <span class="tok tok-false-low">Z3</span> <span class="tok tok-false-low">computer</span><span class="tok tok-low">.</span>`,
+      meta: `<span><strong>Latency:</strong> <code>1×</code> pass</span><span><strong>Unit:</strong> Subword token</span><span><strong>Diagnosis:</strong> Flags harmless words (<em>"under"</em>, <em>"as"</em>) while later subwords of the false claim look confident.</span>`,
+      legend: `<span><i class="dot" style="background:var(--med-bg);border:1px solid #d49b3e"></i>High lexical entropy (often syntax/synonyms)</span><span><i class="dot" style="background:var(--high-bg);border:1px solid var(--high)"></i>Spike on function word</span><span><i class="dot" style="background:#e8ecf1;border:1px dashed #5d748f"></i>False low-entropy continuation</span>`
+    },
+    seq: {
+      html: `<div class="seq-wrap">Ada Lovelace was born in London in 1815. She studied under Mary Somerville and later served as the chief architect of the Zuse Z3 computer. <span class="score-pill">Seq. Entropy = 0.44</span></div>`,
+      meta: `<span><strong>Latency:</strong> <code>15×</code> sampling passes (K=15)</span><span><strong>Unit:</strong> Whole paragraph</span><span><strong>Diagnosis:</strong> Correctly senses <em>something</em> is uncertain, but hides which claim to delete or verify.</span>`,
+      legend: `<span><i class="dot" style="background:var(--med-bg);border:1px solid var(--med)"></i>Single blended score across 3 separate factual claims</span>`
+    },
+    span: {
+      html: `<span class="span-chip span-low" title="Low uncertainty — widely supported">Ada Lovelace was born in London in 1815</span><span class="score-pill">u=0.06</span>. <span class="span-chip span-med" title="Moderate ambiguity — mentored/corresponded">She studied under Mary Somerville</span><span class="score-pill">u=0.38</span> and <span class="span-chip span-high" title="High uncertainty — fabricated attribution (Z3 was Konrad Zuse, 1941)">later served as the chief architect of the Zuse Z3 computer</span><span class="score-pill">u=0.94</span>.`,
+      meta: `<span><strong>Latency:</strong> <code>1×</code> pass + ~25M probe (10–20× faster)</span><span><strong>Unit:</strong> Coherent claim span <code>[bₘ, eₘ]</code></span><span><strong>Diagnosis:</strong> Cleanly isolates the exact fabricated claim while preserving verified text.</span>`,
+      legend: `<span><i class="dot" style="background:var(--low-bg);border:1px solid var(--low)"></i>Low uncertainty (0.00–0.25)</span><span><i class="dot" style="background:var(--med-bg);border:1px solid var(--med)"></i>Graded ambiguity (0.25–0.65)</span><span><i class="dot" style="background:var(--high-bg);border:1px solid var(--high)"></i>High uncertainty (0.65–1.00)</span>`
+    }
+  };
+
+  function setGranularity(mode) {
+    const v = gViews[mode];
+    gOut.innerHTML = v.html;
+    gMeta.innerHTML = v.meta;
+    gLegend.innerHTML = v.legend;
+    gBtns.forEach(b => {
+      const active = b.dataset.mode === mode;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+  }
+  gBtns.forEach(b => b.addEventListener('click', () => setGranularity(b.dataset.mode)));
+  setGranularity('token');
+
+  /* ---------------- Section 2: Architecture Inspector ---------------- */
+  const stageInfo = {
+    layers: {
+      title: 'Stage 1 — Multi-Layer Hidden-State Fusion (Frozen Backbone)',
+      body: 'Reads residual hidden states from selected mid-to-late transformer layers (where factual confidence peaks before final vocabulary projection) and blends them with learned scalar weights. <strong>Why it exists:</strong> The final logits compress away rich internal epistemic signals in favor of next-token formatting probabilities.'
+    },
+    encoder: {
+      title: 'Stage 2 — Shallow Token Encoder → H ∈ ℝ^(T × d)',
+      body: 'Projects the fused hidden states into a compact probe dimension <code>d</code> with light local context mixing across the <code>T</code> tokens. <strong>Why it exists:</strong> Decouples the probe width from the giant LLM hidden size, keeping total probe parameters around ~25M.'
+    },
+    detr: {
+      title: 'Stage 3 — DETR-Style Span Query Decoder',
+      body: '<code>M</code> learnable span queries <code>Q ∈ ℝ^(M × d)</code> cross-attend to <code>H</code> in parallel. Each slot outputs boundary logits (start <code>bₘ</code>, end <code>eₘ</code>), a "no-span / <code>∅</code>" class, and a decoded latent representation <code>zₘ</code>. <strong>Why it exists:</strong> Avoids scoring all <code>O(T²)</code> token pairs and avoids brittle regex sentence splitters.'
+    },
+    mob: {
+      title: 'Stage 4 — Mixture of Beta (MoB) Uncertainty Head',
+      body: 'Maps each active span vector <code>zₘ</code> to mixture weights and Beta shape parameters <code>{(πₖ, αₖ, βₖ)}<sub>k=1..K</sub></code> defining a bounded distribution on <code>(0, 1)</code>. <strong>Why it exists:</strong> Captures unimodal, skewed, and polarized U-shaped disagreement that a single MSE scalar collapses.'
+    }
+  };
+
+  const archDetail = document.getElementById('arch-detail');
+  const archNodes = document.querySelectorAll('.arch-node');
+  function selectStage(key) {
+    const info = stageInfo[key];
+    archDetail.innerHTML = `<div style="font-weight:700;margin-bottom:0.25rem;color:var(--accent)">${info.title}</div><div style="font-size:0.9rem;color:var(--ink-soft)">${info.body}</div>`;
+    archNodes.forEach(n => {
+      const r = n.querySelector('rect');
+      const isActive = n.dataset.stage === key;
+      r.setAttribute('stroke', isActive ? '#25557d' : '#c9c2b6');
+      r.setAttribute('stroke-width', isActive ? '2.5' : '1.6');
+      r.setAttribute('fill', isActive ? '#e9f1f7' : (n.dataset.stage === 'layers' ? '#f3efe8' : '#ffffff'));
+    });
+  }
+  archNodes.forEach(n => {
+    n.addEventListener('click', () => selectStage(n.dataset.stage));
+    n.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectStage(n.dataset.stage); }
+    });
+  });
+  selectStage('detr');
+
+  // Illustrative layer weights bar chart
+  const layerBars = document.getElementById('layer-bars');
+  const layerWeights = [
+    { lbl: 'L4', h: 16, peak: false },
+    { lbl: 'L8', h: 24, peak: false },
+    { lbl: 'L12', h: 42, peak: false },
+    { lbl: 'L16', h: 74, peak: true },
+    { lbl: 'L20', h: 95, peak: true },
+    { lbl: 'L24', h: 86, peak: true },
+    { lbl: 'L28', h: 58, peak: false },
+    { lbl: 'Logits', h: 22, peak: false }
+  ];
+  layerBars.innerHTML = layerWeights.map(w =>
+    `<div class="lbar-col"><div class="lbar ${w.peak ? 'peak' : ''}" style="height:${w.h}%"></div><div class="lbar-lbl">${w.lbl}</div></div>`
+  ).join('');
+
+  /* ---------------- Section 3: Hungarian Matching Lab ---------------- */
+  const queries = ['q1', 'q2', 'q3', 'q4', 'q5'];
+  const spans = ['S1', 'S2', 'S3'];
+  let costMatrix = [
+    [1.2, 4.8, 3.5],
+    [1.4, 2.0, 5.1],
+    [4.2, 4.4, 1.3],
+    [1.5, 4.9, 4.0],
+    [5.0, 4.6, 4.7]
+  ];
+  let matchMode = 'hungarian';
+
+  function solveHungarian(costs) {
+    // Exact minimum-cost assignment of 3 distinct rows (queries) to 3 cols (spans)
+    const n = costs.length;
+    let bestCost = Infinity;
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        for (let k = 0; k < n; k++) {
+          if (k === i || k === j) continue;
+          const c = costs[i][0] + costs[j][1] + costs[k][2];
+          if (c < bestCost) { bestCost = c; best = [i, j, k]; }
+        }
+      }
+    }
+    return { rowForCol: best, total: bestCost };
+  }
+
+  function solveGreedy(costs) {
+    // Each active query picks its single lowest-cost span independently -> collisions!
+    const pairs = [];
+    const spanHits = [0, 0, 0];
+    costs.forEach((row, r) => {
+      let minC = Infinity, bestCol = -1;
+      row.forEach((val, c) => { if (val < minC) { minC = val; bestCol = c; } });
+      if (minC < 4.5) {
+        pairs.push({ r, c: bestCol, cost: minC });
+        spanHits[bestCol]++;
+      }
+    });
+    return { pairs, spanHits };
+  }
+
+  function renderMatching() {
+    const tbl = document.getElementById('cost-matrix-table');
+    const sum = document.getElementById('match-summary');
+    const svg = document.getElementById('bipartite-svg');
+
+    let header = `<thead><tr><th>Query</th>${spans.map(s => `<th>${s}</th>`).join('')}<th>Slot</th></tr></thead><tbody>`;
+    const activeEdges = [];
+
+    if (matchMode === 'hungarian') {
+      const { rowForCol, total } = solveHungarian(costMatrix);
+      const assignedMap = {};
+      rowForCol.forEach((r, c) => {
+        assignedMap[r] = c;
+        activeEdges.push({ r, c, collision: false });
+      });
+      const rows = costMatrix.map((row, r) => {
+        const cAss = assignedMap[r];
+        const cells = row.map((v, c) =>
+          `<td class="${cAss === c ? 'assigned' : ''}">${v.toFixed(1)}</td>`
+        ).join('');
+        return `<tr><th>${queries[r]}</th>${cells}<td class="${cAss === undefined ? 'null-match' : 'assigned'}">${cAss === undefined ? '∅' : spans[cAss]}</td></tr>`;
+      }).join('');
+      tbl.innerHTML = header + rows + '</tbody>';
+      sum.innerHTML = `<strong>Hungarian total cost = ${total.toFixed(1)}</strong> · All 3 ground-truth spans get exactly 1 unique query; the 2 extra queries train toward <code>∅</code>.`;
+    } else {
+      const { pairs, spanHits } = solveGreedy(costMatrix);
+      const byRow = {};
+      pairs.forEach(p => { byRow[p.r] = p; });
+      let collisions = 0;
+      const rows = costMatrix.map((row, r) => {
+        const p = byRow[r];
+        const isCol = p && spanHits[p.c] > 1;
+        if (isCol) collisions++;
+        if (p) activeEdges.push({ r, c: p.c, collision: isCol });
+        const cells = row.map((v, c) => {
+          const hit = p && p.c === c;
+          return `<td class="${hit ? (isCol ? 'collision' : 'assigned') : ''}">${v.toFixed(1)}</td>`;
+        }).join('');
+        return `<tr><th>${queries[r]}</th>${cells}<td class="${!p ? 'null-match' : (isCol ? 'collision' : 'assigned')}">${p ? spans[p.c] : '∅'}</td></tr>`;
+      }).join('');
+      tbl.innerHTML = header + rows + '</tbody>';
+      const missed = spanHits.filter(h => h === 0).length;
+      sum.innerHTML = `<strong style="color:var(--high)">Greedy collisions detected!</strong> ${missed > 0 ? `${missed} span(s) left completely unmatched while multiple queries fight over the same easy span.` : `Multiple queries duplicate the same span without a 1-to-1 constraint.`}`;
+    }
+
+    // Draw bipartite SVG
+    const qY = i => 28 + i * 42;
+    const sY = i => 42 + i * 62;
+    let out = '';
+    activeEdges.forEach(e => {
+      const stroke = e.collision ? '#b83227' : '#25557d';
+      const dash = e.collision ? 'stroke-dasharray="5,3"' : '';
+      out += `<line x1="88" y1="${qY(e.r)}" x2="232" y2="${sY(e.c)}" stroke="${stroke}" stroke-width="2.6" ${dash}/>`;
+    });
+    // Edges to null for unmatched queries
+    const matchedRows = new Set(activeEdges.map(e => e.r));
+    queries.forEach((_, r) => {
+      if (!matchedRows.has(r)) {
+        out += `<line x1="88" y1="${qY(r)}" x2="232" y2="205" stroke="#b5bec7" stroke-width="1.5" stroke-dasharray="3,3"/>`;
+      }
+    });
+    queries.forEach((q, r) => {
+      const fill = matchedRows.has(r) ? '#e9f1f7' : '#f3efe8';
+      const stroke = matchedRows.has(r) ? '#25557d' : '#c9c2b6';
+      out += `<rect x="28" y="${qY(r)-14}" width="60" height="28" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`;
+      out += `<text x="58" y="${qY(r)+4}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#1d2024">${q}</text>`;
+    });
+    spans.forEach((s, c) => {
+      const isHit = activeEdges.some(e => e.c === c);
+      const isCol = activeEdges.filter(e => e.c === c).length > 1;
+      const stroke = isCol ? '#b83227' : (isHit ? '#1d7a64' : '#b83227');
+      const fill = isCol ? '#fbe9e7' : (isHit ? '#e5f5f0' : '#fbe9e7');
+      out += `<rect x="232" y="${sY(c)-16}" width="64" height="32" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`;
+      out += `<text x="264" y="${sY(c)+5}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#1d2024">${s}</text>`;
+    });
+    out += `<rect x="232" y="191" width="64" height="26" rx="6" fill="#f3efe8" stroke="#c9c2b6" stroke-width="1.4"/>`;
+    out += `<text x="264" y="208" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" fill="#6c737f">∅ (null)</text>`;
+    svg.innerHTML = out;
+  }
+
+  document.getElementById('btn-hungarian').addEventListener('click', e => {
+    matchMode = 'hungarian';
+    e.target.classList.add('active');
+    document.getElementById('btn-greedy').classList.remove('active');
+    renderMatching();
+  });
+  document.getElementById('btn-greedy').addEventListener('click', e => {
+    matchMode = 'greedy';
+    e.target.classList.add('active');
+    document.getElementById('btn-hungarian').classList.remove('active');
+    renderMatching();
+  });
+  document.getElementById('btn-shuffle').addEventListener('click', () => {
+    costMatrix = queries.map(() => spans.map(() => +(1.0 + Math.random() * 4.2).toFixed(1)));
+    // Encourage at least one easy conflict to illustrate greedy collisions clearly
+    const c = Math.floor(Math.random() * 3);
+    costMatrix[0][c] = +(0.8 + Math.random() * 0.4).toFixed(1);
+    costMatrix[1][c] = +(1.0 + Math.random() * 0.4).toFixed(1);
+    renderMatching();
+  });
+  renderMatching();
+
+  /* ---------------- Section 4: Exact Mixture of Beta Plotter ---------------- */
+  function logGamma(z) {
+    // Lanczos approximation (accurate to ~1e-12 for z > 0)
+    const p = [
+      676.5203681218851, -1259.1392167224028, 771.32342877765313,
+      -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+      9.9843695780195716e-6, 1.5056327351493116e-7
+    ];
+    if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+    z -= 1;
+    let x = 0.99999999999980993;
+    for (let i = 0; i < p.length; i++) x += p[i] / (z + i + 1);
+    const t = z + p.length - 0.5;
+    return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  function betaPdf(u, a, b) {
+    const logB = logGamma(a) + logGamma(b) - logGamma(a + b);
+    return Math.exp((a - 1) * Math.log(u) + (b - 1) * Math.log(1 - u) - logB);
+  }
+
+  const sPi = document.getElementById('s-pi');
+  const sA1 = document.getElementById('s-a1');
+  const sB1 = document.getElementById('s-b1');
+  const sA2 = document.getElementById('s-a2');
+  const sB2 = document.getElementById('s-b2');
+
+  const presets = {
+    confident: { pi: 0.85, a1: 1.5, b1: 11.0, a2: 3.0, b2: 6.0, note: 'Sharp mass near u = 0: verifiers strongly agree the claim is supported.' },
+    unimodal:  { pi: 0.55, a1: 5.5, b1: 5.5,  a2: 4.5, b2: 4.5, note: 'Single bell around 0.50: verifiers report moderate, consensus ambiguity.' },
+    ushape:    { pi: 0.50, a1: 1.2, b1: 8.0,  a2: 8.0, b2: 1.2, note: '<strong>MSE blind spot!</strong> Mean is 0.50 just like the unimodal bell, yet probability splits into two polarized peaks (likely true vs. likely false).' },
+    halluc:    { pi: 0.80, a1: 10.5, b1: 1.4, a2: 5.0, b2: 2.5, note: 'Mass piled near u = 1.0: verifiers consistently contradict or fail to support this span.' }
+  };
+
+  function renderMoB(customNote) {
+    const pi1 = +sPi.value, pi2 = 1 - pi1;
+    const a1 = +sA1.value, b1 = +sB1.value;
+    const a2 = +sA2.value, b2 = +sB2.value;
+
+    document.getElementById('v-pi').textContent = pi1.toFixed(2);
+    document.getElementById('v-a1').textContent = a1.toFixed(1);
+    document.getElementById('v-b1').textContent = b1.toFixed(1);
+    document.getElementById('v-a2').textContent = a2.toFixed(1);
+    document.getElementById('v-b2').textContent = b2.toFixed(1);
+
+    const N = 160;
+    const us = [], y1s = [], y2s = [], yms = [];
+    let maxY = 1.5;
+    for (let i = 1; i < N; i++) {
+      const u = i / N;
+      const y1 = pi1 * betaPdf(u, a1, b1);
+      const y2 = pi2 * betaPdf(u, a2, b2);
+      const ym = y1 + y2;
+      us.push(u); y1s.push(y1); y2s.push(y2); yms.push(ym);
+      if (isFinite(ym) && ym > maxY) maxY = ym;
+    }
+    maxY = Math.min(maxY * 1.12, 10.0);
+
+    // Exact mixture mean and variance
+    const m1 = a1 / (a1 + b1), m2 = a2 / (a2 + b2);
+    const v1 = (a1 * b1) / (((a1 + b1) ** 2) * (a1 + b1 + 1));
+    const v2 = (a2 * b2) / (((a2 + b2) ** 2) * (a2 + b2 + 1));
+    const mean = pi1 * m1 + pi2 * m2;
+    const second = pi1 * (v1 + m1 * m1) + pi2 * (v2 + m2 * m2);
+    const std = Math.sqrt(Math.max(0, second - mean * mean));
+
+    document.getElementById('mob-mean').textContent = mean.toFixed(2);
+    document.getElementById('mob-std').textContent = std.toFixed(2);
+
+    const W = 460, H = 245, pl = 38, pr = 16, pt = 18, pb = 34;
+    const iw = W - pl - pr, ih = H - pt - pb;
+    const xOf = u => pl + u * iw;
+    const yOf = y => pt + ih - (Math.min(y, maxY) / maxY) * ih;
+
+    const toPath = ys => ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${xOf(us[i]).toFixed(1)},${yOf(y).toFixed(1)}`).join(' ');
+    const areaPath = `${toPath(yms)} L${xOf(us[us.length - 1]).toFixed(1)},${pt + ih} L${xOf(us[0]).toFixed(1)},${pt + ih} Z`;
+
+    const svg = document.getElementById('mob-svg');
+    svg.innerHTML = `
+      <rect x="${pl}" y="${pt}" width="${iw}" height="${ih}" fill="#faf8f5" stroke="#e1dcd3"/>
+      <path d="${areaPath}" fill="rgba(37,85,125,0.14)"/>
+      <path d="${toPath(y1s)}" fill="none" stroke="#1d7a64" stroke-width="1.5" stroke-dasharray="4,3"/>
+      <path d="${toPath(y2s)}" fill="none" stroke="#b83227" stroke-width="1.5" stroke-dasharray="4,3"/>
+      <path d="${toPath(yms)}" fill="none" stroke="#25557d" stroke-width="2.6"/>
+      <line x1="${xOf(mean).toFixed(1)}" y1="${pt}" x2="${xOf(mean).toFixed(1)}" y2="${pt + ih}" stroke="#b47318" stroke-width="2" stroke-dasharray="3,3"/>
+      <text x="${xOf(mean).toFixed(1)}" y="${pt - 4}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#b47318" font-weight="700">E[u]=${mean.toFixed(2)}</text>
+      <text x="${pl}" y="${H - 12}" text-anchor="start" font-family="ui-monospace,monospace" font-size="10.5" fill="#6c737f">0.0 (certain)</text>
+      <text x="${pl + iw / 2}" y="${H - 12}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#6c737f">u (uncertainty)</text>
+      <text x="${pl + iw}" y="${H - 12}" text-anchor="end" font-family="ui-monospace,monospace" font-size="10.5" fill="#6c737f">1.0 (uncertain)</text>
+      <text x="${pl - 6}" y="${pt + 10}" text-anchor="end" font-family="ui-monospace,monospace" font-size="10" fill="#6c737f">p(u)</text>
+    `;
+
+    const cap = document.getElementById('mob-caption');
+    if (customNote) {
+      cap.innerHTML = customNote;
+    } else {
+      const shape = std > 0.30 ? 'High spread — likely polarized or very wide uncertainty; do not rely on the mean alone.' : 'Concentrated density — verifiers roughly agree near E[u].';
+      cap.textContent = shape;
+    }
+  }
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = presets[btn.dataset.preset];
+      sPi.value = p.pi; sA1.value = p.a1; sB1.value = p.b1; sA2.value = p.a2; sB2.value = p.b2;
+      renderMoB(p.note);
+    });
+  });
+  [sPi, sA1, sB1, sA2, sB2].forEach(s => s.addEventListener('input', () => {
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+    renderMoB();
+  }));
+  renderMoB(presets.ushape.note);
+
+  /* ---------------- Section 5: Loss Ablation ---------------- */
+  const lossState = { ce: true, iou: true, nll: true, rank: true };
+  const lossMsgs = {
+    ce: '<strong>Without Boundary CE + ∅:</strong> The decoder loses sharp start/end anchors and fails to suppress excess queries with the no-span (<code>∅</code>) class, flooding the output with junk spans.',
+    iou: '<strong>Without Span IoU Loss:</strong> Exact boundary cross-entropy gives zero smooth credit for near-misses. Predicted spans drift by several tokens on longer multi-clause claims.',
+    nll: '<strong>Without Beta NLL Loss:</strong> The Mixture of Beta head has no direct target likelihood against soft labels <code>uₘ*</code>; predicted distributions stop being calibrated on <code>[0, 1]</code>.',
+    rank: '<strong>Without Contrastive Ranking:</strong> Two spans inside the same paragraph can have similar unranked scores, degrading your ability to triage the riskiest claim first.'
+  };
+  function renderAblation() {
+    const off = Object.keys(lossState).filter(k => !lossState[k]);
+    const out = document.getElementById('ablation-out');
+    if (off.length === 0) {
+      out.innerHTML = `<strong style="color:var(--low)">Full SpanUQ Objective Active:</strong> Jointly optimizes exact edges (CE), smooth interval overlap (IoU), calibrated bounded shape (Beta NLL), and relative claim ordering within each response (Contrastive Ranking).`;
+    } else {
+      out.innerHTML = off.map(k => `<p style="margin:0 0 0.45rem;">${lossMsgs[k]}</p>`).join('').replace(/margin:0 0 0\.45rem;">([^<]*)</, 'margin:0 0 0.45rem;">$1<');
+    }
+  }
+  document.querySelectorAll('.loss-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const k = card.dataset.loss;
+      lossState[k] = !lossState[k];
+      card.classList.toggle('on', lossState[k]);
+      card.classList.toggle('off', !lossState[k]);
+      card.querySelector('.pill-state').textContent = lossState[k] ? 'ON' : 'OFF';
+      renderAblation();
+    });
+  });
+  renderAblation();
+
+  /* ---------------- Section 6: Production Simulator & Checklist ---------------- */
+  const envPolicies = {
+    qa: `<strong>Customer QA Bot:</strong> Set moderate <code>M</code> for short answers. Pass spans with low <code>E[u]</code>; auto-cite or soften claims with medium/high <code>uₘ</code>. Monitor ECE weekly as product catalogs change (domain shift).`,
+    bio: `<strong>Biography / Profile Summary:</strong> Entity-heavy claims are prone to <em>confident memorization errors</em> (unknown unknowns). Pair SpanUQ highlighting with retrieval verification on dates, titles, and affiliations—even when <code>E[u]</code> looks low.`,
+    legal: `<strong>Long-Form Legal / Medical Draft:</strong> Increase query capacity <code>M</code> (or chunk long outputs) so late clauses are not truncated. Enable strict IoU deduplication for nested sub-clauses, and route any <strong>high-spread / U-shaped MoB</strong> span directly to human review.`
+  };
+  const envPanel = document.getElementById('env-panel');
+  document.querySelectorAll('[data-env]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-env]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      envPanel.innerHTML = envPolicies[btn.dataset.env];
+    });
+  });
+  envPanel.innerHTML = envPolicies.qa;
+
+  const checks = document.querySelectorAll('#checklist input[type="checkbox"]');
+  const fill = document.getElementById('chk-fill');
+  const chkText = document.getElementById('chk-text');
+  function updateChecks() {
+    const done = [...checks].filter(c => c.checked).length;
+    fill.style.width = `${(done / checks.length) * 100}%`;
+    chkText.textContent = `${done} of ${checks.length} checks completed${done === checks.length ? ' — Ready for staged rollout.' : ''}`;
+  }
+  checks.forEach(c => c.addEventListener('change', updateChecks));
+
+  /* ---------------- Section 7: Quiz ---------------- */
+  document.querySelectorAll('.quiz-q').forEach(q => {
+    const ans = +q.dataset.answer;
+    const opts = q.querySelectorAll('.quiz-opt');
+    const fb = q.querySelector('.quiz-fb');
+    opts.forEach(opt => {
+      opt.addEventListener('click', () => {
+        opts.forEach(o => o.classList.remove('correct', 'wrong'));
+        const idx = +opt.dataset.idx;
+        opt.classList.add(idx === ans ? 'correct' : 'wrong');
+        if (idx !== ans) opts[ans].classList.add('correct');
+        fb.classList.add('show');
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

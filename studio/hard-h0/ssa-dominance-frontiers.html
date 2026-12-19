@@ -1,0 +1,2480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cytron's Algorithm: CFG to Minimal SSA Form</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-alt: #f0f2f6;
+    --ink: #171c26;
+    --ink-muted: #525d70;
+    --ink-faint: #7b879a;
+    --border: #d9dfe8;
+    --border-strong: #bac4d4;
+    --accent: #1d4ed8;
+    --accent-soft: #e8efff;
+    --teal: #0f766e;
+    --teal-soft: #e6f6f4;
+    --amber: #b45309;
+    --amber-soft: #fef3e2;
+    --rose: #be123c;
+    --rose-soft: #ffe8ee;
+    --violet: #6d28d9;
+    --violet-soft: #f2ecff;
+    --green: #15803d;
+    --green-soft: #e8f8ee;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    --radius: 10px;
+    --shadow-sm: 0 1px 2px rgba(23, 28, 38, 0.05);
+    --shadow-md: 0 4px 16px rgba(23, 28, 38, 0.07);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Navigation */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .brand-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a {
+    text-decoration: none;
+    color: var(--ink-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 5px 9px;
+    border-radius: 6px;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-links a:hover, .nav-links a.active {
+    background: var(--surface-alt);
+    color: var(--ink);
+  }
+  .nav-links a.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  /* Main Container */
+  .container {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 36px 24px 80px;
+  }
+
+  /* Hero */
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 36px 40px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 28px;
+  }
+  .hero-kicker {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(26px, 3.2vw, 38px);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+  .hero p.lead {
+    margin: 0 0 22px;
+    font-size: 16.5px;
+    color: var(--ink-muted);
+    max-width: 78ch;
+  }
+  .pipeline-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .pipe-step {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .pipe-step:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .pipe-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 3px;
+  }
+  .pipe-title {
+    font-size: 13.5px;
+    font-weight: 650;
+    margin-bottom: 2px;
+  }
+  .pipe-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* Sections */
+  section.lesson-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 32px 36px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 26px;
+    scroll-margin-top: 72px;
+  }
+  .sec-header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .sec-header h2 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 6px 0 14px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+  pre {
+    margin: 12px 0 16px;
+    padding: 14px 16px;
+    background: #171c26;
+    color: #e6ebf2;
+    border-radius: 9px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+  }
+  pre .kw { color: #7dd3fc; font-weight: 600; }
+  pre .fn { color: #fde68a; }
+  pre .cm { color: #8c9bb0; font-style: italic; }
+  pre .op { color: #f9a8d4; }
+  pre .num { color: #a7f3d0; }
+
+  /* Callouts & Math boxes */
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 16px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 14px;
+  }
+  .callout.amber {
+    border-left-color: var(--amber);
+    background: var(--amber-soft);
+  }
+  .callout.teal {
+    border-left-color: var(--teal);
+    background: var(--teal-soft);
+  }
+  .callout.rose {
+    border-left-color: var(--rose);
+    background: var(--rose-soft);
+  }
+  .callout strong.label {
+    display: block;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 3px;
+  }
+
+  .math-card {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+
+  /* Grid Layouts */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .three-col {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 900px) {
+    .two-col, .three-col { grid-template-columns: 1fr; }
+    .hero, section.lesson-section { padding: 24px 20px; }
+  }
+
+  /* Interactive Workbench Panels */
+  .lab {
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: #fbfcfd;
+    overflow: hidden;
+    margin: 18px 0;
+  }
+  .lab-bar {
+    background: var(--surface-alt);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lab-title {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .lab-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    display: inline-block;
+  }
+  .lab-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .lab-body {
+    padding: 16px;
+  }
+
+  /* Buttons & Select */
+  button, select {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 550;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 5px 11px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  button:hover:not(:disabled) {
+    background: var(--surface-alt);
+    border-color: var(--ink-muted);
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  button.primary:hover:not(:disabled) {
+    background: #1e40af;
+  }
+  button.active-tab {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  button.danger-tab.active-tab {
+    background: var(--rose-soft);
+    border-color: var(--rose);
+    color: var(--rose);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* SVG Diagram Container */
+  .svg-wrap {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .svg-caption {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  svg.graph {
+    width: 100%;
+    height: auto;
+    max-height: 360px;
+    display: block;
+    user-select: none;
+  }
+  svg.graph g.node { cursor: pointer; }
+  svg.graph g.node rect { transition: fill 0.15s, stroke 0.15s, stroke-width 0.15s; }
+  svg.graph g.node:hover rect { stroke-width: 2.4; }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid;
+    display: inline-block;
+  }
+
+  /* Tables */
+  table.data {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin: 10px 0;
+  }
+  table.data th, table.data td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  table.data th {
+    background: var(--surface-alt);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+  table.data td.mono { font-family: var(--font-mono); font-size: 12.2px; }
+  table.data tr.hl-row { background: var(--accent-soft); }
+  table.data tr.clickable { cursor: pointer; }
+  table.data tr.clickable:hover { background: var(--surface-alt); }
+
+  /* Chips & Badges */
+  .chip {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin: 1px 2px 1px 0;
+    border: 1px solid transparent;
+  }
+  .chip-blue { background: var(--accent-soft); color: var(--accent); border-color: #c5d7fe; }
+  .chip-teal { background: var(--teal-soft); color: var(--teal); border-color: #b4e4de; }
+  .chip-amber { background: var(--amber-soft); color: var(--amber); border-color: #f6d5a4; }
+  .chip-rose { background: var(--rose-soft); color: var(--rose); border-color: #f9becd; }
+  .chip-violet { background: var(--violet-soft); color: var(--violet); border-color: #d8c7ff; }
+  .chip-green { background: var(--green-soft); color: var(--green); border-color: #b6e6c8; }
+  .chip-gray { background: var(--surface-alt); color: var(--ink-muted); border-color: var(--border); }
+
+  /* Info Card */
+  .info-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13.5px;
+  }
+  .info-box h4 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* IR Listing */
+  .ir-block {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .ir-block.active-block {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .ir-block.visited-block {
+    border-color: #93c5fd;
+  }
+  .ir-hdr {
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 3px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .ir-line {
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: pre-wrap;
+  }
+  .ir-line.phi-line { color: var(--violet); background: #f9f7ff; }
+  .ir-line.active-line { background: var(--amber-soft); font-weight: 600; }
+  .ir-line.err-line { background: var(--rose-soft); color: var(--rose); font-weight: 600; }
+
+  /* Stack visualization */
+  .stack-col {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: #fff;
+  }
+  .stack-title {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .stack-items {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 4px;
+    min-height: 76px;
+    padding: 6px;
+    background: var(--surface-alt);
+    border-radius: 6px;
+    border: 1px dashed var(--border-strong);
+  }
+  .stack-frame {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: #fff;
+    border: 1px solid var(--border-strong);
+  }
+  .stack-frame.top-frame {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Comparison Cards */
+  .cmp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .cmp-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    background: #fff;
+  }
+  .cmp-card h4 {
+    margin: 0 0 6px;
+    font-size: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .cmp-metric {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-bottom: 6px;
+  }
+
+  /* Verifier Check Cards */
+  .check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    margin-bottom: 7px;
+    background: #fff;
+    font-size: 13px;
+  }
+  .check-row.pass { border-left: 3px solid var(--green); }
+  .check-row.fail { border-left: 3px solid var(--rose); background: #fff7f9; }
+  .check-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .check-badge.pass { background: var(--green-soft); color: var(--green); }
+  .check-badge.fail { background: var(--rose-soft); color: var(--rose); }
+
+  /* Quiz */
+  .quiz-q {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 16px;
+    margin-bottom: 14px;
+    background: #fff;
+  }
+  .quiz-q p.q-stem { font-weight: 600; margin-bottom: 10px; }
+  .quiz-opts { display: grid; gap: 6px; }
+  .quiz-opt {
+    text-align: left;
+    padding: 8px 12px;
+    font-weight: 450;
+    font-size: 13.5px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: #fff;
+  }
+  .quiz-opt.correct { background: var(--green-soft); border-color: var(--green); color: #0f5132; font-weight: 600; }
+  .quiz-opt.wrong { background: var(--rose-soft); border-color: var(--rose); color: #842029; }
+  .quiz-exp {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--surface-alt);
+    font-size: 13px;
+    display: none;
+  }
+  .quiz-exp.show { display: block; }
+
+  .checklist label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    background: #fff;
+    font-size: 13.5px;
+  }
+  .checklist label:hover { background: var(--surface-alt); }
+  .checklist input[type="checkbox"] { margin-top: 3px; }
+  .checklist label.done {
+    background: var(--green-soft);
+    border-color: #b6e6c8;
+  }
+
+  .status-line {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    background: var(--surface-alt);
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--ink-faint);
+    margin-top: 36px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span>Cytron's SSA Algorithm</span>
+      <span class="brand-badge">HIGH DEPTH</span>
+    </div>
+    <nav class="nav-links" id="navLinks">
+      <a href="#s1">1. Why SSA</a>
+      <a href="#s2">2. Dominators</a>
+      <a href="#s3">3. DF(X)</a>
+      <a href="#s4">4. DF+ &amp; Φ</a>
+      <a href="#s5">5. Renaming</a>
+      <a href="#s6">6. Verify &amp; Debug</a>
+      <a href="#s7">7. Exercises</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-kicker">Compiler Design · Middle-End IR Construction</div>
+    <h1>Converting a Control-Flow Graph into Minimal SSA Form</h1>
+    <p class="lead">
+      A complete, executable walkthrough of <strong>Cytron, Ferrante, Rosen, Wegman, and Zadeck (1991)</strong>:
+      computing dominator trees, decomposing dominance frontiers into <code>DF<sub>local</sub></code> and
+      <code>DF<sub>up</sub></code>, iterating <code>DF<sup>+</sup>(S)</code> to place minimal
+      <code>φ</code>-functions, renaming variables in dominator-tree preorder, and verifying the resulting
+      compiler pass with formal SSA invariants.
+    </p>
+
+    <div class="pipeline-strip">
+      <a class="pipe-step" href="#s2">
+        <div class="pipe-num">PASS 01</div>
+        <div class="pipe-title">Dominator Tree</div>
+        <div class="pipe-sub">RPO + <code>idom(n)</code> fixed point</div>
+      </a>
+      <a class="pipe-step" href="#s3">
+        <div class="pipe-num">PASS 02</div>
+        <div class="pipe-title">Dominance Frontier</div>
+        <div class="pipe-sub"><code>DF_local(X) ∪ DF_up(X)</code></div>
+      </a>
+      <a class="pipe-step" href="#s4">
+        <div class="pipe-num">PASS 03</div>
+        <div class="pipe-title">Iterated DF<sup>+</sup>(S)</div>
+        <div class="pipe-sub">Worklist minimal <code>φ</code>-insertion</div>
+      </a>
+      <a class="pipe-step" href="#s5">
+        <div class="pipe-num">PASS 04</div>
+        <div class="pipe-title">DT Renaming</div>
+        <div class="pipe-sub">Preorder DFS + version stacks</div>
+      </a>
+      <a class="pipe-step" href="#s6">
+        <div class="pipe-num">PASS 05</div>
+        <div class="pipe-title">SSA Verifier</div>
+        <div class="pipe-sub">Invariant checks &amp; bug triage</div>
+      </a>
+    </div>
+  </section>
+
+  <!-- SECTION 1 -->
+  <section class="lesson-section" id="s1">
+    <div class="sec-header">
+      <span class="sec-num">01</span>
+      <h2>First Principles: Why SSA Form Exists</h2>
+    </div>
+
+    <p>
+      In a conventional three-address IR, a variable name such as <code>x</code> denotes a <em>mutable storage location</em>,
+      not a value. When a basic block reads <code>x</code>, that read might observe any of several definitions depending
+      on which control-flow path executed. A compiler therefore needs explicit <strong>def-use chains</strong> to answer
+      even simple questions (constant propagation, dead-code elimination, GVN, loop-invariant code motion).
+    </p>
+    <p>
+      In general, if a variable has <em>D</em> definitions and <em>U</em> uses, the def-use graph can have size
+      <code>O(D · U)</code> per variable. Worse, updating those chains after a transformation requires re-running global
+      reaching-definitions analysis.
+    </p>
+
+    <div class="math-card">
+      <strong>SSA Invariants (Two-Part Contract):</strong><br>
+      1. <strong>Static Single Assignment:</strong> Every variable name <code>v<sub>k</sub></code> is defined syntactically at most once in the program.<br>
+      2. <strong>Dominance Property:</strong> For every non-<code>φ</code> use of <code>v<sub>k</sub></code> in block <code>B</code>, the block defining <code>v<sub>k</sub></code> dominates <code>B</code>.
+         For a <code>φ</code> operand <code>[v<sub>k</sub>, P]</code> in block <code>B</code>, the block defining <code>v<sub>k</sub></code> dominates predecessor <code>P</code> (not necessarily <code>B</code>).
+    </div>
+
+    <p>
+      Because every use now names a <em>unique</em> defining instruction, def-use chains collapse to linear size <code>O(N)</code>
+      for non-<code>φ</code> uses, and dataflow facts attach directly to value names instead of to <code>(program point, variable)</code> pairs.
+    </p>
+
+    <h3>Why Can't We Place <code>φ</code>-Functions Naively?</h3>
+    <p>
+      At any join block (a block with ≥ 2 predecessors), different values of a variable may arrive along different incoming edges.
+      A <strong><code>φ</code>-function</strong> <code>v<sub>new</sub> = φ(v<sub>1</sub> [P<sub>1</sub>], v<sub>2</sub> [P<sub>2</sub>], …)</code>
+      selects the value corresponding to the edge actually taken to enter the block.
+    </p>
+
+    <div class="cmp-grid">
+      <div class="cmp-card">
+        <h4>Non-SSA IR <span class="chip chip-gray">Baseline</span></h4>
+        <div class="cmp-metric">Def-use: O(D·U) · φ count: 0</div>
+        <p style="font-size:13px;margin:0;">Multiple assignments overwrite <code>x</code>. Analyses must track reaching definitions at every program point.</p>
+      </div>
+      <div class="cmp-card">
+        <h4>Naive SSA <span class="chip chip-amber">Wasteful</span></h4>
+        <div class="cmp-metric">Every join block × every variable</div>
+        <p style="font-size:13px;margin:0;">Places <code>φ</code> even for variables never reassigned along diverging paths or completely dead after the join. Blows up IR size.</p>
+      </div>
+      <div class="cmp-card">
+        <h4>Minimal SSA <span class="chip chip-blue">Cytron DF<sup>+</sup></span></h4>
+        <div class="cmp-metric">Only at DF<sup>+</sup>(Defs(v))</div>
+        <p style="font-size:13px;margin:0;">Places the <em>minimum</em> number of <code>φ</code>s required by CFG structure alone (ignoring liveness). Standard baseline of Cytron's algorithm.</p>
+      </div>
+      <div class="cmp-card">
+        <h4>Pruned SSA <span class="chip chip-teal">Minimal + Live</span></h4>
+        <div class="cmp-metric">DF<sup>+</sup>(Defs(v)) ∩ LiveIn(B)</div>
+        <p style="font-size:13px;margin:0;">Filters out dead <code>φ</code>s where <code>v</code> is not live-in at the join block. Used in practice by LLVM/GCC/V8.</p>
+      </div>
+    </div>
+
+    <div class="callout teal">
+      <strong class="label">Running Example Convention</strong>
+      Throughout this lesson, our default CFG is an 8-block <strong>Loop + Diamond</strong> (<code>B0</code> entry → <code>B1</code> loop header → <code>B2</code> split → <code>B3/B4</code> branches → <code>B5</code> inner join → <code>B6</code> latch → back-edge to <code>B1</code>, or exit to <code>B7</code>).
+      Notice how <code>x</code> is defined in <code>{B0, B3, B4}</code>, <code>i</code> in <code>{B0, B6}</code>, and <code>y</code> only in <code>{B5}</code>.
+      Every table, SVG diagram, and trace below is computed live in JavaScript directly from the CFG graph definition.
+    </div>
+  </section>
+
+  <!-- SECTION 2 -->
+  <section class="lesson-section" id="s2">
+    <div class="sec-header">
+      <span class="sec-num">02</span>
+      <h2>Dominators &amp; Immediate Dominators (<code>dom</code>, <code>idom</code>)</h2>
+    </div>
+
+    <p>
+      Let <code>G = (V, E, Entry)</code> be a reducible or irreducible CFG where every node in <code>V</code> is reachable from <code>Entry</code>.
+    </p>
+    <ul>
+      <li><strong>Dominates (<code>a dom b</code>):</strong> Every path from <code>Entry</code> to <code>b</code> passes through <code>a</code>. Reflexive (<code>a dom a</code>), transitive, and antisymmetric.</li>
+      <li><strong>Strictly dominates (<code>a sdom b</code>):</strong> <code>a dom b</code> and <code>a ≠ b</code>.</li>
+      <li><strong>Immediate dominator (<code>idom(b)</code>):</strong> For any <code>b ≠ Entry</code>, the unique node <code>d</code> such that <code>d sdom b</code> and there is no <code>w</code> with <code>d sdom w</code> and <code>w sdom b</code>.</li>
+    </ul>
+
+    <p>
+      Because every path from <code>Entry</code> to <code>b</code> must pass through all dominators of <code>b</code> in the exact same total order,
+      <code>idom(b)</code> is guaranteed to be <strong>unique</strong>. The edges <code>{ (idom(b), b) | b ≠ Entry }</code> therefore form a
+      spanning tree rooted at <code>Entry</code>: the <strong>dominator tree</strong> <code>T<sub>dom</sub></code>.
+    </p>
+
+    <h3>Computing <code>idom</code>: Cooper–Harvey–Kennedy (2001)</h3>
+    <p>
+      While Lengauer–Tarjan achieves <code>O(E · α(E, V))</code> worst-case complexity, most production compilers (including LLVM and
+      V8) use or pair it with the <strong>engineered iterative algorithm</strong> by Cooper, Harvey, and Kennedy. It stores only a single
+      <code>idom[]</code> array instead of bit-vectors, visits blocks in <strong>reverse postorder (RPO)</strong>, and computes the
+      intersection of two dominator sets by walking two "fingers" upward in the tree:
+    </p>
+
+<pre><span class="kw">function</span> <span class="fn">computeIdom</span>(CFG):
+  rpo <span class="op">←</span> reversePostorder(CFG.entry)
+  idom[Entry] <span class="op">←</span> Entry
+  <span class="kw">repeat</span>
+    changed <span class="op">←</span> <span class="num">false</span>
+    <span class="kw">for each</span> b <span class="kw">in</span> rpo <span class="kw">excluding</span> Entry:
+      newIdom <span class="op">←</span> first processed predecessor of b
+      <span class="kw">for each</span> p <span class="kw">in</span> Pred(b) <span class="kw">where</span> idom[p] is defined:
+        newIdom <span class="op">←</span> <span class="fn">intersect</span>(p, newIdom)
+      <span class="kw">if</span> idom[b] ≠ newIdom:
+        idom[b] <span class="op">←</span> newIdom; changed <span class="op">←</span> <span class="num">true</span>
+  <span class="kw">until not</span> changed
+
+<span class="kw">function</span> <span class="fn">intersect</span>(b1, b2):        <span class="cm">// lowest common ancestor in current T_dom</span>
+  f1 <span class="op">←</span> b1; f2 <span class="op">←</span> b2
+  <span class="kw">while</span> f1 ≠ f2:
+    <span class="kw">while</span> rpoIndex[f1] &gt; rpoIndex[f2]: f1 <span class="op">←</span> idom[f1]
+    <span class="kw">while</span> rpoIndex[f2] &gt; rpoIndex[f1]: f2 <span class="op">←</span> idom[f2]
+  <span class="kw">return</span> f1</pre>
+
+    <div class="callout amber">
+      <strong class="label">Hidden Assumption to Check</strong>
+      If a CFG contains <strong>unreachable blocks</strong>, naive <code>computeIdom</code> leaves them with <code>idom[u] = undefined</code>.
+      In a real compiler pass, either run unreachable-block elimination first or skip every block with no RPO index during both
+      <code>DF</code> computation and renaming.
+    </div>
+
+    <!-- INTERACTIVE LAB 1: CFG + DOMINATOR TREE -->
+    <div class="lab">
+      <div class="lab-bar">
+        <div class="lab-title"><span class="lab-dot"></span> Interactive CFG &amp; Dominator Tree Explorer</div>
+        <div class="lab-controls">
+          <label for="presetSelect" style="font-size:12px;color:var(--ink-muted);">CFG Preset:</label>
+          <select id="presetSelect">
+            <option value="loopDiamond">Loop + Diamond (Default)</option>
+            <option value="diamond">Simple If-Else Diamond</option>
+            <option value="nestedLoop">Nested Loops</option>
+            <option value="chained">Multi-Step DF+ Chain</option>
+          </select>
+          <button id="chkStepBtn">Step RPO Iteration</button>
+          <button id="chkResetBtn">Show Final</button>
+        </div>
+      </div>
+      <div class="lab-body">
+        <div id="domStatus" class="status-line">Click any node in either graph to inspect Dom(X), SDom(X), idom(X), and its dominated subtree.</div>
+        <div class="two-col">
+          <div class="svg-wrap">
+            <div class="svg-caption">Control-Flow Graph (CFG)</div>
+            <svg id="cfgSvgDom" class="graph" viewBox="0 0 420 340"></svg>
+          </div>
+          <div class="svg-wrap">
+            <div class="svg-caption">Dominator Tree (T<sub>dom</sub>)</div>
+            <svg id="domTreeSvg" class="graph" viewBox="0 0 420 340"></svg>
+          </div>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch" style="background:#e8efff;border-color:#1d4ed8;"></span> Selected node X</div>
+          <div class="legend-item"><span class="swatch" style="background:#e6f6f4;border-color:#0f766e;"></span> Strictly dominated by X</div>
+          <div class="legend-item"><span class="swatch" style="background:#fef3e2;border-color:#b45309;"></span> Strict dominators of X (ancestors)</div>
+          <div class="legend-item"><span class="swatch" style="background:#ffffff;border-color:#94a3b8;"></span> Other reachable blocks</div>
+        </div>
+
+        <div id="domInspector" class="info-box" style="margin-top:14px;"></div>
+
+        <table class="data" id="domTable" style="margin-top:12px;">
+          <thead>
+            <tr><th>Block</th><th>RPO #</th><th>Pred(B)</th><th>idom(B)</th><th>Dom(B)</th><th>Children in T<sub>dom</sub></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3 -->
+  <section class="lesson-section" id="s3">
+    <div class="sec-header">
+      <span class="sec-num">03</span>
+      <h2>Dominance Frontiers <code>DF(X)</code></h2>
+    </div>
+
+    <p>
+      The intuition behind a dominance frontier is exact:
+      <strong><code>DF(X)</code> is the set of blocks where <code>X</code>'s dominance <em>just stops</em>.</strong>
+      If block <code>X</code> contains a definition <code>v = ...</code>, that definition is guaranteed to reach every block strictly
+      dominated by <code>X</code> without competing with any other branch. The first places where a path from <code>X</code> can merge
+      with a path that bypassed <code>X</code> are precisely the blocks in <code>DF(X)</code>.
+    </p>
+
+    <div class="math-card">
+      <strong>Formal Definition:</strong><br>
+      Y ∈ DF(X)  &nbsp;⟺&nbsp;  (∃ P ∈ Pred(Y) : X dom P)  ∧  ¬(X sdom Y)
+    </div>
+
+    <p>
+      Notice the asymmetry between <code>dom</code> and <code>sdom</code>: a block <code>X</code> is allowed to be in its own
+      dominance frontier (<code>X ∈ DF(X)</code>). That happens whenever a loop body dominated by <code>X</code> has a back-edge
+      to <code>X</code>! In our default CFG, <code>B1 dom B6</code>, <code>B6 ∈ Pred(B1)</code>, and <code>¬(B1 sdom B1)</code>,
+      so <code>B1 ∈ DF(B1)</code>.
+    </p>
+
+    <h3>Cytron's Decomposition: <code>DF<sub>local</sub></code> and <code>DF<sub>up</sub></code></h3>
+    <p>
+      Rather than checking every pair <code>(X, Y)</code> directly, Cytron et al. split <code>DF(X)</code> into two disjoint sources
+      computed in a single bottom-up traversal of the dominator tree:
+    </p>
+    <ul>
+      <li>
+        <strong><code>DF<sub>local</sub>(X)</code></strong> — CFG successors of <code>X</code> itself that <code>X</code> does not strictly dominate:
+        <code>{ Y ∈ Succ(X) | idom(Y) ≠ X }</code>.
+      </li>
+      <li>
+        <strong><code>DF<sub>up</sub>(Z)</code></strong> — Elements of a dominator-tree child <code>Z</code>'s frontier that <code>X = idom(Z)</code> does not strictly dominate:
+        <code>{ Y ∈ DF(Z) | idom(Y) ≠ X }</code>.
+      </li>
+    </ul>
+
+    <div class="math-card">
+      DF(X) = DF<sub>local</sub>(X) ∪ ⋃<sub>Z ∈ DomChildren(X)</sub> { Y ∈ DF(Z) | idom(Y) ≠ X }
+    </div>
+
+    <p>
+      Alternatively, the compact <strong>join-point runner</strong> algorithm walks straight up from every predecessor <code>p</code> of
+      every join block <code>b</code> (<code>|Pred(b)| ≥ 2</code>) until it hits <code>idom(b)</code>:
+    </p>
+<pre><span class="kw">for each</span> block b <span class="kw">in</span> CFG:
+  <span class="kw">if</span> |Pred(b)| ≥ <span class="num">2</span>:
+    <span class="kw">for each</span> p <span class="kw">in</span> Pred(b):
+      runner <span class="op">←</span> p
+      <span class="kw">while</span> runner ≠ idom[b]:
+        DF[runner].add(b)
+        runner <span class="op">←</span> idom[runner]</pre>
+    <p>
+      Both algorithms produce the exact same set <code>DF(X)</code>. Verify why: every node <code>runner</code> strictly between
+      <code>p</code> and <code>idom[b]</code> (including <code>p</code> itself, excluding <code>idom[b]</code>) dominates <code>p</code>
+      but cannot strictly dominate <code>b</code>.
+    </p>
+
+    <!-- INTERACTIVE LAB 2: DF INSPECTOR -->
+    <div class="lab">
+      <div class="lab-bar">
+        <div class="lab-title"><span class="lab-dot" style="background:var(--rose);"></span> Interactive Dominance Frontier Inspector</div>
+        <div class="lab-controls">
+          <span style="font-size:12px;color:var(--ink-muted);">Click a node in the graph or a row in the table to inspect DF(X).</span>
+        </div>
+      </div>
+      <div class="lab-body">
+        <div class="two-col">
+          <div class="svg-wrap">
+            <div class="svg-caption">Dominance Boundary &amp; Frontier Edges</div>
+            <svg id="dfSvg" class="graph" viewBox="0 0 420 340"></svg>
+            <div class="legend">
+              <div class="legend-item"><span class="swatch" style="background:#e8efff;border-color:#1d4ed8;"></span> X</div>
+              <div class="legend-item"><span class="swatch" style="background:#e6f6f4;border-color:#0f766e;"></span> Dom(X)</div>
+              <div class="legend-item"><span class="swatch" style="background:#ffe8ee;border-color:#be123c;"></span> Y ∈ DF(X)</div>
+            </div>
+          </div>
+          <div>
+            <div id="dfDetailBox" class="info-box" style="margin-bottom:10px;"></div>
+            <table class="data" id="dfTable">
+              <thead>
+                <tr><th>X</th><th>DF<sub>local</sub>(X)</th><th>DF<sub>up</sub>(X)</th><th>DF(X)</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4 -->
+  <section class="lesson-section" id="s4">
+    <div class="sec-header">
+      <span class="sec-num">04</span>
+      <h2>Iterated Dominance Frontiers <code>DF<sup>+</sup>(S)</code> &amp; Minimal <code>φ</code>-Placement</h2>
+    </div>
+
+    <p>
+      Suppose variable <code>x</code> is defined in set of blocks <code>S = Defs(x)</code>. Placing a <code>φ</code>-function for
+      <code>x</code> at every block in <code>DF(S)</code> solves the first round of joins — <strong>but each inserted <code>φ</code>-function
+      is itself a new definition of <code>x</code>!</strong>
+    </p>
+    <p>
+      In our default CFG, <code>Defs(x) = {B0, B3, B4}</code>:
+    </p>
+    <ul>
+      <li><strong>Round 1:</strong> <code>DF(B3) = {B5}</code> and <code>DF(B4) = {B5}</code>. We insert <code>x = φ(x, x)</code> in <code>B5</code>.</li>
+      <li><strong>Round 2:</strong> Because <code>B5</code> now defines <code>x</code>, we must also inspect <code>DF(B5) = {B1}</code>! We insert <code>x = φ(x, x)</code> in the loop header <code>B1</code>.</li>
+      <li><strong>Round 3:</strong> <code>DF(B1) = {B1}</code>, which already has a <code>φ</code> for <code>x</code>. Fixed point reached.</li>
+    </ul>
+
+    <div class="math-card">
+      DF<sub>1</sub>(S) = DF(S), &nbsp;&nbsp; DF<sub>i+1</sub>(S) = DF(S ∪ DF<sub>i</sub>(S)), &nbsp;&nbsp; DF<sup>+</sup>(S) = lim<sub>i→∞</sub> DF<sub>i</sub>(S)
+    </div>
+
+    <h3>Worklist Algorithm with <code>hasAlready</code> and <code>everOnWork</code></h3>
+    <p>
+      Cytron et al. run a single worklist loop per variable (using stamp integers so arrays are not cleared between variables):
+    </p>
+<pre><span class="kw">for each</span> variable v <span class="kw">in</span> Globals(CFG):
+  worklist <span class="op">←</span> Defs(v)
+  everOnWork <span class="op">←</span> <span class="fn">copy</span>(Defs(v))
+  hasPhi <span class="op">←</span> ∅
+  <span class="kw">while</span> worklist ≠ ∅:
+    X <span class="op">←</span> worklist.<span class="fn">pop</span>()
+    <span class="kw">for each</span> Y <span class="kw">in</span> DF[X]:
+      <span class="kw">if</span> Y ∉ hasPhi:
+        <span class="kw">if</span> mode == MINIMAL <span class="kw">or</span> v ∈ LiveIn[Y]:   <span class="cm">// Pruned SSA check</span>
+          <span class="fn">insertPhi</span>(Y, v)
+        hasPhi.add(Y)
+        <span class="kw">if</span> Y ∉ everOnWork:
+          everOnWork.add(Y)
+          worklist.<span class="fn">push</span>(Y)</pre>
+
+    <div class="callout">
+      <strong class="label">Minimal vs Pruned SSA on Variable <code>y</code></strong>
+      In the default CFG, <code>y</code> is assigned only inside <code>B5</code> (<code>y = x * 2</code>) and never read outside <code>B5</code>.
+      <strong>Minimal SSA</strong> ignores liveness and places a dead <code>y = φ(undef [B0], y [B6])</code> in <code>B1</code> because <code>B1 ∈ DF(B5)</code>.
+      <strong>Pruned SSA</strong> computes <code>LiveIn</code> first, discovers <code>y ∉ LiveIn[B1]</code>, and omits that dead <code>φ</code>.
+      (A third variant, <strong>Semi-Pruned SSA</strong>, avoids full liveness analysis by simply skipping any variable that is never live across a basic-block boundary.)
+    </div>
+
+    <!-- INTERACTIVE LAB 3: DF+ WORKLIST STEPPER -->
+    <div class="lab">
+      <div class="lab-bar">
+        <div class="lab-title"><span class="lab-dot" style="background:var(--violet);"></span> Interactive DF<sup>+</sup> Worklist &amp; Φ-Placement Stepper</div>
+        <div class="lab-controls">
+          <label for="phiVarSelect" style="font-size:12px;color:var(--ink-muted);">Variable:</label>
+          <select id="phiVarSelect"></select>
+          <button id="modeMinimalBtn" class="active-tab">Minimal SSA</button>
+          <button id="modePrunedBtn">Pruned SSA</button>
+          <button id="phiPrevBtn">◀ Prev</button>
+          <button id="phiNextBtn" class="primary">Next ▶</button>
+          <button id="phiEndBtn">End</button>
+        </div>
+      </div>
+      <div class="lab-body">
+        <div id="phiStatus" class="status-line"></div>
+        <div class="two-col">
+          <div class="svg-wrap">
+            <div class="svg-caption">CFG with Placed Φ-Functions</div>
+            <svg id="phiSvg" class="graph" viewBox="0 0 420 340"></svg>
+          </div>
+          <div>
+            <div class="info-box" style="margin-bottom:10px;">
+              <h4>Worklist State</h4>
+              <div style="display:grid;gap:6px;font-size:13px;">
+                <div><strong>Initial Defs(v):</strong> <span id="wlDefs"></span></div>
+                <div><strong>Current Worklist:</strong> <span id="wlQueue"></span></div>
+                <div><strong>everOnWork:</strong> <span id="wlEver"></span></div>
+                <div><strong>hasPhi (Minimal):</strong> <span id="wlHas"></span></div>
+                <div><strong>Emitted Φ (Active Mode):</strong> <span id="wlEmitted"></span></div>
+                <div><strong>LiveIn(B) containing v:</strong> <span id="wlLive"></span></div>
+              </div>
+            </div>
+            <div class="info-box">
+              <h4>Trace Log</h4>
+              <div id="wlLog" style="font-family:var(--font-mono);font-size:12px;max-height:170px;overflow-y:auto;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5 -->
+  <section class="lesson-section" id="s5">
+    <div class="sec-header">
+      <span class="sec-num">05</span>
+      <h2>Dominator-Tree Variable Renaming</h2>
+    </div>
+
+    <p>
+      Once all <code>φ</code>-functions are inserted, we must assign every definition a unique version <code>v<sub>0</sub>, v<sub>1</sub>, v<sub>2</sub>, …</code>
+      and rewrite every use to reference the unique dominating definition that reaches it.
+    </p>
+    <p>
+      <strong>Why must we traverse the dominator tree (preorder DFS) instead of the CFG?</strong>
+      When <code>Rename(B)</code> begins, the top of <code>Stack[v]</code> must hold the most recent definition of <code>v</code> along the path
+      from <code>Entry</code> to <code>B</code> in <code>T<sub>dom</sub></code>. Because every block that strictly dominates <code>B</code> is an
+      ancestor of <code>B</code> in <code>T<sub>dom</sub></code>, preorder DFS guarantees that:
+    </p>
+    <ol>
+      <li>Every strict dominator has already pushed its versions onto <code>Stack[v]</code>.</li>
+      <li>No sibling branch (which does <em>not</em> dominate <code>B</code>) has leaked any version onto <code>Stack[v]</code> — because sibling subtrees pop every version they pushed before returning!</li>
+    </ol>
+
+<pre><span class="kw">function</span> <span class="fn">rename</span>(B):
+  pushed <span class="op">←</span> []
+
+  <span class="cm">// 1. Assign fresh version to every φ destination in B</span>
+  <span class="kw">for each</span> (v = φ(...)) <span class="kw">in</span> B:
+    v_new <span class="op">←</span> <span class="fn">newName</span>(v); Stack[v].push(v_new); pushed.push(v)
+
+  <span class="cm">// 2. Rewrite ordinary instructions top-to-bottom</span>
+  <span class="kw">for each</span> stmt <span class="kw">in</span> B (non-φ):
+    <span class="kw">for each</span> use u <span class="kw">in</span> stmt.rhs:
+      replace u with Stack[u].top()        <span class="cm">// or undef if stack empty</span>
+    <span class="kw">if</span> stmt defines v:
+      v_new <span class="op">←</span> <span class="fn">newName</span>(v); Stack[v].push(v_new); pushed.push(v)
+
+  <span class="cm">// 3. Patch φ operands in every CFG successor S for incoming edge (B → S)</span>
+  <span class="kw">for each</span> S <span class="kw">in</span> Succ(B):
+    <span class="kw">for each</span> (v = φ(...)) <span class="kw">in</span> S:
+      phi.setOperand(B, Stack[v].empty ? <span class="num">undef</span> : Stack[v].top())
+
+  <span class="cm">// 4. Recurse on dominator-tree children, then unwind stack</span>
+  <span class="kw">for each</span> C <span class="kw">in</span> DomChildren(B):
+    <span class="fn">rename</span>(C)
+
+  <span class="kw">for each</span> v <span class="kw">in</span> pushed:
+    Stack[v].pop()</pre>
+
+    <div class="callout amber">
+      <strong class="label">Critical Edge &amp; Parallel Copy Subtlety</strong>
+      All <code>φ</code>-functions at the top of a block execute <strong>simultaneously</strong> (parallel copy semantics) when crossing an
+      incoming edge <code>(B → S)</code>. If you ever convert SSA <em>back</em> to machine code, naive sequential copies can cause the
+      <strong>lost-copy</strong> or <strong>swap problem</strong> (e.g., <code>a = φ(b, …); b = φ(a, …)</code>). Splitting critical edges
+      and using a parallel-copy sequentializer (with a temporary register for cycles) prevents that bug.
+    </div>
+
+    <!-- INTERACTIVE LAB 4: RENAME SIMULATOR -->
+    <div class="lab">
+      <div class="lab-bar">
+        <div class="lab-title"><span class="lab-dot" style="background:var(--teal);"></span> Interactive Dominator-Tree Renaming Simulator</div>
+        <div class="lab-controls">
+          <button id="renResetBtn">⏮ Reset</button>
+          <button id="renPrevBtn">◀ Step Back</button>
+          <button id="renNextBtn" class="primary">Step ▶</button>
+          <button id="renPlayBtn">▶ Auto-Play</button>
+          <button id="renEndBtn">Finish</button>
+        </div>
+      </div>
+      <div class="lab-body">
+        <div id="renStatus" class="status-line"></div>
+        <div class="two-col" style="grid-template-columns: 1.05fr 1fr;">
+          <div>
+            <div class="svg-wrap" style="margin-bottom:12px;">
+              <div class="svg-caption">Dominator Tree Preorder Traversal</div>
+              <svg id="renTreeSvg" class="graph" viewBox="0 0 420 270"></svg>
+            </div>
+            <div class="info-box">
+              <h4>Live Version Stacks (<code>Stack[v]</code>) &amp; Counters</h4>
+              <div id="renStacks" class="three-col" style="margin-top:8px;"></div>
+            </div>
+          </div>
+          <div>
+            <div class="info-box" style="max-height:460px;overflow-y:auto;">
+              <h4>Live IR Being Rewritten (<span id="renModeLabel">Minimal SSA</span>)</h4>
+              <div id="renIR"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6 -->
+  <section class="lesson-section" id="s6">
+    <div class="sec-header">
+      <span class="sec-num">06</span>
+      <h2>Compiler-Pass Debugging &amp; SSA Verification Procedure</h2>
+    </div>
+
+    <p>
+      Bugs in SSA construction rarely crash immediately — they manifest dozens of passes later as miscompiled loops,
+      wrong phi operands, or mysterious crashes in GVN / register allocation. A production compiler must run a
+      <strong>dedicated SSA Verifier</strong> directly after construction.
+    </p>
+
+    <h3>Formal SSA Verifier Invariants</h3>
+    <ol>
+      <li><strong>Single Definition:</strong> Maintain a map <code>DefBlock[v]</code>. Every SSA name is assigned at most once across all reachable blocks.</li>
+      <li><strong>Non-<code>φ</code> Use Dominance:</strong> For every non-<code>φ</code> instruction in block <code>B</code> using <code>v</code>, check <code>DefBlock[v] dom B</code>. If <code>DefBlock[v] == B</code>, verify the definition appears <em>strictly before</em> the use in block order.</li>
+      <li><strong><code>φ</code> Operand Dominance:</strong> For every <code>[v, P]</code> operand of a <code>φ</code> in block <code>B</code>, check <code>DefBlock[v] dom P</code> (NOT <code>DefBlock[v] dom B</code>!).</li>
+      <li><strong><code>φ</code> Position &amp; Predecessor Bijection:</strong> All <code>φ</code>s appear contiguously at the top of <code>B</code>, and the set of incoming labels equals <code>Pred(B)</code> with no duplicates or missing edges.</li>
+      <li><strong>Complete Stack Unwind:</strong> After <code>rename(Entry)</code> returns, every <code>Stack[v]</code> must be empty (assert <code>stack.size() == 0</code>).</li>
+    </ol>
+
+    <!-- INTERACTIVE LAB 5: BUG HUNT & SSA VERIFIER -->
+    <div class="lab">
+      <div class="lab-bar">
+        <div class="lab-title"><span class="lab-dot" style="background:var(--rose);"></span> Interactive SSA Verifier &amp; Bug Hunt Lab</div>
+        <div class="lab-controls" id="bugButtons">
+          <button data-bug="clean" class="active-tab">Clean SSA ✓</button>
+          <button data-bug="noPop" class="danger-tab">Bug 1: Missing Pop (B3)</button>
+          <button data-bug="noDfPlus" class="danger-tab">Bug 2: Skipped DF+ (B1)</button>
+          <button data-bug="badPred" class="danger-tab">Bug 3: Wrong Φ Pred (B1)</button>
+          <button data-bug="swappedPhi" class="danger-tab">Bug 4: Swapped Φ (B5)</button>
+        </div>
+      </div>
+      <div class="lab-body">
+        <div id="bugDesc" class="status-line"></div>
+        <div class="two-col">
+          <div>
+            <h4 style="margin:0 0 8px;font-size:13px;font-family:var(--font-mono);color:var(--ink-muted);text-transform:uppercase;">Verifier Checks</h4>
+            <div id="verifierResults"></div>
+          </div>
+          <div>
+            <h4 style="margin:0 0 8px;font-size:13px;font-family:var(--font-mono);color:var(--ink-muted);text-transform:uppercase;">SSA IR Under Inspection</h4>
+            <div id="bugIR" style="max-height:390px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>5-Step Debugging Checklist When SSA Construction Fails</h3>
+    <div class="checklist" id="debugChecklist">
+      <label><input type="checkbox"> <span><strong>1. Isolate a minimal CFG:</strong> Reduce the failing function until it has ≤ 8 blocks. Check for unreachable blocks or self-loops first.</span></label>
+      <label><input type="checkbox"> <span><strong>2. Verify RPO &amp; <code>idom</code>:</strong> Dump <code>rpoIndex[B]</code> and <code>idom[B]</code>. Confirm <code>idom[Entry] = Entry</code> and that walking <code>idom</code> from every reachable block terminates at <code>Entry</code> without cycles.</span></label>
+      <label><input type="checkbox"> <span><strong>3. Cross-check <code>DF(X)</code> and <code>DF<sup>+</sup>(S)</code>:</strong> Compare your fast algorithm against the naive definition <code>(∃P∈Pred(Y): X dom P) ∧ ¬(X sdom Y)</code>. Specifically verify loop headers satisfy <code>H ∈ DF(H)</code>.</span></label>
+      <label><input type="checkbox"> <span><strong>4. Trace <code>Stack[v]</code> push/pop counts:</strong> Assert the number of pops exiting <code>rename(B)</code> equals the number of pushes inside <code>B</code>, and verify every stack is empty after returning from <code>Entry</code>.</span></label>
+      <label><input type="checkbox"> <span><strong>5. Run the formal verifier:</strong> Check single-def, non-<code>φ</code> dominance, <code>φ</code> predecessor-edge dominance, and predecessor-label bijection before allowing any optimization pass to consume the IR.</span></label>
+    </div>
+  </section>
+
+  <!-- SECTION 7 -->
+  <section class="lesson-section" id="s7">
+    <div class="sec-header">
+      <span class="sec-num">07</span>
+      <h2>Quick Knowledge Check</h2>
+    </div>
+    <p id="quizScore" style="font-family:var(--font-mono);font-size:13px;color:var(--ink-muted);">Score: 0 / 5 answered correctly</p>
+    <div id="quizContainer"></div>
+  </section>
+
+  <footer>
+    Standalone Compiler Design Lesson · Cytron et al. (1991) SSA Construction · All graphs, tables, simulations, and verifier checks are computed live in-browser.
+  </footer>
+</main>
+
+<script>
+// =========================================================================
+// 1. CFG PRESETS (Real, mathematically verified graphs)
+// =========================================================================
+const PRESETS = {
+  loopDiamond: {
+    name: "Loop + Diamond",
+    entry: "B0",
+    nodes: [
+      { id: "B0", label: "B0", role: "Entry",  x: 210, y: 28,  stmts: [{ lhs: "x", rhs: "0", uses: [] }, { lhs: "i", rhs: "0", uses: [] }] },
+      { id: "B1", label: "B1", role: "Header", x: 210, y: 92,  stmts: [{ lhs: null, rhs: "if (i < n) → B2 else B7", uses: ["i"] }] },
+      { id: "B2", label: "B2", role: "Split",  x: 145, y: 156, stmts: [{ lhs: null, rhs: "if (p) → B3 else B4", uses: [] }] },
+      { id: "B3", label: "B3", role: "Then",   x: 75,  y: 216, stmts: [{ lhs: "x", rhs: "x + 1", uses: ["x"] }] },
+      { id: "B4", label: "B4", role: "Else",   x: 215, y: 216, stmts: [{ lhs: "x", rhs: "x + 2", uses: ["x"] }] },
+      { id: "B5", label: "B5", role: "Join",   x: 145, y: 274, stmts: [{ lhs: "y", rhs: "x * 2", uses: ["x"] }] },
+      { id: "B6", label: "B6", role: "Latch",  x: 25,  y: 162, stmts: [{ lhs: "i", rhs: "i + 1", uses: ["i"] }] },
+      { id: "B7", label: "B7", role: "Exit",   x: 350, y: 156, stmts: [{ lhs: null, rhs: "return x", uses: ["x"] }] }
+    ],
+    edges: [
+      ["B0", "B1"], ["B1", "B2"], ["B1", "B7"],
+      ["B2", "B3"], ["B2", "B4"], ["B3", "B5"],
+      ["B4", "B5"], ["B5", "B6"], ["B6", "B1"]
+    ],
+    vars: ["x", "i", "y"]
+  },
+  diamond: {
+    name: "If-Else Diamond",
+    entry: "B0",
+    nodes: [
+      { id: "B0", label: "B0", role: "Entry", x: 210, y: 40,  stmts: [{ lhs: "x", rhs: "1", uses: [] }, { lhs: "y", rhs: "0", uses: [] }] },
+      { id: "B1", label: "B1", role: "Then",  x: 110, y: 145, stmts: [{ lhs: "x", rhs: "x + 5", uses: ["x"] }] },
+      { id: "B2", label: "B2", role: "Else",  x: 310, y: 145, stmts: [{ lhs: "y", rhs: "x * 2", uses: ["x"] }] },
+      { id: "B3", label: "B3", role: "Join",  x: 210, y: 250, stmts: [{ lhs: null, rhs: "return x + y", uses: ["x", "y"] }] }
+    ],
+    edges: [["B0", "B1"], ["B0", "B2"], ["B1", "B3"], ["B2", "B3"]],
+    vars: ["x", "y"]
+  },
+  nestedLoop: {
+    name: "Nested Loops",
+    entry: "B0",
+    nodes: [
+      { id: "B0", label: "B0", role: "Entry",  x: 210, y: 30,  stmts: [{ lhs: "s", rhs: "0", uses: [] }, { lhs: "i", rhs: "0", uses: [] }] },
+      { id: "B1", label: "B1", role: "OuterH", x: 210, y: 92,  stmts: [{ lhs: "j", rhs: "0", uses: [] }] },
+      { id: "B2", label: "B2", role: "InnerH", x: 165, y: 160, stmts: [{ lhs: null, rhs: "if (j < m) → B3 else B4", uses: ["j"] }] },
+      { id: "B3", label: "B3", role: "InnerB", x: 85,  y: 230, stmts: [{ lhs: "s", rhs: "s + j", uses: ["s", "j"] }, { lhs: "j", rhs: "j + 1", uses: ["j"] }] },
+      { id: "B4", label: "B4", role: "OuterL", x: 250, y: 230, stmts: [{ lhs: "i", rhs: "i + 1", uses: ["i"] }] },
+      { id: "B5", label: "B5", role: "Exit",   x: 345, y: 160, stmts: [{ lhs: null, rhs: "return s", uses: ["s"] }] }
+    ],
+    edges: [
+      ["B0", "B1"], ["B1", "B2"], ["B1", "B5"],
+      ["B2", "B3"], ["B3", "B2"], ["B2", "B4"], ["B4", "B1"]
+    ],
+    vars: ["s", "i", "j"]
+  },
+  chained: {
+    name: "Multi-Step DF+ Chain",
+    entry: "B0",
+    nodes: [
+      { id: "B0", label: "B0", role: "Entry", x: 210, y: 30,  stmts: [{ lhs: "x", rhs: "0", uses: [] }] },
+      { id: "B1", label: "B1", role: "Left",  x: 115, y: 98,  stmts: [{ lhs: "x", rhs: "1", uses: [] }] },
+      { id: "B2", label: "B2", role: "Right", x: 305, y: 98,  stmts: [{ lhs: "x", rhs: "2", uses: [] }] },
+      { id: "B3", label: "B3", role: "Join1", x: 115, y: 175, stmts: [{ lhs: null, rhs: "if (q) → B4 else B5", uses: ["x"] }] },
+      { id: "B4", label: "B4", role: "Mid",   x: 210, y: 235, stmts: [{ lhs: null, rhs: "nop", uses: [] }] },
+      { id: "B5", label: "B5", role: "Join2", x: 305, y: 280, stmts: [{ lhs: null, rhs: "return x", uses: ["x"] }] }
+    ],
+    edges: [
+      ["B0", "B1"], ["B0", "B2"],
+      ["B1", "B3"], ["B2", "B3"],
+      ["B3", "B4"], ["B3", "B5"],
+      ["B4", "B5"], ["B2", "B5"]
+    ],
+    vars: ["x"]
+  }
+};
+
+// =========================================================================
+// 2. CORE COMPILER ALGORITHMS (Live Execution Engine)
+// =========================================================================
+function analyzeCFG(preset) {
+  const nodes = preset.nodes;
+  const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const preds = {};
+  const succs = {};
+  for (const n of nodes) { preds[n.id] = []; succs[n.id] = []; }
+  for (const [u, v] of preset.edges) {
+    succs[u].push(v);
+    preds[v].push(u);
+  }
+
+  // RPO (Reverse Postorder)
+  const visited = new Set();
+  const postorder = [];
+  function dfs(u) {
+    visited.add(u);
+    for (const v of succs[u]) if (!visited.has(v)) dfs(v);
+    postorder.push(u);
+  }
+  dfs(preset.entry);
+  const rpo = [...postorder].reverse();
+  const rpoIdx = {};
+  rpo.forEach((id, i) => rpoIdx[id] = i);
+
+  // Cooper-Harvey-Kennedy idom with snapshot history
+  const idom = {};
+  idom[preset.entry] = preset.entry;
+  const idomHistory = [{ iter: 0, msg: `Initialize idom[${preset.entry}] = ${preset.entry}`, idom: { ...idom } }];
+
+  function intersect(b1, b2) {
+    let f1 = b1, f2 = b2;
+    let guard = 0;
+    while (f1 !== f2 && guard++ < 50) {
+      while (rpoIdx[f1] > rpoIdx[f2]) f1 = idom[f1];
+      while (rpoIdx[f2] > rpoIdx[f1]) f2 = idom[f2];
+    }
+    return f1;
+  }
+
+  let changed = true, iter = 0;
+  while (changed && iter < 20) {
+    changed = false; iter++;
+    const updates = [];
+    for (const b of rpo) {
+      if (b === preset.entry) continue;
+      let newIdom = null;
+      for (const p of preds[b]) {
+        if (idom[p] !== undefined) {
+          newIdom = newIdom === null ? p : intersect(p, newIdom);
+        }
+      }
+      if (newIdom !== null && idom[b] !== newIdom) {
+        idom[b] = newIdom;
+        changed = true;
+        updates.push(`${b} ← ${newIdom}`);
+      }
+    }
+    idomHistory.push({
+      iter,
+      msg: updates.length ? `Pass ${iter}: updated ${updates.join(", ")}` : `Pass ${iter}: converged (no changes)`,
+      idom: { ...idom }
+    });
+  }
+
+  // Dominator tree children
+  const domChildren = {};
+  for (const n of nodes) domChildren[n.id] = [];
+  for (const b of rpo) {
+    if (b !== preset.entry) domChildren[idom[b]].push(b);
+  }
+
+  // Full Dom(X) sets
+  const doms = {};
+  for (const b of rpo) {
+    const s = new Set([b]);
+    let cur = b;
+    while (cur !== preset.entry) {
+      cur = idom[cur];
+      s.add(cur);
+    }
+    doms[b] = s;
+  }
+  const dominates = (a, b) => doms[b].has(a);
+  const sdom = (a, b) => a !== b && doms[b].has(a);
+
+  // Compute DF_local, DF_up, DF bottom-up
+  const dfLocal = {}, dfUp = {}, df = {};
+  for (const n of nodes) {
+    dfLocal[n.id] = new Set();
+    dfUp[n.id] = new Set();
+    df[n.id] = new Set();
+  }
+  const dfWitness = {}; // key: "X->Y" => reason string
+  function computeDF(x) {
+    for (const y of succs[x]) {
+      if (idom[y] !== x) {
+        dfLocal[x].add(y);
+        df[x].add(y);
+        dfWitness[`${x}->${y}`] = `DF_local: edge ${x}→${y}, idom(${y})=${idom[y]} ≠ ${x}`;
+      }
+    }
+    for (const z of domChildren[x]) {
+      computeDF(z);
+      for (const y of df[z]) {
+        if (idom[y] !== x) {
+          dfUp[x].add(y);
+          df[x].add(y);
+          if (!dfWitness[`${x}->${y}`]) {
+            dfWitness[`${x}->${y}`] = `DF_up: passed from child ${z} (idom(${y})=${idom[y]} ≠ ${x})`;
+          }
+        }
+      }
+    }
+  }
+  computeDF(preset.entry);
+
+  // Liveness (LiveIn / LiveOut per block, backward dataflow)
+  const useSet = {}, defSet = {}, liveIn = {}, liveOut = {};
+  for (const n of nodes) {
+    useSet[n.id] = new Set();
+    defSet[n.id] = new Set();
+    liveIn[n.id] = new Set();
+    liveOut[n.id] = new Set();
+    for (const st of n.stmts) {
+      for (const u of st.uses) {
+        if (!defSet[n.id].has(u)) useSet[n.id].add(u);
+      }
+      if (st.lhs) defSet[n.id].add(st.lhs);
+    }
+  }
+  let liveChanged = true;
+  while (liveChanged) {
+    liveChanged = false;
+    for (const b of postorder) {
+      const out = new Set();
+      for (const s of succs[b]) for (const v of liveIn[s]) out.add(v);
+      const inn = new Set(useSet[b]);
+      for (const v of out) if (!defSet[b].has(v)) inn.add(v);
+      if (inn.size !== liveIn[b].size || out.size !== liveOut[b].size ||
+          [...inn].some(v => !liveIn[b].has(v)) || [...out].some(v => !liveOut[b].has(v))) {
+        liveIn[b] = inn;
+        liveOut[b] = out;
+        liveChanged = true;
+      }
+    }
+  }
+
+  // Defs(v)
+  const defsOf = {};
+  for (const v of preset.vars) defsOf[v] = [];
+  for (const n of nodes) {
+    const seen = new Set();
+    for (const st of n.stmts) {
+      if (st.lhs && !seen.has(st.lhs)) {
+        defsOf[st.lhs].push(n.id);
+        seen.add(st.lhs);
+      }
+    }
+  }
+
+  // Layout dominator tree nicely
+  const domPos = {};
+  const depth = {};
+  function calcDepth(u, d) {
+    depth[u] = d;
+    for (const c of domChildren[u]) calcDepth(c, d + 1);
+  }
+  calcDepth(preset.entry, 0);
+  const maxDepth = Math.max(1, ...Object.values(depth));
+  const leaves = [];
+  function countLeaves(u) {
+    if (!domChildren[u].length) return [u];
+    const arr = [];
+    for (const c of domChildren[u]) arr.push(...countLeaves(c));
+    return arr;
+  }
+  const allLeaves = countLeaves(preset.entry);
+  const leafX = {};
+  allLeaves.forEach((id, i) => {
+    leafX[id] = allLeaves.length === 1 ? 210 : 50 + (i * 320) / (allLeaves.length - 1);
+  });
+  function assignDomPos(u) {
+    const y = 36 + (depth[u] / maxDepth) * 230;
+    if (!domChildren[u].length) {
+      domPos[u] = { x: leafX[u], y };
+    } else {
+      for (const c of domChildren[u]) assignDomPos(c);
+      const xs = domChildren[u].map(c => domPos[c].x);
+      domPos[u] = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y };
+    }
+  }
+  assignDomPos(preset.entry);
+
+  return {
+    preset, nodes, nodeMap, preds, succs, rpo, rpoIdx,
+    idom, idomHistory, domChildren, doms, dominates, sdom,
+    dfLocal, dfUp, df, dfWitness, liveIn, liveOut, defsOf, domPos
+  };
+}
+
+// Compute DF+ worklist steps for one variable
+function computePhiSteps(A, variable, mode) {
+  const initDefs = [...A.defsOf[variable]];
+  const work = [...initDefs];
+  const everOnWork = new Set(initDefs);
+  const hasPhi = new Set();
+  const emitted = new Set();
+  const steps = [];
+  const log = [];
+
+  const liveBlocks = A.nodes.filter(n => A.liveIn[n.id].has(variable)).map(n => n.id);
+  const snap = (msg, activeX = null, targetY = null) => {
+    if (msg) log.push(msg);
+    steps.push({
+      msg: msg || `Init worklist = Defs(${variable}) = {${initDefs.join(", ")}}`,
+      activeX, targetY,
+      work: [...work],
+      everOnWork: new Set(everOnWork),
+      hasPhi: new Set(hasPhi),
+      emitted: new Set(emitted),
+      log: [...log]
+    });
+  };
+  snap();
+
+  while (work.length > 0) {
+    const x = work.shift();
+    const frontier = [...A.df[x]];
+    if (frontier.length === 0) {
+      snap(`Pop ${x}: DF(${x}) = ∅`, x, null);
+      continue;
+    }
+    snap(`Pop ${x}: inspect DF(${x}) = {${frontier.join(", ")}}`, x, null);
+    for (const y of frontier) {
+      if (!hasPhi.has(y)) {
+        hasPhi.add(y);
+        const live = A.liveIn[y].has(variable);
+        let note = "";
+        if (mode === "minimal" || live) {
+          emitted.add(y);
+          note = `→ PLACE ${variable} = φ(...) in ${y}` + (mode === "pruned" ? ` (${variable} ∈ LiveIn[${y}])` : "");
+        } else {
+          note = `→ PRUNE ${y} (${variable} ∉ LiveIn[${y}], dead φ skipped)`;
+        }
+        if (!everOnWork.has(y)) {
+          everOnWork.add(y);
+          work.push(y);
+          note += `; push ${y} to worklist`;
+        }
+        snap(`  ${x} ⇒ ${y} ∈ DF(${x}) ${note}`, x, y);
+      } else {
+        snap(`  ${x} ⇒ ${y} already in hasPhi, skip`, x, y);
+      }
+    }
+  }
+  snap(`Worklist empty! Fixed point DF⁺(${variable}) = {${[...hasPhi].join(", ")}}`, null, null);
+  return { steps, initDefs, liveBlocks, emittedFinal: emitted, hasPhiFinal: hasPhi };
+}
+
+// Compute all phi placements across all variables
+function computeAllPhis(A, mode) {
+  const phis = {};
+  for (const n of A.nodes) phis[n.id] = [];
+  for (const v of A.preset.vars) {
+    const res = computePhiSteps(A, v, mode);
+    for (const b of res.emittedFinal) phis[b].push(v);
+  }
+  return phis;
+}
+
+// Compute Dominator-Tree Renaming Trace
+function computeRenameTrace(A, mode) {
+  const phisByBlock = computeAllPhis(A, mode);
+  const counter = {};
+  const stack = {};
+  for (const v of A.preset.vars) { counter[v] = 0; stack[v] = []; }
+
+  // Working IR state
+  const ir = {};
+  for (const n of A.nodes) {
+    ir[n.id] = {
+      phis: phisByBlock[n.id].map(v => ({
+        var: v,
+        defName: null,
+        args: Object.fromEntries(A.preds[n.id].map(p => [p, null]))
+      })),
+      stmts: n.stmts.map(st => ({ ...st, defName: null, rendered: st.lhs ? `${st.lhs} = ${st.rhs}` : st.rhs }))
+    };
+  }
+
+  const cloneIR = () => JSON.parse(JSON.stringify(ir));
+  const cloneStacks = () => Object.fromEntries(Object.entries(stack).map(([k, v]) => [k, [...v]]));
+  const cloneCounter = () => ({ ...counter });
+  const visited = new Set();
+  const callStack = [];
+  const frames = [];
+
+  const record = (msg, activeBlock, activeKind, activeIdx = -1) => {
+    frames.push({
+      msg, activeBlock, activeKind, activeIdx,
+      visited: new Set(visited),
+      callStack: [...callStack],
+      stacks: cloneStacks(),
+      counter: cloneCounter(),
+      ir: cloneIR()
+    });
+  };
+
+  const newName = (v) => `${v}${counter[v]++}`;
+  const topName = (v) => stack[v].length ? stack[v][stack[v].length - 1] : "undef";
+
+  record(`Start rename(${A.preset.entry}) in dominator-tree preorder. All stacks empty.`, null, null);
+
+  function rename(b) {
+    visited.add(b);
+    callStack.push(b);
+    const pushed = [];
+    record(`Enter ${b} (DT call stack: ${callStack.join(" → ")})`, b, "enter");
+
+    // 1. Phi destinations
+    ir[b].phis.forEach((phi, idx) => {
+      const name = newName(phi.var);
+      phi.defName = name;
+      stack[phi.var].push(name);
+      pushed.push(phi.var);
+      record(`[${b}] Allocate φ result: push ${name} onto Stack[${phi.var}]`, b, "phi", idx);
+    });
+
+    // 2. Statements
+    ir[b].stmts.forEach((st, idx) => {
+      let rhsText = st.rhs;
+      for (const u of st.uses) {
+        const rep = topName(u);
+        rhsText = rhsText.replace(new RegExp(`\\b${u}\\b`, "g"), rep);
+      }
+      if (st.lhs) {
+        const name = newName(st.lhs);
+        st.defName = name;
+        st.rendered = `${name} = ${rhsText}`;
+        stack[st.lhs].push(name);
+        pushed.push(st.lhs);
+        record(`[${b}] Rewrite stmt: ${st.rendered} (push ${name})`, b, "stmt", idx);
+      } else {
+        st.rendered = rhsText;
+        record(`[${b}] Rewrite use: ${st.rendered}`, b, "stmt", idx);
+      }
+    });
+
+    // 3. Patch successor phi operands
+    for (const s of A.succs[b]) {
+      ir[s].phis.forEach((phi) => {
+        const val = topName(phi.var);
+        phi.args[b] = val;
+        record(`[${b} → ${s}] Patch φ for ${phi.var} in ${s}: [${val}, ${b}]`, b, "patch");
+      });
+    }
+
+    // 4. Recurse on dom children
+    for (const c of A.domChildren[b]) {
+      rename(c);
+    }
+
+    // 5. Pop
+    if (pushed.length) {
+      const poppedNames = [];
+      for (let i = pushed.length - 1; i >= 0; i--) {
+        const v = pushed[i];
+        poppedNames.push(stack[v].pop());
+      }
+      record(`Exit ${b}: pop [${poppedNames.join(", ")}] to restore parent scope`, b, "pop");
+    } else {
+      record(`Exit ${b}: nothing pushed, return to parent`, b, "pop");
+    }
+    callStack.pop();
+  }
+
+  rename(A.preset.entry);
+  record(`Done! All stacks empty. SSA renaming complete.`, null, "done");
+  return frames;
+}
+
+// =========================================================================
+// 3. SVG DRAWING HELPERS
+// =========================================================================
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+function drawMarkerDefs(svg, idSuffix) {
+  const defs = svgEl("defs");
+  const colors = {
+    gray: "#8c9bb0",
+    blue: "#1d4ed8",
+    rose: "#be123c",
+    teal: "#0f766e"
+  };
+  for (const [name, color] of Object.entries(colors)) {
+    const m = svgEl("marker", {
+      id: `arr-${name}-${idSuffix}`,
+      viewBox: "0 0 10 10",
+      refX: "9", refY: "5",
+      markerWidth: "6", markerHeight: "6",
+      orient: "auto-start-reverse"
+    });
+    m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+    defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+}
+
+function drawEdge(svg, p1, p2, opts = {}) {
+  const { color = "#8c9bb0", width = 1.6, dash = "", marker = "gray", suffix = "x", curve = 0 } = opts;
+  const dx = p2.x - p1.x, dy = p2.y - p1.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const rStart = 20, rEnd = 22;
+  const sx = p1.x + (dx / dist) * rStart;
+  const sy = p1.y + (dy / dist) * rStart;
+  const ex = p2.x - (dx / dist) * rEnd;
+  const ey = p2.y - (dy / dist) * rEnd;
+
+  let d;
+  if (curve !== 0) {
+    const mx = (sx + ex) / 2 - (dy / dist) * curve;
+    const my = (sy + ey) / 2 + (dx / dist) * curve;
+    d = `M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}`;
+  } else {
+    d = `M ${sx} ${sy} L ${ex} ${ey}`;
+  }
+  const attrs = {
+    d, fill: "none", stroke: color, "stroke-width": width,
+    "marker-end": `url(#arr-${marker}-${suffix})`
+  };
+  if (dash) attrs["stroke-dasharray"] = dash;
+  svg.appendChild(svgEl("path", attrs));
+}
+
+function renderGraph(svgId, nodes, edges, posFn, opts = {}) {
+  const svg = document.getElementById(svgId);
+  svg.innerHTML = "";
+  const suffix = svgId;
+  drawMarkerDefs(svg, suffix);
+
+  const nodeStyleFn = opts.nodeStyle || (() => ({ fill: "#fff", stroke: "#94a3b8", text: "#171c26" }));
+  const edgeStyleFn = opts.edgeStyle || (() => ({ color: "#8c9bb0", width: 1.5, marker: "gray", curve: 0 }));
+  const badgeFn = opts.badge || (() => null);
+
+  for (const [u, v] of edges) {
+    const es = edgeStyleFn(u, v);
+    // Slight curve for back-edges (where v is higher than u)
+    const p1 = posFn(u), p2 = posFn(v);
+    let curve = es.curve || 0;
+    if (curve === 0 && p2.y < p1.y - 10) curve = p1.x < 120 ? -24 : 26;
+    drawEdge(svg, p1, p2, { ...es, curve, suffix });
+  }
+
+  for (const n of nodes) {
+    const p = posFn(n.id);
+    const st = nodeStyleFn(n.id);
+    const g = svgEl("g", { class: "node", transform: `translate(${p.x}, ${p.y})` });
+    g.appendChild(svgEl("rect", {
+      x: -24, y: -16, width: 48, height: 32, rx: 7,
+      fill: st.fill, stroke: st.stroke, "stroke-width": st.sw || 1.8
+    }));
+    const t1 = svgEl("text", {
+      x: 0, y: 1, "text-anchor": "middle", "dominant-baseline": "middle",
+      "font-family": "var(--font-mono)", "font-size": "12", "font-weight": "700",
+      fill: st.text || "#171c26"
+    });
+    t1.textContent = n.label;
+    g.appendChild(t1);
+
+    const t2 = svgEl("text", {
+      x: 0, y: 26, "text-anchor": "middle",
+      "font-family": "var(--font-sans)", "font-size": "9.5", "font-weight": "500",
+      fill: "#64748b"
+    });
+    t2.textContent = n.role;
+    g.appendChild(t2);
+
+    const badge = badgeFn(n.id);
+    if (badge) {
+      g.appendChild(svgEl("rect", {
+        x: 13, y: -23, width: 22, height: 15, rx: 4,
+        fill: badge.bg || "#6d28d9", stroke: "#fff", "stroke-width": 1.2
+      }));
+      const bt = svgEl("text", {
+        x: 24, y: -15, "text-anchor": "middle", "dominant-baseline": "middle",
+        "font-family": "var(--font-mono)", "font-size": "9", "font-weight": "700", fill: "#fff"
+      });
+      bt.textContent = badge.text;
+      g.appendChild(bt);
+    }
+
+    if (opts.onClick) {
+      g.addEventListener("click", () => opts.onClick(n.id));
+    }
+    svg.appendChild(g);
+  }
+}
+
+// =========================================================================
+// 4. GLOBAL INTERACTIVE STATE
+// =========================================================================
+let state = {
+  presetKey: "loopDiamond",
+  selectedNode: "B1",
+  dfSelected: "B3",
+  idomStep: -1, // -1 means final
+  phiVar: "x",
+  phiMode: "minimal",
+  phiStep: 0,
+  renStep: 0,
+  renTimer: null,
+  bugKey: "clean"
+};
+let A = null;
+let phiData = null;
+let renFrames = null;
+
+function rebuildAll() {
+  A = analyzeCFG(PRESETS[state.presetKey]);
+  if (!A.nodeMap[state.selectedNode]) state.selectedNode = A.preset.entry;
+  if (!A.nodeMap[state.dfSelected]) state.dfSelected = A.preset.nodes[Math.min(1, A.preset.nodes.length - 1)].id;
+  if (!A.preset.vars.includes(state.phiVar)) state.phiVar = A.preset.vars[0];
+  state.idomStep = -1;
+
+  // Populate variable selector
+  const varSel = document.getElementById("phiVarSelect");
+  varSel.innerHTML = A.preset.vars.map(v => `<option value="${v}">${v}</option>`).join("");
+  varSel.value = state.phiVar;
+
+  phiData = computePhiSteps(A, state.phiVar, state.phiMode);
+  state.phiStep = 0;
+
+  stopAutoPlay();
+  renFrames = computeRenameTrace(A, state.phiMode);
+  state.renStep = 0;
+
+  renderDomSection();
+  renderDFSection();
+  renderPhiSection();
+  renderRenameSection();
+}
+
+// --- Section 2: Dominators ---
+function renderDomSection() {
+  const X = state.selectedNode;
+  const activeHist = state.idomStep >= 0 ? A.idomHistory[state.idomStep] : A.idomHistory[A.idomHistory.length - 1];
+  const curIdom = activeHist.idom;
+
+  const statusEl = document.getElementById("domStatus");
+  statusEl.textContent = state.idomStep >= 0
+    ? `Cooper-Harvey-Kennedy ${activeHist.msg}  (Step ${state.idomStep + 1} / ${A.idomHistory.length})`
+    : `Final Dominator Tree for "${A.preset.name}" · Click any node to inspect Dom(X), SDom(X), and idom(X).`;
+
+  const nodeStyle = (id) => {
+    if (id === X) return { fill: "#e8efff", stroke: "#1d4ed8", sw: 2.5, text: "#1e3a8a" };
+    if (A.sdom(X, id)) return { fill: "#e6f6f4", stroke: "#0f766e", sw: 2, text: "#115e59" };
+    if (A.sdom(id, X)) return { fill: "#fef3e2", stroke: "#b45309", sw: 2, text: "#92400e" };
+    return { fill: "#ffffff", stroke: "#94a3b8", sw: 1.6, text: "#171c26" };
+  };
+
+  renderGraph("cfgSvgDom", A.nodes, A.preset.edges, id => A.nodeMap[id], {
+    nodeStyle,
+    onClick: (id) => { state.selectedNode = id; renderDomSection(); }
+  });
+
+  const treeEdges = A.nodes
+    .filter(n => n.id !== A.preset.entry && curIdom[n.id])
+    .map(n => [curIdom[n.id], n.id]);
+
+  renderGraph("domTreeSvg", A.nodes, treeEdges, id => A.domPos[id], {
+    nodeStyle,
+    edgeStyle: (u, v) => (A.dominates(X, u) && A.dominates(X, v))
+      ? { color: "#0f766e", width: 2.2, marker: "teal" }
+      : { color: "#64748b", width: 1.7, marker: "gray" },
+    onClick: (id) => { state.selectedNode = id; renderDomSection(); }
+  });
+
+  const sdomList = A.nodes.filter(n => A.sdom(X, n.id)).map(n => n.id);
+  const ancList = A.nodes.filter(n => A.sdom(n.id, X)).map(n => n.id);
+  document.getElementById("domInspector").innerHTML = `
+    <h4>Selected Node: ${X} (${A.nodeMap[X].role})</h4>
+    <div style="display:flex;flex-wrap:wrap;gap:18px;font-size:13px;">
+      <div><strong>idom(${X}):</strong> <span class="chip chip-amber">${X === A.preset.entry ? "none (root)" : A.idom[X]}</span></div>
+      <div><strong>Dom(${X}) (ancestors + self):</strong> ${[...ancList, X].map(b => `<span class="chip chip-blue">${b}</span>`).join("")}</div>
+      <div><strong>Strictly Dominates:</strong> ${sdomList.length ? sdomList.map(b => `<span class="chip chip-teal">${b}</span>`).join("") : '<span class="chip chip-gray">∅</span>'}</div>
+    </div>
+  `;
+
+  const tbody = document.querySelector("#domTable tbody");
+  tbody.innerHTML = A.rpo.map(b => `
+    <tr class="clickable ${b === X ? "hl-row" : ""}" data-id="${b}">
+      <td class="mono"><strong>${b}</strong></td>
+      <td class="mono">${A.rpoIdx[b]}</td>
+      <td class="mono">{${A.preds[b].join(", ")}}</td>
+      <td class="mono">${b === A.preset.entry ? "—" : (curIdom[b] || "?")}</td>
+      <td class="mono">{${[...A.doms[b]].sort().join(", ")}}</td>
+      <td class="mono">{${A.domChildren[b].join(", ")}}</td>
+    </tr>
+  `).join("");
+  tbody.querySelectorAll("tr").forEach(tr => {
+    tr.addEventListener("click", () => { state.selectedNode = tr.dataset.id; renderDomSection(); });
+  });
+}
+
+// --- Section 3: Dominance Frontiers ---
+function renderDFSection() {
+  const X = state.dfSelected;
+  const dfSet = A.df[X];
+
+  renderGraph("dfSvg", A.nodes, A.preset.edges, id => A.nodeMap[id], {
+    nodeStyle: (id) => {
+      if (id === X && dfSet.has(id)) return { fill: "#ffe8ee", stroke: "#1d4ed8", sw: 2.8, text: "#be123c" };
+      if (id === X) return { fill: "#e8efff", stroke: "#1d4ed8", sw: 2.5, text: "#1e3a8a" };
+      if (dfSet.has(id)) return { fill: "#ffe8ee", stroke: "#be123c", sw: 2.4, text: "#9f1239" };
+      if (A.dominates(X, id)) return { fill: "#e6f6f4", stroke: "#0f766e", sw: 2, text: "#115e59" };
+      return { fill: "#ffffff", stroke: "#94a3b8", sw: 1.5, text: "#171c26" };
+    },
+    edgeStyle: (u, v) => {
+      if (A.dominates(X, u) && dfSet.has(v)) {
+        return { color: "#be123c", width: 2.5, marker: "rose" };
+      }
+      return { color: "#94a3b8", width: 1.4, marker: "gray" };
+    },
+    badge: (id) => dfSet.has(id) ? { text: "DF", bg: "#be123c" } : null,
+    onClick: (id) => { state.dfSelected = id; renderDFSection(); }
+  });
+
+  const reasons = [...dfSet].map(y => `<li><code>${y}</code> — ${A.dfWitness[`${X}->${y}`]}</li>`).join("");
+  document.getElementById("dfDetailBox").innerHTML = `
+    <h4>DF(${X}) = {${[...dfSet].join(", ") || "∅"}}</h4>
+    ${dfSet.size
+      ? `<ul style="margin:4px 0 0;padding-left:18px;font-size:12.8px;">${reasons}</ul>`
+      : `<p style="margin:0;font-size:13px;color:var(--ink-muted);">Every CFG edge leaving ${X}'s dominated region stays inside it (or ${X} has no outgoing edges).</p>`}
+  `;
+
+  const tbody = document.querySelector("#dfTable tbody");
+  tbody.innerHTML = A.nodes.map(n => {
+    const id = n.id;
+    return `
+      <tr class="clickable ${id === X ? "hl-row" : ""}" data-id="${id}">
+        <td class="mono"><strong>${id}</strong></td>
+        <td class="mono">${A.dfLocal[id].size ? `{${[...A.dfLocal[id]].join(", ")}}` : "∅"}</td>
+        <td class="mono">${A.dfUp[id].size ? `{${[...A.dfUp[id]].join(", ")}}` : "∅"}</td>
+        <td class="mono"><strong>${A.df[id].size ? `{${[...A.df[id]].join(", ")}}` : "∅"}</strong></td>
+      </tr>
+    `;
+  }).join("");
+  tbody.querySelectorAll("tr").forEach(tr => {
+    tr.addEventListener("click", () => { state.dfSelected = tr.dataset.id; renderDFSection(); });
+  });
+}
+
+// --- Section 4: DF+ Worklist ---
+function renderPhiSection() {
+  const s = phiData.steps[state.phiStep];
+  document.getElementById("phiStatus").textContent = `Step ${state.phiStep + 1} / ${phiData.steps.length}: ${s.msg}`;
+  document.getElementById("phiPrevBtn").disabled = state.phiStep === 0;
+  document.getElementById("phiNextBtn").disabled = state.phiStep === phiData.steps.length - 1;
+
+  const chips = (arr, cls) => arr.length ? arr.map(x => `<span class="chip ${cls}">${x}</span>`).join("") : `<span class="chip chip-gray">∅</span>`;
+  document.getElementById("wlDefs").innerHTML = chips(phiData.initDefs, "chip-teal");
+  document.getElementById("wlQueue").innerHTML = chips(s.work, "chip-amber");
+  document.getElementById("wlEver").innerHTML = chips([...s.everOnWork], "chip-gray");
+  document.getElementById("wlHas").innerHTML = chips([...s.hasPhi], "chip-blue");
+  document.getElementById("wlEmitted").innerHTML = chips([...s.emitted], "chip-violet");
+  document.getElementById("wlLive").innerHTML = chips(phiData.liveBlocks, "chip-green");
+  document.getElementById("wlLog").innerHTML = s.log.map(line => `<div>${line}</div>`).join("");
+
+  renderGraph("phiSvg", A.nodes, A.preset.edges, id => A.nodeMap[id], {
+    nodeStyle: (id) => {
+      if (id === s.targetY) return { fill: "#f2ecff", stroke: "#6d28d9", sw: 2.6, text: "#4c1d95" };
+      if (id === s.activeX) return { fill: "#fef3e2", stroke: "#b45309", sw: 2.5, text: "#92400e" };
+      if (s.emitted.has(id)) return { fill: "#f2ecff", stroke: "#6d28d9", sw: 2.2, text: "#5b21b6" };
+      if (phiData.initDefs.includes(id)) return { fill: "#e6f6f4", stroke: "#0f766e", sw: 2, text: "#115e59" };
+      return { fill: "#ffffff", stroke: "#94a3b8", sw: 1.5, text: "#171c26" };
+    },
+    badge: (id) => {
+      if (s.emitted.has(id)) return { text: "φ", bg: "#6d28d9" };
+      if (s.hasPhi.has(id) && state.phiMode === "pruned") return { text: "×", bg: "#64748b" };
+      if (phiData.initDefs.includes(id)) return { text: "D", bg: "#0f766e" };
+      return null;
+    }
+  });
+}
+
+// --- Section 5: Renaming Simulator ---
+function renderRenameSection() {
+  const f = renFrames[state.renStep];
+  document.getElementById("renStatus").textContent = `Step ${state.renStep + 1} / ${renFrames.length}: ${f.msg}`;
+  document.getElementById("renModeLabel").textContent = state.phiMode === "minimal" ? "Minimal SSA" : "Pruned SSA";
+  document.getElementById("renPrevBtn").disabled = state.renStep === 0;
+  document.getElementById("renNextBtn").disabled = state.renStep === renFrames.length - 1;
+
+  const treeEdges = A.nodes
+    .filter(n => n.id !== A.preset.entry)
+    .map(n => [A.idom[n.id], n.id]);
+
+  renderGraph("renTreeSvg", A.nodes, treeEdges, id => ({ x: A.domPos[id].x, y: A.domPos[id].y * 0.8 + 10 }), {
+    nodeStyle: (id) => {
+      if (id === f.activeBlock) return { fill: "#fef3e2", stroke: "#b45309", sw: 2.6, text: "#92400e" };
+      if (f.callStack.includes(id)) return { fill: "#e8efff", stroke: "#1d4ed8", sw: 2.2, text: "#1e3a8a" };
+      if (f.visited.has(id)) return { fill: "#e6f6f4", stroke: "#0f766e", sw: 1.8, text: "#115e59" };
+      return { fill: "#fff", stroke: "#94a3b8", sw: 1.5, text: "#171c26" };
+    }
+  });
+
+  // Stacks
+  document.getElementById("renStacks").innerHTML = A.preset.vars.map(v => {
+    const arr = f.stacks[v];
+    return `
+      <div class="stack-col">
+        <div class="stack-title"><span>Stack[${v}]</span><span style="color:var(--ink-muted)">cnt=${f.counter[v]}</span></div>
+        <div class="stack-items">
+          ${arr.length
+            ? arr.map((item, i) => `<div class="stack-frame ${i === arr.length - 1 ? "top-frame" : ""}">${item}</div>`).join("")
+            : `<div style="font-size:11px;color:var(--ink-faint);text-align:center;">(empty)</div>`}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  // Live IR
+  document.getElementById("renIR").innerHTML = A.nodes.map(n => {
+    const b = f.ir[n.id];
+    const cls = n.id === f.activeBlock ? "active-block" : (f.visited.has(n.id) ? "visited-block" : "");
+    const phiLines = b.phis.map((p, i) => {
+      const args = Object.entries(p.args).map(([pred, val]) => `[${val || "?"}, ${pred}]`).join(", ");
+      const active = (n.id === f.activeBlock && f.activeKind === "phi" && f.activeIdx === i) ? "active-line" : "";
+      return `<div class="ir-line phi-line ${active}">${p.defName || p.var} = φ(${args})</div>`;
+    }).join("");
+    const stmtLines = b.stmts.map((st, i) => {
+      const active = (n.id === f.activeBlock && f.activeKind === "stmt" && f.activeIdx === i) ? "active-line" : "";
+      return `<div class="ir-line ${active}">${st.rendered}</div>`;
+    }).join("");
+    return `
+      <div class="ir-block ${cls}">
+        <div class="ir-hdr"><span>${n.id}: (${n.role})</span><span style="color:var(--ink-faint);font-weight:400;">preds: {${A.preds[n.id].join(",")}}</span></div>
+        ${phiLines}${stmtLines}
+      </div>
+    `;
+  }).join("");
+}
+
+function stopAutoPlay() {
+  if (state.renTimer) { clearInterval(state.renTimer); state.renTimer = null; }
+  document.getElementById("renPlayBtn").textContent = "▶ Auto-Play";
+}
+
+// --- Section 6: Interactive SSA Verifier & Bug Hunt ---
+const BUG_SCENARIOS = {
+  clean: {
+    desc: "Clean Minimal SSA produced by Cytron's algorithm on the default Loop + Diamond CFG. All invariants pass.",
+    blocks: [
+      { id: "B0", preds: [], stmts: [
+        { type: "def", def: "x0", uses: [], text: "x0 = 0" },
+        { type: "def", def: "i0", uses: [], text: "i0 = 0" }
+      ]},
+      { id: "B1", preds: ["B0", "B6"], stmts: [
+        { type: "phi", def: "x1", args: [["x0", "B0"], ["x4", "B6"]] },
+        { type: "phi", def: "i1", args: [["i0", "B0"], ["i2", "B6"]] },
+        { type: "phi", def: "y1", args: [["undef", "B0"], ["y2", "B6"]] },
+        { type: "use", def: null, uses: ["i1"], text: "if (i1 < n) → B2 else B7" }
+      ]},
+      { id: "B2", preds: ["B1"], stmts: [
+        { type: "use", def: null, uses: [], text: "if (p) → B3 else B4" }
+      ]},
+      { id: "B3", preds: ["B2"], stmts: [
+        { type: "def", def: "x2", uses: ["x1"], text: "x2 = x1 + 1" }
+      ]},
+      { id: "B4", preds: ["B2"], stmts: [
+        { type: "def", def: "x3", uses: ["x1"], text: "x3 = x1 + 2" }
+      ]},
+      { id: "B5", preds: ["B3", "B4"], stmts: [
+        { type: "phi", def: "x4", args: [["x2", "B3"], ["x3", "B4"]] },
+        { type: "def", def: "y2", uses: ["x4"], text: "y2 = x4 * 2" }
+      ]},
+      { id: "B6", preds: ["B5"], stmts: [
+        { type: "def", def: "i2", uses: ["i1"], text: "i2 = i1 + 1" }
+      ]},
+      { id: "B7", preds: ["B1"], stmts: [
+        { type: "use", def: null, uses: ["x1"], text: "return x1" }
+      ]}
+    ],
+    stackBalanced: true
+  },
+  noPop: {
+    desc: "Simulated Compiler Bug: Forgot to pop x2 when exiting rename(B3). Sibling block B4 and exit block B7 silently read x2, which does NOT dominate them!",
+    mutate: (blocks) => {
+      blocks.find(b => b.id === "B4").stmts[0] = { type: "def", def: "x3", uses: ["x2"], text: "x3 = x2 + 2  ← STALE x2!" };
+      blocks.find(b => b.id === "B7").stmts[0] = { type: "use", def: null, uses: ["x2"], text: "return x2    ← STALE x2!" };
+    },
+    stackBalanced: false
+  },
+  noDfPlus: {
+    desc: "Simulated Compiler Bug: Only computed 1 pass of DF(Defs(x)) without iterating DF+. Missed x1 = φ(...) at loop header B1, so B3/B4/B7 read x0 instead of the loop-carried value!",
+    mutate: (blocks) => {
+      const b1 = blocks.find(b => b.id === "B1");
+      b1.stmts = b1.stmts.filter(s => !(s.type === "phi" && s.def === "x1"));
+      blocks.find(b => b.id === "B3").stmts[0] = { type: "def", def: "x2", uses: ["x0"], text: "x2 = x0 + 1  ← misses loop value!" };
+      blocks.find(b => b.id === "B4").stmts[0] = { type: "def", def: "x3", uses: ["x0"], text: "x3 = x0 + 2  ← misses loop value!" };
+      blocks.find(b => b.id === "B7").stmts[0] = { type: "use", def: null, uses: ["x0"], text: "return x0    ← always returns 0!" };
+    },
+    stackBalanced: true,
+    missingLoopPhi: true
+  },
+  badPred: {
+    desc: "Simulated Compiler Bug: Swapped predecessor labels on x1's φ-function in B1. Edge B0 now references x4 (defined in B5, which does NOT dominate B0!).",
+    mutate: (blocks) => {
+      const b1 = blocks.find(b => b.id === "B1");
+      b1.stmts[0] = { type: "phi", def: "x1", args: [["x4", "B0"], ["x0", "B6"]] };
+    },
+    stackBalanced: true
+  },
+  swappedPhi: {
+    desc: "Simulated Compiler Bug: In inner join B5, x4 = φ(x3 [B3], x2 [B4]) maps each branch's value to the opposite predecessor edge.",
+    mutate: (blocks) => {
+      const b5 = blocks.find(b => b.id === "B5");
+      b5.stmts[0] = { type: "phi", def: "x4", args: [["x3", "B3"], ["x2", "B4"]] };
+    },
+    stackBalanced: true
+  }
+};
+
+function runBugVerifier(bugKey) {
+  const V = analyzeCFG(PRESETS.loopDiamond);
+  const spec = BUG_SCENARIOS[bugKey];
+  const blocks = JSON.parse(JSON.stringify(BUG_SCENARIOS.clean.blocks));
+  if (spec.mutate) spec.mutate(blocks);
+
+  const defBlock = {};
+  const dupDefs = [];
+  const phiPosErrs = [];
+  const phiArityErrs = [];
+  const nonPhiDomErrs = [];
+  const phiDomErrs = [];
+  const errLines = new Set();
+
+  // Pass 1: single def + phi position + arity
+  for (const b of blocks) {
+    let seenNonPhi = false;
+    for (let i = 0; i < b.stmts.length; i++) {
+      const st = b.stmts[i];
+      if (st.type === "phi") {
+        if (seenNonPhi) phiPosErrs.push(`${b.id} stmt #${i}`);
+        const labels = st.args.map(a => a[1]).sort().join(",");
+        const expected = [...b.preds].sort().join(",");
+        if (labels !== expected) {
+          phiArityErrs.push(`${b.id}: ${st.def} has labels {${labels}} ≠ Pred(${b.id})={${expected}}`);
+          errLines.add(`${b.id}:${i}`);
+        }
+      } else {
+        seenNonPhi = true;
+      }
+      if (st.def) {
+        if (defBlock[st.def]) {
+          dupDefs.push(`${st.def} defined in both ${defBlock[st.def]} and ${b.id}`);
+          errLines.add(`${b.id}:${i}`);
+        } else {
+          defBlock[st.def] = b.id;
+        }
+      }
+    }
+  }
+
+  // Pass 2: dominance checks
+  for (const b of blocks) {
+    for (let i = 0; i < b.stmts.length; i++) {
+      const st = b.stmts[i];
+      if (st.type === "phi") {
+        for (const [val, pred] of st.args) {
+          if (val === "undef") continue;
+          const db = defBlock[val];
+          if (!db || !V.dominates(db, pred)) {
+            phiDomErrs.push(`${b.id}: ${st.def} = φ(..., [${val}, ${pred}]) fails because def(${val})=${db || "missing"} does NOT dominate pred ${pred}`);
+            errLines.add(`${b.id}:${i}`);
+          }
+        }
+      } else {
+        for (const u of st.uses) {
+          const db = defBlock[u];
+          if (!db || !V.dominates(db, b.id)) {
+            nonPhiDomErrs.push(`${b.id}: use of ${u} fails because def(${u})=${db || "missing"} does NOT dominate ${b.id}`);
+            errLines.add(`${b.id}:${i}`);
+          }
+        }
+      }
+    }
+  }
+
+  const dfPlusCheck = !spec.missingLoopPhi;
+  const checks = [
+    { name: "1. Single-Definition Invariant", ok: dupDefs.length === 0, detail: dupDefs.join("; ") || "Every SSA name is defined syntactically at most once." },
+    { name: "2. Non-φ Use Dominance (def(u) dom B)", ok: nonPhiDomErrs.length === 0, detail: nonPhiDomErrs.join(" | ") || "All ordinary uses are dominated by their unique definitions." },
+    { name: "3. φ Operand Dominance (def(u) dom Pred)", ok: phiDomErrs.length === 0, detail: phiDomErrs.join(" | ") || "Every φ operand is dominated by its definition along the incoming predecessor block." },
+    { name: "4. φ Position & Predecessor Bijection", ok: phiPosErrs.length === 0 && phiArityErrs.length === 0, detail: [...phiPosErrs, ...phiArityErrs].join("; ") || "All φ-nodes sit at block entry and match Pred(B) exactly." },
+    { name: "5. Iterated DF+ Completeness (Header φ)", ok: dfPlusCheck, detail: dfPlusCheck ? "All DF+(Defs(v)) join blocks contain required φ-functions." : "Missing x1 = φ(x0 [B0], x4 [B6]) at loop header B1 ∈ DF(B5) ⊆ DF+({B0,B3,B4})! Syntactic SSA passes, but semantics are silently broken." },
+    { name: "6. Rename Stack Balance", ok: spec.stackBalanced, detail: spec.stackBalanced ? "All version stacks are empty after exiting rename(Entry)." : "Stack[x] is NOT empty at exit — leaked x2 across sibling branch B3 → B4/B7." }
+  ];
+
+  document.getElementById("bugDesc").textContent = spec.desc;
+  document.getElementById("verifierResults").innerHTML = checks.map(c => `
+    <div class="check-row ${c.ok ? "pass" : "fail"}">
+      <span class="check-badge ${c.ok ? "pass" : "fail"}">${c.ok ? "PASS" : "FAIL"}</span>
+      <div><strong>${c.name}</strong><div style="color:var(--ink-muted);font-size:12.4px;margin-top:2px;">${c.detail}</div></div>
+    </div>
+  `).join("");
+
+  document.getElementById("bugIR").innerHTML = blocks.map(b => {
+    const lines = b.stmts.map((st, i) => {
+      const isErr = errLines.has(`${b.id}:${i}`);
+      const txt = st.type === "phi"
+        ? `${st.def} = φ(${st.args.map(([v, p]) => `[${v}, ${p}]`).join(", ")})`
+        : st.text;
+      return `<div class="ir-line ${st.type === "phi" ? "phi-line" : ""} ${isErr ? "err-line" : ""}">${txt}</div>`;
+    }).join("");
+    return `<div class="ir-block"><div class="ir-hdr"><span>${b.id}:</span><span style="color:var(--ink-faint);font-weight:400;">preds: {${b.preds.join(",")}}</span></div>${lines}</div>`;
+  }).join("");
+}
+
+// --- Section 7: Quiz ---
+const QUIZ = [
+  {
+    q: "1. For loop header B1 in our default CFG (with back-edge B6 → B1), why is B1 ∈ DF(B1)?",
+    opts: [
+      "Because every block in a CFG is automatically in its own dominance frontier.",
+      "Because B1 dominates B6 (a predecessor of B1), and B1 does NOT strictly dominate itself.",
+      "Because B1 has two successors (B2 and B7).",
+      "Because B1 is immediately dominated by B6."
+    ],
+    ans: 1,
+    exp: "By definition, Y ∈ DF(X) iff ∃P ∈ Pred(Y) with X dom P, and ¬(X sdom Y). Here P = B6 satisfies B1 dom B6, and strict dominance is irreflexive so ¬(B1 sdom B1). Thus B1 ∈ DF(B1)."
+  },
+  {
+    q: "2. Why does a single pass of DF(Defs(x)) fail to place all minimal φ-functions in general?",
+    opts: [
+      "Because DF(X) misses loop exit blocks.",
+      "Because the dominance frontier algorithm only runs on DAGs.",
+      "Because each newly inserted φ-function for x is itself a new definition of x, which can trigger additional φ-functions in its own dominance frontier.",
+      "Because DF(X) ignores variables defined in the Entry block."
+    ],
+    ans: 2,
+    exp: "In our default CFG, x is defined in {B0, B3, B4}. DF(B3) = DF(B4) = {B5}, so a φ is placed in B5. That φ creates a new definition of x in B5, whose DF(B5) = {B1} forces a second φ in loop header B1."
+  },
+  {
+    q: "3. Which dominance check does a formal SSA verifier run on a φ-node operand [v, P] inside block B?",
+    opts: [
+      "def(v) must strictly dominate B.",
+      "def(v) must dominate predecessor block P.",
+      "B must dominate def(v).",
+      "def(v) must equal idom(B)."
+    ],
+    ans: 1,
+    exp: "A φ-node selects v along the incoming edge (P → B). Therefore v only needs to be defined on paths reaching P, meaning def(v) dom P — even when def(v) does NOT dominate B (e.g., x2 in B3 does not dominate B5, yet dominates predecessor B3)."
+  },
+  {
+    q: "4. During Cytron's dominator-tree renaming, what happens if you forget to pop Stack[x] when returning from rename(B3)?",
+    opts: [
+      "Nothing — the next block overwrites Stack[x] anyway.",
+      "Subsequent sibling branches (like B4) and non-dominated blocks (like B7) read B3's version of x, violating the SSA dominance property.",
+      "The CFG loses its back-edges.",
+      "The φ-node in B1 gets duplicated."
+    ],
+    ans: 1,
+    exp: "Preorder DFS over the dominator tree guarantees Stack[x].top() only contains definitions from strict dominators of the current block. Forgetting to pop breaks that invariant by leaking a sibling branch's definitions."
+  },
+  {
+    q: "5. What is the difference between Minimal SSA and Pruned SSA?",
+    opts: [
+      "Minimal SSA skips loop headers; Pruned SSA keeps them.",
+      "Minimal SSA places φ-functions at DF+(Defs(v)) using CFG structure alone; Pruned SSA additionally requires v ∈ LiveIn(B) so dead φs are omitted.",
+      "Pruned SSA guarantees zero φ-functions in every function.",
+      "Minimal SSA requires full liveness analysis before dominance frontiers."
+    ],
+    ans: 1,
+    exp: "In our default CFG, variable y is assigned in B5 and never read before being overwritten. Minimal SSA puts y1 = φ(undef [B0], y2 [B6]) at B1; Pruned SSA detects y ∉ LiveIn[B1] and omits it."
+  }
+];
+let quizSolved = new Set();
+
+function renderQuiz() {
+  document.getElementById("quizContainer").innerHTML = QUIZ.map((item, qi) => `
+    <div class="quiz-q" data-qi="${qi}">
+      <p class="q-stem">${item.q}</p>
+      <div class="quiz-opts">
+        ${item.opts.map((opt, oi) => `<button class="quiz-opt" data-qi="${qi}" data-oi="${oi}">${opt}</button>`).join("")}
+      </div>
+      <div class="quiz-exp" id="qexp-${qi}"><strong>Explanation:</strong> ${item.exp}</div>
+    </div>
+  `).join("");
+
+  document.querySelectorAll(".quiz-opt").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const qi = Number(btn.dataset.qi), oi = Number(btn.dataset.oi);
+      const q = QUIZ[qi];
+      const box = btn.closest(".quiz-q");
+      box.querySelectorAll(".quiz-opt").forEach(b => b.classList.remove("correct", "wrong"));
+      if (oi === q.ans) {
+        btn.classList.add("correct");
+        quizSolved.add(qi);
+      } else {
+        btn.classList.add("wrong");
+        box.querySelectorAll(".quiz-opt")[q.ans].classList.add("correct");
+      }
+      document.getElementById(`qexp-${qi}`).classList.add("show");
+      document.getElementById("quizScore").textContent = `Score: ${quizSolved.size} / ${QUIZ.length} answered correctly`;
+    });
+  });
+}
+
+// =========================================================================
+// 5. EVENT WIRING
+// =========================================================================
+document.getElementById("presetSelect").addEventListener("change", (e) => {
+  state.presetKey = e.target.value;
+  rebuildAll();
+});
+document.getElementById("chkStepBtn").addEventListener("click", () => {
+  if (state.idomStep < 0) state.idomStep = 0;
+  else state.idomStep = (state.idomStep + 1) % A.idomHistory.length;
+  renderDomSection();
+});
+document.getElementById("chkResetBtn").addEventListener("click", () => {
+  state.idomStep = -1;
+  renderDomSection();
+});
+
+document.getElementById("phiVarSelect").addEventListener("change", (e) => {
+  state.phiVar = e.target.value;
+  phiData = computePhiSteps(A, state.phiVar, state.phiMode);
+  state.phiStep = 0;
+  renderPhiSection();
+});
+const setMode = (mode) => {
+  state.phiMode = mode;
+  document.getElementById("modeMinimalBtn").classList.toggle("active-tab", mode === "minimal");
+  document.getElementById("modePrunedBtn").classList.toggle("active-tab", mode === "pruned");
+  phiData = computePhiSteps(A, state.phiVar, mode);
+  state.phiStep = Math.min(state.phiStep, phiData.steps.length - 1);
+  renderPhiSection();
+  stopAutoPlay();
+  renFrames = computeRenameTrace(A, mode);
+  state.renStep = 0;
+  renderRenameSection();
+};
+document.getElementById("modeMinimalBtn").addEventListener("click", () => setMode("minimal"));
+document.getElementById("modePrunedBtn").addEventListener("click", () => setMode("pruned"));
+document.getElementById("phiPrevBtn").addEventListener("click", () => {
+  if (state.phiStep > 0) { state.phiStep--; renderPhiSection(); }
+});
+document.getElementById("phiNextBtn").addEventListener("click", () => {
+  if (state.phiStep < phiData.steps.length - 1) { state.phiStep++; renderPhiSection(); }
+});
+document.getElementById("phiEndBtn").addEventListener("click", () => {
+  state.phiStep = phiData.steps.length - 1;
+  renderPhiSection();
+});
+
+document.getElementById("renResetBtn").addEventListener("click", () => { stopAutoPlay(); state.renStep = 0; renderRenameSection(); });
+document.getElementById("renPrevBtn").addEventListener("click", () => { stopAutoPlay(); if (state.renStep > 0) { state.renStep--; renderRenameSection(); } });
+document.getElementById("renNextBtn").addEventListener("click", () => { stopAutoPlay(); if (state.renStep < renFrames.length - 1) { state.renStep++; renderRenameSection(); } });
+document.getElementById("renEndBtn").addEventListener("click", () => { stopAutoPlay(); state.renStep = renFrames.length - 1; renderRenameSection(); });
+document.getElementById("renPlayBtn").addEventListener("click", () => {
+  if (state.renTimer) { stopAutoPlay(); return; }
+  if (state.renStep >= renFrames.length - 1) state.renStep = 0;
+  document.getElementById("renPlayBtn").textContent = "⏸ Pause";
+  state.renTimer = setInterval(() => {
+    if (state.renStep < renFrames.length - 1) {
+      state.renStep++;
+      renderRenameSection();
+    } else {
+      stopAutoPlay();
+    }
+  }, 850);
+});
+
+document.querySelectorAll("#bugButtons button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#bugButtons button").forEach(b => b.classList.remove("active-tab"));
+    btn.classList.add("active-tab");
+    state.bugKey = btn.dataset.bug;
+    runBugVerifier(state.bugKey);
+  });
+});
+
+document.querySelectorAll("#debugChecklist input").forEach(cb => {
+  cb.addEventListener("change", () => {
+    cb.closest("label").classList.toggle("done", cb.checked);
+  });
+});
+
+// Active nav highlight on scroll
+const navLinks = [...document.querySelectorAll("#navLinks a")];
+const secEls = navLinks.map(a => document.querySelector(a.getAttribute("href")));
+window.addEventListener("scroll", () => {
+  const y = window.scrollY + 120;
+  let active = 0;
+  secEls.forEach((el, i) => { if (el && el.offsetTop <= y) active = i; });
+  navLinks.forEach((a, i) => a.classList.toggle("active", i === active));
+}, { passive: true });
+
+// Boot
+rebuildAll();
+runBugVerifier("clean");
+renderQuiz();
+</script>
+</body>
+</html>
