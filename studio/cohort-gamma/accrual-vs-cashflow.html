@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Why a profitable company runs out of cash: Kestrel Robotics Q1</title>
+  <style>
+    body {
+      --fb-bg: #f7f5f0;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f0ede6;
+      --fb-fg: #181c22;
+      --fb-muted: #525b68;
+      --fb-border: #d4d0c7;
+      --fb-accent: #0d5a54;
+      --fb-on-accent: #ffffff;
+      --fb-accent-soft: #e4f1ef;
+      --fb-warn: #9c3518;
+      --fb-on-warn: #ffffff;
+      --fb-warn-soft: #fbeee9;
+      --fb-ok: #1a6539;
+      --fb-on-ok: #ffffff;
+      --fb-ok-soft: #e6f4ec;
+      --fb-font-serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      --fb-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --fb-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      margin: 0;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+      font-family: var(--fb-font-sans);
+      font-size: 16px;
+      line-height: 1.62;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #12161b;
+        --fb-surface: #1a2027;
+        --fb-surface-alt: #222a33;
+        --fb-fg: #e9edf2;
+        --fb-muted: #a1acb9;
+        --fb-border: #313b47;
+        --fb-accent: #55cbc2;
+        --fb-on-accent: #091817;
+        --fb-accent-soft: #16302f;
+        --fb-warn: #f29070;
+        --fb-on-warn: #210d06;
+        --fb-warn-soft: #351d15;
+        --fb-ok: #6ed195;
+        --fb-on-ok: #0a1a10;
+        --fb-ok-soft: #152f20;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    .lesson-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+
+    .lesson-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--fb-border);
+      margin-bottom: 16px;
+    }
+
+    .lesson-brand {
+      font-family: var(--fb-font-serif);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fb-accent);
+    }
+
+    .lesson-meta {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+      font-family: var(--fb-font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--fb-muted);
+    }
+
+    .progress-track {
+      height: 4px;
+      background: var(--fb-border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 14.3%;
+      background: var(--fb-accent);
+      transition: width 0.25s ease;
+    }
+
+    .step {
+      display: none;
+    }
+
+    .step.active {
+      display: block;
+    }
+
+    h1, h2 {
+      font-family: var(--fb-font-serif);
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--foreground, var(--fb-fg));
+      margin: 0 0 16px;
+    }
+
+    h1 {
+      font-size: 28px;
+    }
+
+    h2 {
+      font-size: 23px;
+    }
+
+    h3 {
+      font-family: var(--fb-font-sans);
+      font-size: 16px;
+      font-weight: 700;
+      margin: 22px 0 8px;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      margin: 18px 0 22px;
+    }
+
+    .kpi-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      padding: 12px 14px;
+      border-radius: 4px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--fb-muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-family: var(--fb-font-mono);
+      font-size: 21px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .kpi-value.pos {
+      color: var(--fb-ok);
+    }
+
+    .kpi-value.neg {
+      color: var(--fb-warn);
+    }
+
+    .worked-example {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 16px 18px;
+      margin: 18px 0;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .worked-example-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin: 0 0 10px;
+      font-family: var(--fb-font-mono);
+    }
+
+    .ste-def {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 3px solid var(--fb-fg);
+      padding: 12px 16px;
+      margin: 16px 0;
+      font-size: 15px;
+    }
+
+    .ste-def p:last-child {
+      margin-bottom: 0;
+    }
+
+    .ste-warning {
+      background: var(--fb-warn-soft);
+      border: 1px solid var(--fb-warn);
+      border-left: 5px solid var(--fb-warn);
+      padding: 14px 16px;
+      margin: 18px 0;
+      font-size: 15px;
+    }
+
+    .ste-warning p {
+      margin: 0;
+    }
+
+    .ste-procedure {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 16px 20px;
+      margin: 18px 0;
+    }
+
+    .ste-procedure ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .ste-procedure li {
+      margin-bottom: 10px;
+      font-size: 15px;
+    }
+
+    .ste-procedure li:last-child {
+      margin-bottom: 0;
+    }
+
+    .poe-echo {
+      background: var(--fb-accent-soft);
+      border: 1px solid var(--fb-accent);
+      padding: 14px 16px;
+      margin: 18px 0;
+      border-radius: 4px;
+    }
+
+    .poe-echo p:last-child {
+      margin-bottom: 0;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      background: var(--fb-surface);
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--fb-border);
+      text-align: left;
+    }
+
+    th {
+      font-weight: 700;
+      color: var(--fb-muted);
+      border-bottom: 2px solid var(--fb-border);
+      font-size: 13px;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      font-family: var(--fb-font-mono);
+      white-space: nowrap;
+    }
+
+    tr.total-row td {
+      font-weight: 700;
+      border-top: 2px solid var(--fb-border);
+      border-bottom: 2px solid var(--fb-fg);
+      background: var(--fb-surface-alt);
+    }
+
+    figure.svg-wrap {
+      margin: 20px 0;
+      padding: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+
+    figure.svg-wrap svg {
+      display: block;
+      width: 100%;
+      min-width: 520px;
+      height: auto;
+    }
+
+    figcaption {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 10px;
+    }
+
+    .sim-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      padding: 16px 18px;
+      margin: 18px 0;
+      border-radius: 4px;
+    }
+
+    .sim-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .sim-control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .sim-control span.val {
+      font-family: var(--fb-font-mono);
+      color: var(--fb-accent);
+    }
+
+    .sim-control input[type="range"] {
+      width: 100%;
+      accent-color: var(--fb-accent);
+    }
+
+    .sim-readout {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      font-family: var(--fb-font-mono);
+      font-size: 14px;
+      margin-top: 12px;
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      padding: 16px 18px;
+      margin: 22px 0;
+      border-radius: 4px;
+    }
+
+    .checkpoint-head {
+      font-size: 13px;
+      font-weight: 700;
+      font-family: var(--fb-font-mono);
+      color: var(--fb-accent);
+      margin-bottom: 8px;
+    }
+
+    .checkpoint textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px 12px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--fb-bg);
+      color: var(--foreground, var(--fb-fg));
+      font-family: var(--fb-font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .checkpoint-note {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 6px;
+      margin-bottom: 0;
+    }
+
+    .mc-options {
+      display: grid;
+      gap: 8px;
+      margin: 12px 0 0;
+    }
+
+    .mc-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--fb-bg);
+      color: var(--foreground, var(--fb-fg));
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      font-family: var(--fb-font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+
+    .mc-btn:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .mc-btn.selected-correct {
+      background: var(--fb-ok-soft);
+      border-color: var(--fb-ok);
+      font-weight: 600;
+    }
+
+    .mc-btn.selected-wrong {
+      background: var(--fb-warn-soft);
+      border-color: var(--fb-warn);
+    }
+
+    .feedback-box {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 4px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .feedback-box.visible {
+      display: block;
+    }
+
+    .feedback-box.ok {
+      background: var(--fb-ok-soft);
+      border: 1px solid var(--fb-ok);
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .feedback-box.warn {
+      background: var(--fb-warn-soft);
+      border: 1px solid var(--fb-warn);
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .action-btn {
+      margin-top: 10px;
+      padding: 8px 14px;
+      font-size: 14px;
+      font-family: var(--fb-font-sans);
+      font-weight: 600;
+      border-radius: 4px;
+      border: 1px solid var(--fb-accent);
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      cursor: pointer;
+    }
+
+    .action-btn.secondary {
+      background: var(--fb-surface);
+      color: var(--foreground, var(--fb-fg));
+      border-color: var(--fb-border);
+    }
+
+    .done-mark {
+      display: inline-block;
+      padding: 4px 12px;
+      margin-bottom: 14px;
+      border-radius: 4px;
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      font-family: var(--fb-font-mono);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .summary-list {
+      padding-left: 20px;
+      margin: 12px 0 20px;
+    }
+
+    .summary-list li {
+      margin-bottom: 10px;
+    }
+
+    .score-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      padding: 14px 16px;
+      border-radius: 4px;
+      font-family: var(--fb-font-mono);
+      font-size: 14px;
+    }
+
+    .lesson-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    .nav-btn {
+      padding: 10px 20px;
+      font-size: 15px;
+      font-family: var(--fb-font-sans);
+      font-weight: 600;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--foreground, var(--fb-fg));
+      cursor: pointer;
+    }
+
+    .nav-btn.primary {
+      background: var(--fb-accent);
+      border-color: var(--fb-accent);
+      color: var(--fb-on-accent);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    code.eq {
+      font-family: var(--fb-font-mono);
+      font-size: 14px;
+      background: var(--fb-surface-alt);
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="lesson-shell">
+    <header class="lesson-header">
+      <div class="lesson-brand">Kestrel Robotics: Profit vs. Cash</div>
+      <div class="lesson-meta">
+        <span id="step-pos">Step 1 of 7</span>
+        <span id="read-time">16 min</span>
+      </div>
+    </header>
+
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <!-- STEP 1: INTRO -->
+    <section class="step active" data-step="1" data-step-type="intro">
+      <h1>Kestrel Robotics reported +$40,000 profit in Q1, yet needed an emergency loan for payroll</h1>
+
+      <div data-register="plain">
+        <p>On January 1, Kestrel Robotics held $50,000 in the bank. During Q1 (January 1 to March 31), the team shipped 10 robotic sensor kits at $20,000 each and showed a healthy profit of +$40,000 on the Profit and Loss (P&amp;L) statement. Then April 1 payroll arrived, the bank balance stood at -$35,000, and the company had to draw $35,000 on an emergency credit line to pay salaries.</p>
+        <p>By the end of this lesson, you can reconcile profit to ending cash, calculate a Cash Conversion Cycle, and run Kestrel's five-step cash-crunch recovery procedure before approving large customer orders. Across the next steps, watch the calendar gap between the day an event hits the profit report and the day money moves through the bank account.</p>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <div class="kpi-label">Starting cash (Jan 1)</div>
+          <div class="kpi-value">$50,000</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Q1 P&amp;L profit</div>
+          <div class="kpi-value pos">+$40,000</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Ending cash (Mar 31)</div>
+          <div class="kpi-value neg">-$35,000</div>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <div class="checkpoint-head">Initial prediction</div>
+        <p>Before you continue, predict why Kestrel Robotics ended March with $85,000 less cash than it started with, even though the Q1 profit report showed +$40,000.</p>
+        <textarea id="pred-input" placeholder="Write one or two sentences naming what moved out early or arrived late..."></textarea>
+        <p class="checkpoint-note">Your exact text will reappear in Step 4 beside the real Q1 ledger numbers.</p>
+      </div>
+    </section>
+
+    <!-- STEP 2: REVENUE VS CASH COLLECTED (AR) -->
+    <section class="step" data-step="2" data-step-type="content">
+      <h2>Shipping a kit records revenue on the P&amp;L before cash arrives</h2>
+
+      <div data-register="plain">
+        <p>When Kestrel ships a sensor kit and sends an invoice, the buyer now legally owes $20,000. Kestrel records that sale on the date of shipment rather than the date the bank transfer clears. This rule is called accrual accounting, and it makes the P&amp;L measure work delivered during Q1 rather than cash sitting in the checking account.</p>
+        <p>In Q1, customers received all 10 kits under Net-60 payment terms. Net-60 means the customer has 60 calendar days after the invoice date to send payment. By March 31, only 6 kits had been paid in cash ($120,000). The remaining 4 kits ($80,000) were due in May and sat as an unpaid customer promise called Accounts Receivable (AR).</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Accounts Receivable (AR):</strong> Uncollected revenue that customers legally owe for goods or services already delivered. AR is not cash and is not pure profit.</p>
+        <p><strong>Accrual accounting:</strong> A method that records revenue when a company delivers goods. It records expenses when the company ships those goods, regardless of cash payment dates.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <div class="worked-example-title">Worked example: Kestrel Q1 sales vs. collections</div>
+        <p>10 robotic sensor kits shipped in February and March at $20,000 each equals <strong>$200,000</strong> in Q1 revenue on the P&amp;L.</p>
+        <p>Cash collected by March 31: 6 kits × $20,000 = <strong>$120,000</strong>.</p>
+        <p>Uncollected balance remaining in AR: 4 kits × $20,000 = <strong>$80,000</strong> (due in May).</p>
+        <p>Therefore, the P&amp;L counts $80,000 more than the bank account actually received during Q1.</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 200" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Kestrel Q1 revenue split into collected cash and Accounts Receivable</title>
+          <desc id="fig1-d">Proportional horizontal bar showing $200,000 Q1 shipped revenue split into $120,000 cash collected and $80,000 uncollected Accounts Receivable due in May.</desc>
+          <defs>
+            <marker id="arr-accent-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-warn-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <text x="20" y="28" font-size="13" font-weight="700" fill="var(--fb-fg)">Q1 P&amp;L Revenue (10 kits shipped): $200,000</text>
+          <rect x="20" y="42" width="600" height="36" rx="3" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <text x="320" y="65" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">$200,000 recorded when shipped (Net-60 terms)</text>
+
+          <line x1="200" y1="78" x2="200" y2="112" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent-1)"/>
+          <line x1="500" y1="78" x2="500" y2="112" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#arr-warn-1)"/>
+
+          <rect x="20" y="118" width="360" height="44" rx="3" fill="var(--fb-accent)"/>
+          <text x="200" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-accent)">Cash Collected: $120,000</text>
+          <text x="200" y="154" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">6 kits paid by Mar 31</text>
+
+          <rect x="380" y="118" width="240" height="44" rx="3" fill="var(--fb-warn)"/>
+          <text x="500" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-warn)">AR: $80,000</text>
+          <text x="500" y="154" text-anchor="middle" font-size="12" fill="var(--fb-on-warn)">4 kits due in May</text>
+
+          <text x="20" y="186" font-size="12" fill="var(--fb-muted)">Scale: $1,000 = 3 px across 600 px bar width.</text>
+        </svg>
+        <figcaption>Figure 1. Shipping 10 kits puts $200,000 on the P&amp;L immediately, but $80,000 stays outside the bank account until May.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc" data-q-id="q1">
+        <div class="checkpoint-head">Checkpoint 1</div>
+        <p>In April, Kestrel ships 1 more sensor kit ($20,000) to a customer on Net-60 terms. On the day of shipment, how do the Q2 P&amp;L and bank account change?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. Net-60 means the customer has 60 days to pay. Cash does not increase on the shipment date.">Revenue rises $20,000 and bank cash rises $20,000 immediately.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="true" data-feedback="Correct. Accrual accounting records $20,000 revenue at shipment. The unpaid balance enters Accounts Receivable until payment arrives.">Revenue rises $20,000 and Accounts Receivable rises $20,000 immediately.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. Under accrual accounting, revenue is recorded when Kestrel ships the kit, not when cash arrives later.">Revenue stays unchanged and Accounts Receivable stays unchanged until June.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Accounts Receivable tracks uncollected revenue, not profit. The kit still carries its own parts cost.">Profit rises $20,000 and inventory drops $20,000 immediately.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: SUPPLIER CASH OUT & INVENTORY -->
+    <section class="step" data-step="3" data-step-type="content">
+      <h2>Upfront supplier payments drain cash before parts become Q1 expenses</h2>
+
+      <div data-register="plain">
+        <p>The timing gap hurts even more on the spending side. Each robotic sensor kit costs $10,000 in parts and assembly. Kestrel's supplier refuses credit and demands Net-0 terms, which means Cash on Delivery. Kestrel must send cash the moment parts arrive at the loading dock.</p>
+        <p>Under accrual accounting, Kestrel only records parts expense on the P&amp;L when a finished kit ships to a customer. That matched expense is called Cost of Goods Sold (COGS). The 10 kits shipped in Q1 created $100,000 of COGS. In March, Kestrel also spent $45,000 upfront on extra chips for Q2 builds. Because those chips stayed on the shelf unsold on March 31, the $45,000 sits in Inventory instead of reducing Q1 profit.</p>
+        <p>Finally, Kestrel paid $60,000 in cash for salaries, rent, and cloud servers during Q1. Those day-to-day running costs are called Operating Expenses (OpEx). Unlike unshipped chips, OpEx hits both the Q1 P&amp;L and the bank account in the same quarter.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Cost of Goods Sold (COGS):</strong> Direct parts and assembly cost of kits shipped during the period.</p>
+        <p><strong>Inventory:</strong> Purchased parts or finished goods not yet shipped to customers. Inventory removes cash now and becomes COGS later.</p>
+        <p><strong>Operating Expenses (OpEx):</strong> Ongoing costs to run the business, such as salaries, rent, and cloud hosting.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <div class="worked-example-title">Worked example: Kestrel Q1 P&amp;L expenses vs. actual cash out</div>
+        <p>Q1 P&amp;L expenses: $100,000 COGS (10 shipped kits × $10,000) + $60,000 OpEx = <strong>$160,000</strong>.</p>
+        <p>Q1 actual cash paid out: $100,000 (Q1 kits) + $45,000 (Q2 chip inventory) + $60,000 (OpEx) = <strong>$205,000</strong>.</p>
+        <p>Total supplier cash alone reached <strong>$145,000</strong> ($100,000 + $45,000), which is $45,000 higher than the COGS line on the P&amp;L.</p>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 210" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">Comparison of Q1 P&amp;L expenses and actual Q1 cash paid out</title>
+          <desc id="fig2-d">Two aligned horizontal bars comparing $160,000 total P&amp;L expenses against $205,000 total cash paid out, highlighting the extra $45,000 Q2 chip inventory purchase.</desc>
+          <defs>
+            <marker id="arr-warn-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <text x="20" y="30" font-size="13" font-weight="700" fill="var(--fb-fg)">Q1 P&amp;L Expenses (Matched to shipped kits): $160,000</text>
+          <rect x="20" y="42" width="240" height="40" rx="2" fill="var(--fb-accent)"/>
+          <text x="140" y="66" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-accent)">COGS: $100k</text>
+          <rect x="260" y="42" width="144" height="40" rx="2" fill="var(--fb-muted)"/>
+          <text x="332" y="66" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-bg)">OpEx: $60k</text>
+
+          <text x="20" y="114" font-size="13" font-weight="700" fill="var(--fb-fg)">Q1 Actual Cash Paid Out: $205,000</text>
+          <rect x="20" y="126" width="240" height="40" rx="2" fill="var(--fb-accent)"/>
+          <text x="140" y="150" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-on-accent)">Q1 Parts: $100k</text>
+          <rect x="260" y="126" width="144" height="40" rx="2" fill="var(--fb-muted)"/>
+          <text x="332" y="150" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-bg)">OpEx: $60k</text>
+          <rect x="404" y="126" width="108" height="40" rx="2" fill="var(--fb-warn)"/>
+          <text x="458" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">Q2 Chips: $45k</text>
+
+          <line x1="458" y1="88" x2="458" y2="120" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#arr-warn-2)"/>
+          <text x="458" y="80" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-warn)">Not yet on Q1 P&amp;L</text>
+
+          <text x="20" y="194" font-size="12" fill="var(--fb-muted)">Scale: $1,000 = 2.4 px. Total supplier cash = $100k + $45k = $145k.</text>
+        </svg>
+        <figcaption>Figure 2. Buying $45,000 of Q2 chips in March increases Q1 cash outflows immediately while leaving Q1 P&amp;L expenses at $160,000.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="recall" data-q-id="q2">
+        <div class="checkpoint-head">Recall prompt</div>
+        <p>In your own words, explain why paying $45,000 upfront for Q2 chips in March lowered Kestrel's bank balance without lowering Q1 profit.</p>
+        <textarea id="recall-q2" placeholder="Write two short sentences..."></textarea>
+        <button type="button" class="action-btn secondary" data-reveal="recall-q2-ans">Reveal model answer</button>
+        <div class="feedback-box ok" id="recall-q2-ans" data-register="ste" data-ste-type="feedback">
+          <p><strong>Model answer:</strong> Kestrel paid the supplier on delivery, so $45,000 left the bank account in March. Because the chips did not ship inside Q1 kits, accrual rules kept them in Inventory. They do not reduce profit until they ship as COGS in Q2.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: RECONCILING NET INCOME TO ENDING CASH + POE ECHO -->
+    <section class="step" data-step="4" data-step-type="content">
+      <h2>Reconcile Net Income to Ending Cash by subtracting unpaid revenue and unshipped parts</h2>
+
+      <div data-register="plain">
+        <p>Now both timing gaps sit in plain view. On the Q1 P&amp;L, revenue ($200,000) minus COGS ($100,000) minus OpEx ($60,000) leaves +$40,000 of profit, formally called Net Income. That number measures whether each shipped kit earns more than it costs to build and support.</p>
+        <p>To find the real cash change from running the business, called Operating Cash Flow, adjust Net Income for the two timing buckets that moved away from cash. Subtract the $80,000 increase in AR because that revenue did not turn into cash. Subtract the $45,000 increase in Inventory because that cash bought chips not yet expensed as COGS. Starting from +$40,000 Net Income, cash dropped by $85,000.</p>
+      </div>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your Step 1 prediction:</strong> <span id="pred-echo-text">You skipped the Step 1 prediction.</span></p>
+        <p><strong>Actual Q1 cause:</strong> Net Income was +$40,000, but $80,000 stayed uncollected in Accounts Receivable and $45,000 bought extra Q2 chips. Those two timing gaps created -$85,000 of Operating Cash Flow, turning $50,000 starting cash into -$35,000 ending cash.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Net Income:</strong> Revenue minus COGS and OpEx under accrual rules.</p>
+        <p><strong>Operating Cash Flow:</strong> Net cash generated or used by core operations during the period. Formula: <code class="eq">Net Income - AR increase - Inventory increase</code>.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <div class="worked-example-title">Worked example: Complete Q1 reconciliation bridge</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Line item</th>
+                <th>Accounting reason</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Net Income (Q1 P&amp;L)</td>
+                <td>$200k revenue minus $100k COGS minus $60k OpEx</td>
+                <td class="num">+$40,000</td>
+              </tr>
+              <tr>
+                <td>Less: Increase in AR</td>
+                <td>4 shipped kits unpaid on Mar 31 (due May)</td>
+                <td class="num">-$80,000</td>
+              </tr>
+              <tr>
+                <td>Less: Increase in Inventory</td>
+                <td>Extra Q2 chips paid in cash, not yet COGS</td>
+                <td class="num">-$45,000</td>
+              </tr>
+              <tr class="total-row">
+                <td>Operating Cash Flow</td>
+                <td>Matches $120k in minus $145k suppliers minus $60k OpEx</td>
+                <td class="num">-$85,000</td>
+              </tr>
+              <tr>
+                <td>Starting Cash (Jan 1)</td>
+                <td>Bank balance before Q1 started</td>
+                <td class="num">+$50,000</td>
+              </tr>
+              <tr class="total-row">
+                <td>Ending Cash (Mar 31)</td>
+                <td>Covered by $35,000 emergency credit line</td>
+                <td class="num">-$35,000</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <figure class="svg-wrap">
+        <svg viewBox="0 0 640 230" role="img" aria-labelledby="fig3-t fig3-d">
+          <title id="fig3-t">Kestrel Q1 waterfall bridge from Net Income to Ending Cash</title>
+          <desc id="fig3-d">Waterfall chart starting at +$40,000 Net Income, dropping $80,000 for AR increase and $45,000 for Inventory increase to reach -$85,000 Operating Cash Flow, then combining with +$50,000 starting cash to end at -$35,000.</desc>
+          <defs>
+            <marker id="arr-muted-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-muted)"/>
+            </marker>
+          </defs>
+          <!-- Baseline y=110 represents $0; scale: $10k = 10px -->
+          <line x1="25" y1="110" x2="615" y2="110" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <text x="18" y="114" text-anchor="end" font-size="12" fill="var(--fb-muted)">$0</text>
+
+          <!-- Net Income: 0 to +40 => y=70 to 110 -->
+          <rect x="40" y="70" width="76" height="40" rx="2" fill="var(--fb-ok)"/>
+          <text x="78" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-ok)">+$40k</text>
+          <text x="78" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Net Income</text>
+
+          <line x1="116" y1="70" x2="142" y2="70" stroke="var(--fb-muted)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#arr-muted-3)"/>
+
+          <!-- AR: +40 down to -40 => y=70 to 150 -->
+          <rect x="144" y="70" width="76" height="80" rx="2" fill="var(--fb-warn)"/>
+          <text x="182" y="108" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">-$80k</text>
+          <text x="182" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">AR Up</text>
+
+          <line x1="220" y1="150" x2="246" y2="150" stroke="var(--fb-muted)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#arr-muted-3)"/>
+
+          <!-- Inventory: -40 down to -85 => y=150 to 195 -->
+          <rect x="248" y="150" width="76" height="45" rx="2" fill="var(--fb-warn)"/>
+          <text x="286" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">-$45k</text>
+          <text x="286" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Inv Up</text>
+
+          <line x1="324" y1="195" x2="350" y2="195" stroke="var(--fb-muted)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#arr-muted-3)"/>
+
+          <!-- OCF: 0 down to -85 => y=110 to 195 -->
+          <rect x="352" y="110" width="76" height="85" rx="2" fill="var(--fb-fg)"/>
+          <text x="390" y="102" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-fg)">-$85k</text>
+          <text x="390" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Op. Cash</text>
+
+          <!-- Start Cash: 0 to +50 => y=60 to 110 -->
+          <rect x="448" y="60" width="66" height="50" rx="2" fill="var(--fb-accent)"/>
+          <text x="481" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">+$50k</text>
+          <text x="481" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">Start Cash</text>
+
+          <!-- Ending Cash: 0 to -35 => y=110 to 145 -->
+          <rect x="534" y="110" width="70" height="35" rx="2" fill="var(--fb-warn)"/>
+          <text x="569" y="162" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-warn)">-$35k</text>
+          <text x="569" y="210" text-anchor="middle" font-size="12" fill="var(--fb-fg)">End Cash</text>
+        </svg>
+        <figcaption>Figure 3. Two working-capital drains (-$80k AR and -$45k Inventory) flip +$40k profit into -$85k operating cash flow and -$35k ending cash.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc" data-q-id="q3">
+        <div class="checkpoint-head">Checkpoint 2</div>
+        <p>Apply the reconciliation formula to a new quarter: a company starts with $15,000 cash, reports +$60,000 Net Income, sees AR rise by $50,000, and sees Inventory rise by $30,000. What is its Ending Cash?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. That ignores the $50,000 AR increase and $30,000 Inventory increase that consumed cash.">+$75,000 ending cash balance.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. -$20,000 is the Operating Cash Flow change alone. You must add the $15,000 starting cash.">-$20,000 ending cash balance.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="true" data-feedback="Correct. Operating Cash Flow is $60,000 minus $50,000 minus $30,000 = -$20,000. Adding $15,000 starting cash gives -$5,000.">-$5,000 ending cash balance.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. An increase in AR drains cash instead of adding cash. Subtract both increases from Net Income.">+$45,000 ending cash balance.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5: CASH CONVERSION CYCLE -->
+    <section class="step" data-step="5" data-step-type="content">
+      <h2>Three timing clocks combine into a 90-day Cash Conversion Cycle</h2>
+
+      <div data-register="plain">
+        <p>You can predict how badly growth will strain the bank account by measuring how many days a dollar stays trapped inside operations. Three operational clocks drive that delay: how long parts sit before shipping, how long customers take to pay, and how long suppliers let Kestrel wait before paying.</p>
+        <p>In Q1, Kestrel held parts roughly 30 days in inventory, waited 60 days for customer payments, and paid suppliers in 0 days. That total gap is the Cash Conversion Cycle (CCC). Because Kestrel funds 90 continuous days of spending before each order's cash returns, shipping more kits makes the cash hole deeper in the short run.</p>
+      </div>
+
+      <div class="ste-def" data-register="ste" data-ste-type="definition">
+        <p><strong>Days Inventory Outstanding (DIO):</strong> Average days parts sit in inventory before shipment.</p>
+        <p><strong>Days Sales Outstanding (DSO):</strong> Average days Kestrel waits to collect cash after invoicing a customer.</p>
+        <p><strong>Days Payable Outstanding (DPO):</strong> Average days Kestrel waits before paying a supplier invoice.</p>
+        <p><strong>Cash Conversion Cycle (CCC):</strong> Total days cash stays tied up. Formula: <code class="eq">CCC = DIO + DSO - DPO</code>.</p>
+      </div>
+
+      <div class="worked-example" data-block="worked-example" data-register="plain">
+        <div class="worked-example-title">Worked example: Kestrel Q1 cycle length</div>
+        <p>DIO (inventory days) = <strong>30 days</strong>.</p>
+        <p>DSO (Net-60 customer terms) = <strong>60 days</strong>.</p>
+        <p>DPO (Net-0 / Cash on Delivery supplier terms) = <strong>0 days</strong>.</p>
+        <p><code class="eq">CCC = 30 + 60 - 0 = 90 days</code> of cash that Kestrel must self-finance before collecting from customers.</p>
+      </div>
+
+      <div class="sim-panel">
+        <p style="font-size:14px;margin-top:0;"><strong>Interactive Cash Conversion Cycle simulator:</strong> Drag the sliders to see how changing supplier terms (DPO), inventory holding (DIO), or customer terms (DSO) changes the gap Kestrel must fund.</p>
+        <div class="sim-controls">
+          <div class="sim-control">
+            <label for="sim-dio">DIO (inventory days) <span class="val" id="val-dio">30 d</span></label>
+            <input type="range" id="sim-dio" min="0" max="60" value="30" step="5">
+          </div>
+          <div class="sim-control">
+            <label for="sim-dso">DSO (customer days) <span class="val" id="val-dso">60 d</span></label>
+            <input type="range" id="sim-dso" min="0" max="90" value="60" step="5">
+          </div>
+          <div class="sim-control">
+            <label for="sim-dpo">DPO (supplier days) <span class="val" id="val-dpo">0 d</span></label>
+            <input type="range" id="sim-dpo" min="0" max="60" value="0" step="5">
+          </div>
+        </div>
+
+        <figure class="svg-wrap" style="margin:0;padding:12px;">
+          <svg viewBox="0 0 640 165" role="img" aria-labelledby="fig4-t fig4-d">
+            <title id="fig4-t">Interactive Cash Conversion Cycle timeline</title>
+            <desc id="fig4-d">Horizontal axis from Day 0 to Day 150 showing DIO inventory days, DSO collection days, DPO supplier credit days, and the resulting cash funding gap bar.</desc>
+            <defs>
+              <marker id="arr-fg-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+              </marker>
+            </defs>
+            <!-- Axis: x=30 (Day 0) to x=600 (Day 150), 3.8 px/day -->
+            <line x1="30" y1="32" x2="600" y2="32" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arr-fg-4)"/>
+            <text x="30" y="22" font-size="12" fill="var(--fb-muted)">Day 0</text>
+            <text x="144" y="22" text-anchor="middle" font-size="12" fill="var(--fb-muted)">30</text>
+            <text x="258" y="22" text-anchor="middle" font-size="12" fill="var(--fb-muted)">60</text>
+            <text x="372" y="22" text-anchor="middle" font-size="12" fill="var(--fb-muted)">90</text>
+            <text x="486" y="22" text-anchor="middle" font-size="12" fill="var(--fb-muted)">120</text>
+            <text x="600" y="22" text-anchor="end" font-size="12" fill="var(--fb-muted)">150 d</text>
+
+            <!-- Operating Cycle: DIO (0..30 -> 30..144) + DSO (30..90 -> 144..372) -->
+            <rect id="bar-dio" x="30" y="48" width="114" height="30" rx="2" fill="var(--fb-accent)"/>
+            <text id="lbl-dio" x="87" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-accent)">DIO 30d</text>
+
+            <rect id="bar-dso" x="144" y="48" width="228" height="30" rx="2" fill="var(--fb-muted)"/>
+            <text id="lbl-dso" x="258" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-bg)">DSO 60d</text>
+
+            <!-- DPO bar (starts at Day 0) -->
+            <rect id="bar-dpo" x="30" y="90" width="0" height="24" rx="2" fill="var(--fb-ok)"/>
+            <text id="lbl-dpo" x="36" y="106" font-size="12" font-weight="600" fill="var(--fb-ok)">DPO 0d (paid upfront)</text>
+
+            <!-- CCC gap bar (from DPO to DIO+DSO) -->
+            <rect id="bar-ccc" x="30" y="124" width="342" height="28" rx="2" fill="var(--fb-warn)"/>
+            <text id="lbl-ccc" x="201" y="143" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">Cash gap (CCC): 90 days</text>
+          </svg>
+        </figure>
+
+        <div class="sim-readout">
+          <span id="sim-formula">CCC = 30 + 60 - 0 = 90 days</span>
+          <span id="sim-status" style="color:var(--fb-warn);font-weight:700;">High cash strain</span>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-q-id="q4">
+        <div class="checkpoint-head">Checkpoint 3</div>
+        <p>Suppose a hardware team cuts inventory holding to 25 days, requires faster payments that lower DSO to 45 days, and negotiates Net-30 supplier terms (DPO = 30). What is the new Cash Conversion Cycle?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. You added DPO instead of subtracting it. Supplier credit reduces the days you must self-fund.">100 days of cash gap.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="true" data-feedback="Correct. CCC equals DIO plus DSO minus DPO: 25 plus 45 minus 30 equals 40 days.">40 days of cash gap.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="false" data-feedback="Incorrect. That omits DPO completely. Subtract 30 days of supplier credit from the 70-day operating cycle.">70 days of cash gap.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Check the arithmetic: 25 + 45 = 70, and 70 - 30 = 40 days, not 10 days.">10 days of cash gap.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- STEP 6: RECOVERY PROCEDURE -->
+    <section class="step" data-step="6" data-step-type="content">
+      <h2>Run this five-step cash-crunch recovery procedure before approving big orders</h2>
+
+      <div data-register="plain">
+        <p>Profitable growth becomes dangerous when a team accepts a large Net-60 order without checking the bank timeline first. Follow this exact operational sequence before committing cash to suppliers or signing bulk delivery schedules.</p>
+      </div>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you approve a large Net-60 order, verify projected cash runway. Strong P&amp;L profit hides an immediate payroll shortfall.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="recovery">
+        <ol>
+          <li>If projected cash runway falls below 60 days, freeze all discretionary inventory buys first.</li>
+          <li>Before you accept any bulk customer order, compute a 13-week rolling cash forecast.</li>
+          <li>If a customer order exceeds $20,000, require a 50% upfront cash deposit.</li>
+          <li>Negotiate Net-30 supplier terms to raise DPO, or match inventory buys to confirmed deposits.</li>
+          <li>If any customer invoice crosses 45 days unpaid, start collections escalation immediately.</li>
+        </ol>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-q-id="q5">
+        <div class="checkpoint-head">Checkpoint 4</div>
+        <p>Which single change reduces Kestrel's Days Sales Outstanding (DSO) without changing supplier terms or warehouse build speed?</p>
+        <div class="mc-options">
+          <button type="button" class="mc-btn" data-option="a" data-correct="false" data-feedback="Incorrect. Negotiating Net-30 supplier terms raises DPO, which lowers CCC without changing DSO.">Negotiate Net-30 payment terms with chip suppliers.</button>
+          <button type="button" class="mc-btn" data-option="b" data-correct="false" data-feedback="Incorrect. Freezing extra chip buys reduces DIO and saves cash, but does not speed customer payments.">Freeze discretionary chip inventory purchases in March.</button>
+          <button type="button" class="mc-btn" data-option="c" data-correct="true" data-feedback="Correct. Escalating unpaid invoices at 45 days pulls customer payments in sooner and directly lowers DSO.">Require 50% deposits and escalate unpaid invoices at day 45.</button>
+          <button type="button" class="mc-btn" data-option="d" data-correct="false" data-feedback="Incorrect. Raising the list price grows revenue and profit margin, but leaves customer payment timing unchanged.">Raise robotic sensor kit prices by ten percent.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall" data-q-id="q6">
+        <div class="checkpoint-head">Recall prompt</div>
+        <p>A customer requests 5 sensor kits ($100,000 total) on Net-60 terms while Kestrel's projected cash runway is 45 days. Which steps of the recovery procedure apply first, and why?</p>
+        <textarea id="recall-q6" placeholder="Name the immediate protection step and the order terms..."></textarea>
+        <button type="button" class="action-btn secondary" data-reveal="recall-q6-ans">Reveal model answer</button>
+        <div class="feedback-box ok" id="recall-q6-ans" data-register="ste" data-ste-type="feedback">
+          <p><strong>Model answer:</strong> First, freeze discretionary inventory buys because runway is below 60 days. Next, compute a 13-week rolling cash forecast before accepting the order. Finally, require a $50,000 upfront deposit and match supplier buys to that deposit or Net-30 terms.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 7: SUMMARY -->
+    <section class="step" data-step="7" data-step-type="summary">
+      <div class="done-mark" data-complete="true">Lesson complete</div>
+      <h2>What you can now diagnose, calculate, and protect</h2>
+
+      <div data-register="plain">
+        <ul class="summary-list">
+          <li><strong>Accrual timing splits profit from cash:</strong> Shipping on Net-60 records revenue on the P&amp;L immediately while leaving unpaid revenue inside Accounts Receivable.</li>
+          <li><strong>Inventory absorbs cash before appearing as COGS:</strong> Upfront Q2 chip purchases ($45,000) lowered Kestrel's Q1 cash balance without lowering Q1 profit.</li>
+          <li><strong>Reconcile Net Income to Operating Cash Flow:</strong> Use <code class="eq">Net Income - AR increase - Inventory increase</code> to confirm whether profit produced cash (+$40k - $80k - $45k = -$85k).</li>
+          <li><strong>Measure the Cash Conversion Cycle:</strong> Compute <code class="eq">DIO + DSO - DPO</code> to see how many days a growing order book ties up bank cash (90 days in Q1).</li>
+          <li><strong>Protect payroll before approving bulk orders:</strong> If cash runway drops below 60 days, freeze discretionary buys, run a 13-week cash forecast, require 50% deposits above $20,000, raise DPO to Net-30, and escalate invoices past 45 days.</li>
+        </ul>
+      </div>
+
+      <div class="score-panel" id="score-panel">
+        Multiple-choice checkpoints solved: <span id="mc-score">0</span> / 4
+      </div>
+    </section>
+
+    <nav class="lesson-nav" aria-label="Lesson navigation">
+      <button type="button" class="nav-btn" id="btn-back" disabled>Back</button>
+      <button type="button" class="nav-btn primary" id="btn-next">Continue</button>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const steps = Array.from(document.querySelectorAll('.step'));
+      const btnBack = document.getElementById('btn-back');
+      const btnNext = document.getElementById('btn-next');
+      const stepPos = document.getElementById('step-pos');
+      const progressFill = document.getElementById('progress-fill');
+      const readTimeEl = document.getElementById('read-time');
+      let current = 0;
+
+      // Compute estimated reading minutes from content
+      function updateReadTime() {
+        const words = document.body.innerText.trim().split(/\s+/).length;
+        const figs = document.querySelectorAll('svg').length;
+        const mcs = document.querySelectorAll('[data-quiz="mc"]').length;
+        const recalls = document.querySelectorAll('[data-quiz="recall"]').length;
+        const mins = Math.ceil(words / 160 + 0.75 * figs + 0.75 * mcs + 1.5 * recalls);
+        if (readTimeEl) readTimeEl.textContent = mins + ' min';
+      }
+
+      function showStep(idx) {
+        current = Math.max(0, Math.min(steps.length - 1, idx));
+        steps.forEach((s, i) => s.classList.toggle('active', i === current));
+        if (stepPos) stepPos.textContent = 'Step ' + (current + 1) + ' of ' + steps.length;
+        if (progressFill) progressFill.style.width = ((current + 1) / steps.length * 100).toFixed(1) + '%';
+        btnBack.disabled = current === 0;
+        btnNext.disabled = current === steps.length - 1;
+        btnNext.textContent = current === steps.length - 1 ? 'Done' : 'Continue';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      btnBack.addEventListener('click', () => showStep(current - 1));
+      btnNext.addEventListener('click', () => showStep(current + 1));
+
+      // Sync Step 1 prediction verbatim into Step 4 POE echo box
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          const val = predInput.value.trim();
+          predEcho.textContent = val || 'You skipped the Step 1 prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // Multiple-choice checkpoints with immediate STE feedback and retries
+      const solvedMc = new Set();
+      const mcScoreEl = document.getElementById('mc-score');
+
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const qId = box.getAttribute('data-q-id');
+        const feedback = box.querySelector('.feedback-box');
+        const buttons = Array.from(box.querySelectorAll('.mc-btn'));
+
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('selected-correct', 'selected-wrong'));
+            const isCorrect = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+            feedback.textContent = btn.getAttribute('data-feedback') || '';
+            feedback.classList.remove('ok', 'warn');
+            feedback.classList.add('visible', isCorrect ? 'ok' : 'warn');
+            if (isCorrect && qId) {
+              solvedMc.add(qId);
+              if (mcScoreEl) mcScoreEl.textContent = String(solvedMc.size);
+            }
+          });
+        });
+      });
+
+      // Revealable recall answers
+      document.querySelectorAll('[data-reveal]').forEach((btn) => {
+        const target = document.getElementById(btn.getAttribute('data-reveal'));
+        if (!target) return;
+        btn.addEventListener('click', () => {
+          const shown = target.classList.toggle('visible');
+          btn.textContent = shown ? 'Hide model answer' : 'Reveal model answer';
+        });
+      });
+
+      // Interactive Cash Conversion Cycle simulator
+      const dioSlider = document.getElementById('sim-dio');
+      const dsoSlider = document.getElementById('sim-dso');
+      const dpoSlider = document.getElementById('sim-dpo');
+
+      function updateSim() {
+        const dio = Number(dioSlider.value);
+        const dso = Number(dsoSlider.value);
+        const dpo = Number(dpoSlider.value);
+        const ccc = dio + dso - dpo;
+        const scale = 3.8; // 150 days = 570 px (x=30 to x=600)
+        const x0 = 30;
+
+        document.getElementById('val-dio').textContent = dio + ' d';
+        document.getElementById('val-dso').textContent = dso + ' d';
+        document.getElementById('val-dpo').textContent = dpo + ' d';
+
+        const barDio = document.getElementById('bar-dio');
+        const lblDio = document.getElementById('lbl-dio');
+        const barDso = document.getElementById('bar-dso');
+        const lblDso = document.getElementById('lbl-dso');
+        const barDpo = document.getElementById('bar-dpo');
+        const lblDpo = document.getElementById('lbl-dpo');
+        const barCcc = document.getElementById('bar-ccc');
+        const lblCcc = document.getElementById('lbl-ccc');
+
+        const wDio = dio * scale;
+        const wDso = dso * scale;
+        const wDpo = dpo * scale;
+
+        barDio.setAttribute('width', String(wDio));
+        lblDio.setAttribute('x', String(x0 + wDio / 2));
+        lblDio.textContent = dio >= 15 ? 'DIO ' + dio + 'd' : '';
+
+        barDso.setAttribute('x', String(x0 + wDio));
+        barDso.setAttribute('width', String(wDso));
+        lblDso.setAttribute('x', String(x0 + wDio + wDso / 2));
+        lblDso.textContent = dso >= 15 ? 'DSO ' + dso + 'd' : '';
+
+        barDpo.setAttribute('width', String(wDpo));
+        lblDpo.setAttribute('x', String(wDpo > 65 ? x0 + wDpo / 2 : x0 + wDpo + 6));
+        lblDpo.setAttribute('text-anchor', wDpo > 65 ? 'middle' : 'start');
+        lblDpo.setAttribute('fill', wDpo > 65 ? 'var(--fb-on-ok)' : 'var(--fb-ok)');
+        lblDpo.textContent = dpo === 0 ? 'DPO 0d (paid upfront)' : 'DPO ' + dpo + 'd';
+
+        const startX = ccc >= 0 ? x0 + wDpo : x0 + wDio + wDso;
+        const gapW = Math.abs(ccc) * scale;
+        barCcc.setAttribute('x', String(startX));
+        barCcc.setAttribute('width', String(Math.max(0, gapW)));
+        barCcc.setAttribute('fill', ccc > 0 ? 'var(--fb-warn)' : 'var(--fb-ok)');
+
+        lblCcc.setAttribute('x', String(gapW > 130 ? startX + gapW / 2 : startX + gapW + 8));
+        lblCcc.setAttribute('text-anchor', gapW > 130 ? 'middle' : 'start');
+        lblCcc.setAttribute('fill', gapW > 130 ? (ccc > 0 ? 'var(--fb-on-warn)' : 'var(--fb-on-ok)') : (ccc > 0 ? 'var(--fb-warn)' : 'var(--fb-ok)'));
+        lblCcc.textContent = ccc > 0 ? 'Cash gap (CCC): ' + ccc + ' days' : (ccc === 0 ? 'CCC: 0 days (neutral)' : 'Cash float: ' + Math.abs(ccc) + ' days');
+
+        document.getElementById('sim-formula').textContent = 'CCC = ' + dio + ' + ' + dso + ' - ' + dpo + ' = ' + ccc + ' days';
+        const statusEl = document.getElementById('sim-status');
+        if (ccc >= 60) {
+          statusEl.textContent = 'High cash strain';
+          statusEl.style.color = 'var(--fb-warn)';
+        } else if (ccc > 0) {
+          statusEl.textContent = 'Moderate cash strain';
+          statusEl.style.color = 'var(--fb-accent)';
+        } else {
+          statusEl.textContent = 'Self-funded cycle';
+          statusEl.style.color = 'var(--fb-ok)';
+        }
+      }
+
+      if (dioSlider && dsoSlider && dpoSlider) {
+        [dioSlider, dsoSlider, dpoSlider].forEach((el) => el.addEventListener('input', updateSim));
+        updateSim();
+      }
+
+      updateReadTime();
+    })();
+  </script>
+</body>
+</html>

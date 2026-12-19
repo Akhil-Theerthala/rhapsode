@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Deterministic validator v2 for standalone HTML lessons.
+"""Deterministic validator v3 for standalone HTML lessons.
 
-Checks HTML self-containment, host-safe dark/light contrast tokens, static-first
-accessible SVGs with directional arrowheads, step pacing, closed POE prediction
-loops, ISO 24495-1 plain language, strict ASD-STE100 condition-first rules
-(including warnings), heading-to-step count parity, and inline JS syntax.
+Checks HTML self-containment, WCAG 2.2 sRGB contrast (>= 4.5:1) in light and dark
+mode, static-first accessible SVGs with arrowheads and geometry checks (viewBox
+clipping, text collisions, circle-covered arrowheads), step pacing, .innerText
+read-time traps, closed POE prediction loops, ISO 24495-1 plain language, strict
+ASD-STE100 single-action atomicity and condition-first rules, heading-to-step
+count parity, acronym expansion, and inline JS syntax.
 Uses Python standard library only (plus optional `node --check` if available).
 """
 
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -120,7 +123,7 @@ NUMBER_WORDS = {
     "6": 6, "7": 7, "8": 8, "9": 9, "10": 10,
 }
 
-# Domain acronyms that must be expanded at least once if used >= 2 times.
+# Domain acronyms that must be expanded at least once if used >= 2 times (exact case).
 ACRONYM_EXPANSIONS = {
     "RAAS": r"renin[\s-]+angiotensin[\s-]+aldosterone",
     "PWM": r"pulse[\s-]+width\s+modulation",
@@ -139,7 +142,90 @@ ACRONYM_EXPANSIONS = {
     "RPC": r"remote\s+procedure\s+call",
     "ECG": r"electrocardiogram",
     "NSAID": r"nonsteroidal\s+anti[\s-]+inflammatory",
+    "AC": r"alternating\s+current",
+    "DC": r"direct\s+current",
+    "IV": r"intravenous",
+    "MOSFET": r"metal[\s-]+oxide[\s-]+semiconductor",
+    "CT": r"computed\s+tomography",
+    "SD": r"standard\s+deviation",
+    "AR": r"accounts\s+receivable",
+    "COGS": r"cost\s+of\s+goods\s+sold",
+    "OpEx": r"operating\s+expense",
 }
+
+COMPOUND_STE_ACTION_RE = re.compile(
+    r"(?:,\s*or|\band)\s+"
+    r"(apply|adjust|calculate|check|compare|compute|confirm|connect|discharge|disconnect|"
+    r"escalate|freeze|give|hold|inspect|install|isolate|match|measure|monitor|negotiate|"
+    r"notify|obtain|order|probe|recalculate|record|remove|repeat|replace|require|reset|"
+    r"restart|restore|stop|switch|test|verify)\s+"
+    r"(?:the|a|an|for|if|all|any|your|both|every|each|whether|dehydration|inventory|confirmed|"
+    r"baseline|output|input|current|voltage|pressure|potassium|scanner|hardware|logs|nodes)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_hex_color(val: str) -> tuple[int, int, int] | None:
+    s = val.strip()
+    m = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", s)
+    if not m:
+        return None
+    h = m.group(1)
+    if len(h) == 3:
+        return (int(h[0] * 2, 16), int(h[1] * 2, 16), int(h[2] * 2, 16))
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def relative_luminance(rgb: tuple[int, int, int]) -> float:
+    def ch(c: int) -> float:
+        s = c / 255.0
+        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
+
+
+def wcag_contrast(hex1: str, hex2: str) -> float | None:
+    c1, c2 = parse_hex_color(hex1), parse_hex_color(hex2)
+    if not c1 or not c2:
+        return None
+    l1, l2 = relative_luminance(c1), relative_luminance(c2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return round((hi + 0.05) / (lo + 0.05), 2)
+
+
+def extract_theme_vars(css_text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Extract --fb-* CSS variables from light body{} and dark @media body{}."""
+    # Strip CSS comments first
+    clean = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    dark_chunks: list[str] = []
+    light_parts: list[str] = []
+    idx = 0
+    for m in re.finditer(r"@media\s*\([^)]*prefers-color-scheme\s*:\s*dark[^)]*\)\s*\{", clean, re.IGNORECASE):
+        light_parts.append(clean[idx:m.start()])
+        depth = 1
+        pos = m.end()
+        while pos < len(clean) and depth > 0:
+            if clean[pos] == "{":
+                depth += 1
+            elif clean[pos] == "}":
+                depth -= 1
+            pos += 1
+        dark_chunks.append(clean[m.end():pos - 1])
+        idx = pos
+    light_parts.append(clean[idx:])
+    light_css = "\n".join(light_parts)
+    dark_css = "\n".join(dark_chunks)
+
+    def vars_from(src: str) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for bm in re.finditer(r"(?:^|[}\s,])body\s*\{([^}]*)\}", src, re.DOTALL | re.IGNORECASE):
+            for vm in re.finditer(r"(--fb-[a-z0-9-]+)\s*:\s*([^;}\n]+)", bm.group(1), re.IGNORECASE):
+                out[vm.group(1).lower()] = vm.group(2).strip()
+        return out
+
+    light_vars = vars_from(light_css)
+    dark_vars = dict(light_vars)
+    dark_vars.update(vars_from(dark_css))
+    return light_vars, dark_vars
 
 
 def clean_ws(text: str) -> str:
@@ -201,6 +287,7 @@ class Block:
 @dataclass
 class SvgInfo:
     has_viewbox: bool = False
+    viewbox: tuple[float, float, float, float] | None = None
     has_title: bool = False
     has_desc: bool = False
     has_role_img: bool = False
@@ -214,6 +301,9 @@ class SvgInfo:
     small_font_texts: list[str] = field(default_factory=list)
     title_text: str = ""
     desc_text: str = ""
+    arrow_endpoints: list[tuple[float, float]] = field(default_factory=list)
+    circles: list[tuple[float, float, float]] = field(default_factory=list)
+    text_nodes: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -261,6 +351,8 @@ class LessonHTMLParser(HTMLParser):
         self._cur_svg: SvgInfo | None = None
         self._in_svg_title = False
         self._in_svg_desc = False
+        self._in_svg_text = False
+        self._cur_svg_text: dict[str, Any] | None = None
         self._in_ol_depth = 0
         self._in_li = False
         self._li_buf: list[str] = []
@@ -344,8 +436,13 @@ class LessonHTMLParser(HTMLParser):
         if "data-prediction-echo" in ad or "prediction-echo" in cls:
             self.has_prediction_echo = True
 
-        # Step detection
-        if "data-step" in ad or re.search(r"\b(?:lesson-step|step-panel|step-card|step)\b", cls):
+        # Step detection: only block-level lesson step containers (never simulator buttons)
+        if t in ("section", "article", "div", "main") and (
+            "data-step-type" in ad
+            or ("data-step" in ad and t != "div")
+            or ("data-step" in ad and re.search(r"\b(?:lesson-step|step-panel|step-card|step)\b", cls))
+            or re.search(r"\b(?:lesson-step|step-panel|step)\b", cls)
+        ):
             step_id = ad.get("data-step", f"step-{len(self.steps) + 1}")
             step_kind = ad.get("data-step-type", "")
             self.steps.append({"id": step_id, "kind": step_kind, "cls": cls})
@@ -417,8 +514,14 @@ class LessonHTMLParser(HTMLParser):
             aria_hidden = ad.get("aria-hidden", "").lower() == "true"
             w_num = re.match(r"^(\d+(?:\.\d+)?)", ad.get("width", ""))
             is_small_icon = aria_hidden or (w_num is not None and float(w_num.group(1)) <= 36)
+            vb_str = ad.get("viewbox", "").strip()
+            vb_tuple: tuple[float, float, float, float] | None = None
+            vb_nums = re.findall(r"-?\d+(?:\.\d+)?", vb_str)
+            if len(vb_nums) == 4:
+                vb_tuple = (float(vb_nums[0]), float(vb_nums[1]), float(vb_nums[2]), float(vb_nums[3]))
             self._cur_svg = SvgInfo(
-                has_viewbox=("viewbox" in ad and bool(ad["viewbox"].strip())),
+                has_viewbox=bool(vb_str),
+                viewbox=vb_tuple,
                 has_role_img=(role == "img"),
                 has_aria_labelledby=bool(ad.get("aria-labelledby", "").strip()),
                 is_decorative_icon=is_small_icon,
@@ -439,15 +542,53 @@ class LessonHTMLParser(HTMLParser):
             elif t in ("rect", "circle", "ellipse"):
                 if ad.get("width", "") not in ("100%",):
                     self._cur_svg.shape_count += 1
+                if t == "circle":
+                    try:
+                        cx = float(ad.get("cx", ""))
+                        cy = float(ad.get("cy", ""))
+                        cr = float(ad.get("r", ""))
+                        if cr >= 4.0:
+                            self._cur_svg.circles.append((cx, cy, cr))
+                    except ValueError:
+                        pass
             elif t in ("line", "polyline", "path"):
                 if ad.get("marker-end") or ad.get("marker-start"):
                     self._cur_svg.has_marker_or_arrow = True
+                if t == "line" and ad.get("marker-end"):
+                    try:
+                        x2 = float(ad.get("x2", ""))
+                        y2 = float(ad.get("y2", ""))
+                        self._cur_svg.arrow_endpoints.append((x2, y2))
+                    except ValueError:
+                        pass
+                elif t == "path" and ad.get("marker-end"):
+                    d_str = ad.get("d", "")
+                    m_end = re.search(r"[ML]\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$", d_str.strip())
+                    if m_end:
+                        self._cur_svg.arrow_endpoints.append((float(m_end.group(1)), float(m_end.group(2))))
                 self._cur_svg.connector_count += 1
             elif t == "text":
                 self._cur_svg.text_count += 1
                 fill = ad.get("fill", "").strip().lower()
                 if fill in ("#fff", "#ffffff", "white", "#e6f2f2", "#eef", "#f8fafc"):
                     self._cur_svg.hardcoded_white_text += 1
+                try:
+                    tx = float(ad.get("x", ""))
+                    ty = float(ad.get("y", ""))
+                    fs_m = re.search(r"(\d+(?:\.\d+)?)", ad.get("font-size", "") or "12")
+                    tfs = float(fs_m.group(1)) if fs_m else 12.0
+                    self._cur_svg_text = {
+                        "x": tx,
+                        "y": ty,
+                        "fs": tfs,
+                        "anchor": ad.get("text-anchor", "start").strip().lower(),
+                        "rotated": "rotate" in ad.get("transform", "").lower(),
+                        "text": "",
+                    }
+                    self._in_svg_text = True
+                except ValueError:
+                    self._cur_svg_text = None
+                    self._in_svg_text = False
 
         self._tag_stack.append(ctx)
 
@@ -494,6 +635,15 @@ class LessonHTMLParser(HTMLParser):
         elif t == "svg":
             self._in_svg = False
             self._cur_svg = None
+            self._in_svg_text = False
+            self._cur_svg_text = None
+        elif t == "text" and self._in_svg and self._in_svg_text:
+            if self._cur_svg is not None and self._cur_svg_text is not None:
+                self._cur_svg_text["text"] = clean_ws(self._cur_svg_text["text"])
+                if self._cur_svg_text["text"]:
+                    self._cur_svg.text_nodes.append(self._cur_svg_text)
+            self._in_svg_text = False
+            self._cur_svg_text = None
         elif t == "title" and self._in_svg_title:
             self._in_svg_title = False
         elif t == "desc" and self._in_svg_desc:
@@ -537,6 +687,9 @@ class LessonHTMLParser(HTMLParser):
         if self._in_svg_desc and self._cur_svg is not None:
             self._cur_svg.desc_text += data
             return
+        if self._in_svg_text and self._cur_svg_text is not None:
+            self._cur_svg_text["text"] += data
+            return
         if self._in_svg:
             return
 
@@ -576,11 +729,20 @@ def check_ste_sentences(
     procedural: bool,
     label: str,
     check_trailing_cond: bool = False,
+    atomic_li: bool = False,
 ) -> tuple[int, list[dict[str, Any]]]:
     total_sentences = 0
     violations: list[dict[str, Any]] = []
     for raw in items:
-        for sent in split_sentences(raw):
+        sents = split_sentences(raw)
+        if atomic_li and len(sents) > 1:
+            violations.append({
+                "block": label,
+                "sentence": raw[:140],
+                "words": count_words(raw),
+                "issues": [f"multi_sentence_li={len(sents)} (max 1 instruction per <li>)"],
+            })
+        for sent in sents:
             if sent.endswith(":") and count_words(sent) <= 4:
                 continue
             total_sentences += 1
@@ -598,6 +760,10 @@ def check_ste_sentences(
                 m_weak = STE_WEAK_MODALS_RE.search(sent)
                 if m_weak:
                     issues.append(f"weak_word='{m_weak.group(0)}'")
+                if atomic_li:
+                    m_comp = COMPOUND_STE_ACTION_RE.search(sent)
+                    if m_comp:
+                        issues.append(f"compound_action='{m_comp.group(0)}'")
                 low = sent.lower().lstrip("0123456789.) -")
                 starts_cond = any(low.startswith(c) for c in CONDITION_STARTERS)
                 first_word = re.match(r"([a-z]+)", low)
@@ -612,6 +778,53 @@ def check_ste_sentences(
             if issues:
                 violations.append({"block": label, "sentence": sent, "words": wc, "issues": issues})
     return total_sentences, violations
+
+
+def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
+    """Check static SVG text clipping, text-text collisions, and circle-covered arrowheads."""
+    errs: list[str] = []
+    # 1. Arrowhead buried under a circle node
+    for ax, ay in svg.arrow_endpoints:
+        for cx, cy, cr in svg.circles:
+            if math.hypot(cx - ax, cy - ay) <= cr * 0.7:
+                errs.append(f"SVG#{idx}: <circle r={cr:.0f}> at ({cx:.0f},{cy:.0f}) covers arrow endpoint ({ax:.0f},{ay:.0f})")
+                break
+
+    # 2. Static text viewBox clipping & text-to-text collisions
+    boxes: list[tuple[float, float, float, float, str]] = []
+    for tn in svg.text_nodes:
+        if tn["rotated"]:
+            continue
+        txt = tn["text"]
+        if len(txt) < 2:
+            continue
+        fs = tn["fs"]
+        w = len(txt) * fs * 0.54
+        x, y = tn["x"], tn["y"]
+        anc = tn["anchor"]
+        if anc == "middle":
+            left, right = x - w / 2.0, x + w / 2.0
+        elif anc == "end":
+            left, right = x - w, x
+        else:
+            left, right = x, x + w
+        top, bot = y - fs * 0.85, y + fs * 0.15
+
+        if svg.viewbox is not None:
+            vx, vy, vw, vh = svg.viewbox
+            if left < vx - 6 or right > vx + vw + 6 or top < vy - 6 or bot > vy + vh + 6:
+                errs.append(f"SVG#{idx}: text '{txt[:24]}' clips viewBox {svg.viewbox}")
+        boxes.append((left, top, right, bot, txt))
+
+    for i in range(len(boxes)):
+        l1, t1, r1, b1, s1 = boxes[i]
+        for j in range(i + 1, len(boxes)):
+            l2, t2, r2, b2, s2 = boxes[j]
+            ox = min(r1, r2) - max(l1, l2)
+            oy = min(b1, b2) - max(t1, t2)
+            if ox > 8.0 and oy > 5.0:
+                errs.append(f"SVG#{idx}: text overlap '{s1[:18]}' vs '{s2[:18]}'")
+    return errs
 
 
 def check_js_syntax(js_text: str) -> str | None:
@@ -687,6 +900,33 @@ def validate_file(path: Path) -> dict[str, Any]:
             css_small_fonts.append(f"css font-size:{m.group(1)}px")
     all_small_fonts = parser.inline_small_fonts + css_small_fonts
 
+    # Real WCAG 2.2 sRGB contrast verification on light & dark --fb-* token pairs
+    light_vars, dark_vars = extract_theme_vars(css_text)
+    wcag_failures: list[str] = []
+    wcag_ratios: list[float] = []
+    token_pairs = [
+        ("--fb-bg", "--fb-fg"),
+        ("--fb-accent", "--fb-on-accent"),
+        ("--fb-warn", "--fb-on-warn"),
+        ("--fb-ok", "--fb-on-ok"),
+    ]
+    for mode_name, vmap in (("light", light_vars), ("dark", dark_vars)):
+        for bg_k, fg_k in token_pairs:
+            if bg_k in vmap and fg_k in vmap:
+                ratio = wcag_contrast(vmap[bg_k], vmap[fg_k])
+                if ratio is not None:
+                    wcag_ratios.append(ratio)
+                    if ratio < 4.5:
+                        wcag_failures.append(f"{mode_name} {fg_k} on {bg_k} = {ratio}:1 (<4.5:1)")
+    has_placeholder_token = bool(re.search(r"#PICK_DOMAIN|REPLACE_WITH_DOMAIN", css_text, re.IGNORECASE))
+    min_wcag_ratio = min(wcag_ratios) if wcag_ratios else None
+
+    # Catch .innerText trap when .step panels use display:none
+    uses_innertext_on_hidden = bool(
+        re.search(r"\.innerText\b", js_text)
+        and re.search(r"\.step\s*\{[^}]*display\s*:\s*none", css_text, re.DOTALL | re.IGNORECASE)
+    )
+
     js_syntax_err = check_js_syntax(js_text)
 
     # 2. Structure, Containment, Count Parity & Acronym checks
@@ -753,7 +993,7 @@ def validate_file(path: Path) -> dict[str, Any]:
     has_step_counter = bool(re.search(r"step\s+\d+\s+of\s+\d+", raw_html, re.IGNORECASE))
     has_time_estimate = bool(re.search(r"\b\d+(?:\s*[-–to]+\s*\d+)?\s*min(?:ute)?s?\b", body_text, re.IGNORECASE))
 
-    # 3. SVG checks (including arrowheads & static geometry)
+    # 3. SVG checks (including arrowheads, static geometry & overlap/clipping)
     svg_count = len(parser.svgs)
     accessible_svgs = sum(
         1 for s in parser.svgs
@@ -763,6 +1003,9 @@ def validate_file(path: Path) -> dict[str, Any]:
     connector_svgs = sum(1 for s in parser.svgs if s.connector_count >= 2)
     overcrowded_svgs = sum(1 for s in parser.svgs if s.shape_count > 24)
     svg_small_font_count = sum(len(s.small_font_texts) for s in parser.svgs)
+    svg_geom_errors: list[str] = []
+    for idx, s in enumerate(parser.svgs, start=1):
+        svg_geom_errors.extend(check_svg_geometry(s, idx))
 
     # 4. Quiz, Closed POE Prediction Loop & Retention checks
     script_feedbacks = extract_script_feedback_strings(js_text)
@@ -793,7 +1036,12 @@ def validate_file(path: Path) -> dict[str, Any]:
         items = b.list_items if b.list_items else [b.text]
         if b.ste_type in ("procedure", "recovery"):
             tot, viols = check_ste_sentences(
-                items, max_words=20, procedural=True, label=f"ste:{b.ste_type}", check_trailing_cond=True
+                items,
+                max_words=20,
+                procedural=True,
+                label=f"ste:{b.ste_type}",
+                check_trailing_cond=True,
+                atomic_li=bool(b.list_items),
             )
             ste_proc_total += tot
             ste_proc_violations.extend(viols)
@@ -857,6 +1105,15 @@ def validate_file(path: Path) -> dict[str, Any]:
             f"Dark-mode contrast bug: {dark_contrast_bugs} white-text fill(s) on accent/warn elements "
             f"(css={css_white_on_accent}, svg={svg_white_text_count}); use --fb-on-accent / --fb-on-warn tokens"
         )
+    if wcag_failures:
+        a -= min(4.0, 2.0 * len(wcag_failures))
+        issues.append(f"WCAG contrast < 4.5:1 on CSS tokens: {wcag_failures[:4]}")
+    if has_placeholder_token:
+        a -= 5.0
+        issues.append("CRITICAL: Unfilled palette placeholder token left in CSS")
+    if uses_innertext_on_hidden:
+        a -= 2.0
+        issues.append("JS uses .innerText on hidden .step DOM (under-counts reading time; sum .textContent across .step)")
     if js_syntax_err:
         a -= 5.0
         issues.append(f"CRITICAL: Inline JavaScript syntax error: {js_syntax_err}")
@@ -911,6 +1168,9 @@ def validate_file(path: Path) -> dict[str, Any]:
         if svg_small_font_count > 0:
             c -= 3.0
             issues.append(f"{svg_small_font_count} SVG <text> label(s) use font-size < 12px")
+        if svg_geom_errors:
+            c -= min(4.0, 2.0 * len(svg_geom_errors))
+            issues.append(f"SVG static geometry issue(s): {svg_geom_errors[:4]}")
     scores["visuals_and_svg"] = max(0.0, c)
 
     # Band D: Retention, Closed POE Prediction & Explanatory Feedback (15 pts)
@@ -990,7 +1250,7 @@ def validate_file(path: Path) -> dict[str, Any]:
 
     return {
         "file": str(path),
-        "validator_version": 2,
+        "validator_version": 3,
         "total_score": total_score,
         "max_score": 100.0,
         "passed": total_score >= 95.0 and len(critical_failures) == 0,
@@ -1002,8 +1262,14 @@ def validate_file(path: Path) -> dict[str, Any]:
             "svg_count": svg_count,
             "accessible_svgs": accessible_svgs,
             "svgs_with_arrows": svgs_with_arrows,
+            "svg_geom_error_count": len(svg_geom_errors),
             "dark_contrast_bugs": dark_contrast_bugs,
+            "wcag_failure_count": len(wcag_failures),
+            "min_wcag_ratio": min_wcag_ratio,
+            "palette_accent_light": light_vars.get("--fb-accent", ""),
+            "palette_accent_dark": dark_vars.get("--fb-accent", ""),
             "has_on_accent_token": has_on_accent_token,
+            "uses_innertext_on_hidden": uses_innertext_on_hidden,
             "js_syntax_ok": js_syntax_err is None,
             "mc_quiz_count": len(mc_quizzes),
             "has_recall": has_recall,
@@ -1107,23 +1373,57 @@ def _self_test() -> None:
     <script>const p = document.getElementById('pred-box'); void p;</script>
     </body></html>"""
 
+    v3_traps_html = """<!DOCTYPE html><html lang="en"><head><style>
+    body { --fb-bg: #fff; --fb-fg: #111; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg)); }
+    @media (prefers-color-scheme: dark) { body { --fb-bg: #111; --fb-fg: #eee; --fb-accent: #7dd3fc; --fb-on-accent: #ffffff; } }
+    .step { display: none; }
+    </style></head><body>
+    <section data-step="1" data-step-type="intro">
+      <h1>Test AC and AC voltage</h1>
+      <div data-register="ste" data-ste-type="recovery"><ol>
+        <li>Hold the dose and check for dehydration.</li>
+        <li>If voltage rises, stop. If voltage drops, wait.</li>
+      </ol></div>
+      <svg viewBox="0 0 200 100" role="img" aria-labelledby="t d">
+        <title id="t">T</title><desc id="d">D</desc>
+        <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>
+        <line x1="20" y1="50" x2="100" y2="50" marker-end="url(#m)"/>
+        <circle cx="100" cy="50" r="8"/>
+        <text x="190" y="30" font-size="14">Clipped Right Edge Label</text>
+        <text x="40" y="80" font-size="14">Overlap A</text>
+        <text x="42" y="80" font-size="14">Overlap B</text>
+      </svg>
+      <button data-step="2">Sim Button</button>
+    </section>
+    <script>const w = document.body.innerText.split(' ').length; void w;</script>
+    </body></html>"""
+
     with tempfile.TemporaryDirectory() as td:
         p_bad = Path(td) / "bad.html"
         p_good = Path(td) / "good.html"
+        p_v3 = Path(td) / "v3traps.html"
         p_bad.write_text(bad_html, encoding="utf-8")
         p_good.write_text(good_html, encoding="utf-8")
+        p_v3.write_text(v3_traps_html, encoding="utf-8")
         r_bad = validate_file(p_bad)
         r_good = validate_file(p_good)
+        r_v3 = validate_file(p_v3)
         assert not r_bad["passed"], f"Bad HTML should fail: {r_bad}"
         assert r_bad["metrics"]["dark_contrast_bugs"] >= 1, "Should catch white on accent CSS"
         assert "RAAS" in r_bad["metrics"]["unexpanded_acronyms"], "Should catch unexpanded RAAS"
+        assert r_v3["metrics"]["step_count"] == 1, f"Button data-step should not inflate step_count: {r_v3['metrics']['step_count']}"
+        assert r_v3["metrics"]["wcag_failure_count"] >= 2, f"Should catch WCAG < 4.5:1: {r_v3['issues']}"
+        assert r_v3["metrics"]["uses_innertext_on_hidden"], "Should catch .innerText on hidden .step"
+        assert r_v3["metrics"]["svg_geom_error_count"] >= 3, f"Should catch circle-over-arrow, clip, overlap: {r_v3['issues']}"
+        assert "AC" in r_v3["metrics"]["unexpanded_acronyms"], "Should catch unexpanded AC"
+        assert r_v3["metrics"]["ste_violation_count"] >= 2, f"Should catch compound and multi-sentence <li>: {r_v3['ste_violations_sample']}"
         assert r_good["passed"], f"Good HTML should pass: {r_good}"
         assert r_good["total_score"] == 100.0, f"Expected 100.0 on good HTML, got {r_good['total_score']}: {r_good['issues']}"
-    print("validate_lesson.py v2 self-test passed.")
+    print("validate_lesson.py v3 self-test passed.")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v2).")
+    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v3).")
     ap.add_argument("files", nargs="*", help="HTML files to validate")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     ap.add_argument("--self-test", action="store_true", help="Run internal self-test")

@@ -12,8 +12,8 @@ Every lesson uses two distinct registers. Never blend them inside the same block
 **Four governing principles applied to lessons:**
 
 1. **Relevant:** Include only facts that serve the learner's target capability. Cut background padding and filler openers.
-2. **Findable:** Write descriptive, point-stating headings in sentence case. Keep paragraphs short (2 to 4 sentences, max 90 words). Use HTML tables for 2x2 matrices or multi-column comparisons instead of redrawing tables inside SVG.
-3. **Understandable:** Use familiar words ("use", not "utilize"; "start", not "commence"). Write in active voice. Introduce technical terms right after their mechanism. Expand every domain acronym on first use.
+2. **Findable:** Write descriptive, point-stating headings in sentence case. Keep paragraphs short (2 to 4 sentences, max 90 words). Use HTML `<table>` elements for 2x2 matrices or multi-column comparisons instead of redrawing tables inside SVG.
+3. **Understandable:** Use familiar words ("use", not "utilize"; "start", not "commence"). Write in active voice. Introduce technical terms right after their mechanism. Expand every domain acronym on its first visible use.
 4. **Usable:** Tie every concept directly to a prediction, calculation, or decision.
 
 **Banned AI-slop patterns in Plain language:**
@@ -34,50 +34,60 @@ Every lesson uses two distinct registers. Never blend them inside the same block
 ### Procedural and safety-checklist rules (`procedure`, `recovery`)
 
 1. **Urgency first:** Put life-safety and hardware-protection actions BEFORE diagnostic confirmation (for example, order a 12-lead ECG and give IV calcium BEFORE repeating a blood draw; disconnect sensitive loads BEFORE probing spikes).
-2. **Maximum 20 words per sentence.** One instruction per sentence.
-3. **Active voice and imperative mood only.** Start with a base action verb (`Measure`, `Hold`, `Calculate`, `Verify`, `Replace`, `Disconnect`, `Give`).
-4. **Condition FIRST, NEVER trailing.** Always place `If ...`, `When ...`, `Before ...`, or `Unless ...` at the START of the sentence (`Before you reconnect the load, verify V_out.`, NOT `Verify V_out before reconnecting the load.`).
-5. **Guard every conditional branch explicitly.** If step 3 starts `If the ECG shows changes, give IV calcium.`, and steps 4 and 5 also apply ONLY to acute hyperkalemia, guard them with `If ...` or place them inside a clearly labeled acute sub-procedure (`Procedure B1: Urgent ECG changes` vs `Procedure B2: Normal ECG`).
-6. **Chunking and exact count parity:** Keep each `<ol>` to **at most 7 steps**. If a workflow requires 8 to 12 steps, split it into 2 or 3 named phases (`Phase 1: Measure baseline`, `Phase 2: Compute new cutoff`, `Phase 3: Validate`). Ensure any number in a heading ("five-step") matches the exact `<li>` count.
-7. **No weak modals or filler:** Ban `should`, `might`, `could`, `would`, `try to`, `consider`, `simply`, `easily`, `quickly`, `just`, `please`. Keep grammatical articles (`a`, `an`, `the`).
+2. **Strict single-action atomicity (`1 <li> = 1 sentence = 1 verb`):**
+   - **Maximum 20 words per sentence.**
+   - Put **exactly ONE sentence** and **exactly ONE imperative action** inside each `<li>`.
+   - **Never chain two commands with `and`** (`Hold the dose and check for dehydration` -> split into two sequential `<li>` items!).
+   - **Never bundle two alternatives with `, or`** (`Negotiate Net-30 terms, or match inventory buys` -> split into two explicit `If [condition], [command].` items!).
+   - **Never pack two `If ...` sentences into one `<li>`** (`If V_FB is 0 V, measure R_top. If R_top is open, replace it.` -> split into two separate `<li>` items!).
+3. **Active voice and imperative mood only.** Start with a base action verb (`Measure`, `Hold`, `Calculate`, `Verify`, `Replace`, `Disconnect`, `Give`, `Inspect`). Avoid `-ing` participles (`using`, `creating`, `flowing`) and unapproved verbs (`corrupts` -> `damages`).
+4. **Condition FIRST, NEVER trailing.** Place `If ...`, `When ...`, `Before ...`, or `Unless ...` at the START of the sentence (`Before you reconnect the load, verify V_out.`, NOT `Verify V_out before reconnecting the load.`).
+5. **Guard every conditional branch explicitly.** If step 3 applies only to an abnormal state, start it with `If ...`. Do not leave follow-on emergency steps unguarded below an `If` step.
+6. **Chunking and exact count parity:** Keep each `<ol>` to **at most 7 steps**. Split 8 to 12 steps into 2 or 3 named phases (`Phase 1: Measure baseline`, `Phase 2: Compute new cutoff`). Match any number in a heading ("five-step") to the exact `<li>` count.
+7. **No weak modals or filler:** Ban `should`, `might`, `could`, `would`, `try to`, `consider`, `simply`, `easily`, `quickly`, `just`, `please`. Keep articles (`a`, `an`, `the`).
 
 ### Warnings, Cautions, and Notes (`warning`)
 
-- **Condition-first applies to Warnings and Cautions too!** Place `Before ...`, `When ...`, or `If ...` at the START of the command, never trailing at the end.
-- **WARNING (injury / life hazard):** Place immediately before the risky procedure. Name the exact command and hazard.
-- **CAUTION (equipment / data / calculation hazard):** Place immediately before the risky step. Name the exact command and failure.
+- **Condition-first applies to Warnings and Cautions too!** Place `Before ...`, `When ...`, or `If ...` at the START of the command, never trailing. Ensure the condition scope matches the exact forbidden action (do not write `"Unless you restore a snapshot, do not edit Raft logs by hand"` if hand-editing logs is *always* forbidden—say `"Never edit Raft log files by hand. Use a verified snapshot to restore a damaged node."`).
+- **WARNING (injury / life hazard):** Place immediately before the risky procedure. Name exact command and hazard.
+- **CAUTION (equipment / data / calculation hazard):** Place immediately before the risky step. Name exact command and failure.
 - **NOTE (supplemental fact only):** Never put commands inside a Note.
 
 ### Descriptive rules (`definition`, `feedback`, `answer`)
 
-1. **Maximum 25 words per sentence.** Split multi-part recall model answers into 2 to 3 short sentences (never one 40-word sentence).
-2. **One topic per sentence; active voice.** Avoid passive participles (`released by`, `were truncated`).
+1. **Maximum 25 words per sentence.** Keep multi-sentence feedback blocks concise (1 to 2 crisp sentences, each `<= 25` words).
+2. **One topic per sentence; active voice.** Avoid passive voice and trailing `-ing` participial clauses (`", creating a falsely high reading"` -> `". That leak causes a falsely high reading."`).
 3. **Noun clusters <= 3 nouns; one exact name per concept.** Never turn a technical noun into a verb.
 
 ## 3. Concrete BAD vs. GOOD rewrites
 
-### Warnings & Cautions (Condition-FIRST!)
+### Single-Action Atomicity & Splitting `and` / `or` / Multi-Sentence `<li>`
 
-- **BAD (trailing `before` and `when` conditions):**
-  > WARNING: Obtain a 12-lead ECG before you repeat the blood draw when potassium is 6.0 mEq/L or higher. High potassium triggers fatal cardiac arrhythmia.
-- **GOOD (condition first, <= 20 words per sentence):**
-  > WARNING: When potassium reaches 6.0 mEq/L, obtain a 12-lead ECG first. Do not delay cardiac checks for a repeat blood draw. High potassium triggers fatal arrhythmia.
+- **BAD (two sentences packed in one `<li>`):**
+  > 1. If V_FB reads near 0 V, measure R_top resistance unpowered. If R_top is open, replace it.
+- **GOOD (one sentence, one action per `<li>`):**
+  > 1. If V_FB reads near 0 V, turn power off and disconnect the input supply. *(Wait—even better, split!)*
+  > 1. If V_FB reads near 0 V, disconnect the input supply.
+  > 2. Measure R_top resistance across the unpowered divider.
+  > 3. If R_top reads open, replace R_top.
 
-- **BAD (trailing `unless` condition):**
-  > CAUTION: Do not edit Raft log files by hand unless you restore from a verified snapshot.
-- **GOOD (condition first, direct command):**
-  > CAUTION: Unless you restore from a verified snapshot, do not edit Raft log files by hand. Manual edits break log matching and corrupt data.
+- **BAD (compound `and` command inside one `<li>`):**
+  > 4. Hold the next ACE inhibitor dose and check for dehydration or extra diuretics.
+- **GOOD (atomic steps):**
+  > 4. Hold the next ACE inhibitor dose.
+  > 5. Check the patient for dehydration or concurrent diuretic use.
 
-### Branching Emergency Procedure (Urgency-FIRST + Explicit `If` Guards!)
+- **BAD (unguarded `, or` alternative inside one `<li>`):**
+  > 4. Negotiate Net-30 supplier terms to raise DPO, or match inventory buys to confirmed deposits.
+- **GOOD (explicit condition-first split):**
+  > 4. Request Net-30 credit terms from chip suppliers to raise DPO.
+  > 5. If suppliers refuse Net-30 terms, match every parts purchase to a confirmed customer deposit.
 
-- **BAD (diagnostic draw before emergency stabilization; unguarded acute steps):**
-  > 1. Order a 12-lead ECG.
-  > 2. Repeat the blood draw to rule out hemolysis.
-  > 3. If the ECG shows changes, give IV calcium immediately.
-  > 4. Give IV insulin with dextrose to shift potassium inside cells.
-- **GOOD (urgency first, every acute branch explicitly guarded, <= 20 words each):**
-  > 1. Order an immediate 12-lead electrocardiogram (ECG) to check for peaked T waves.
-  > 2. If the ECG shows changes, give IV calcium first to stabilize the heart membrane.
-  > 3. If the ECG shows changes or potassium reaches 6.0 mEq/L, give IV insulin with dextrose.
-  > 4. If urgent potassium removal is required, give a loop diuretic or potassium binder.
-  > 5. After immediate heart safety is confirmed, repeat the blood draw without a tight tourniquet.
+### Warnings & Cautions (Condition-FIRST + Exact Scope)
+
+- **BAD (trailing `before` and `when`; ambiguous `unless`):**
+  > WARNING: Obtain a 12-lead ECG before you repeat the blood draw when potassium is 6.0 mEq/L or higher.
+  > CAUTION: Unless you restore from a verified snapshot, do not force-promote a minority node or edit Raft logs by hand.
+- **GOOD (condition first, exact scope, <= 20 words per sentence):**
+  > WARNING: When potassium reaches 6.0 mEq/L, obtain a 12-lead ECG first. Do not delay cardiac checks for a repeat draw. High potassium triggers fatal arrhythmia.
+  > CAUTION: Never force-promote a minority node or edit Raft log files by hand. Restore damaged nodes from a verified snapshot only.

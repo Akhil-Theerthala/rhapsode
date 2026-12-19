@@ -1,0 +1,359 @@
+[
+  {
+    "file": "studio/cohort-gamma/accrual-vs-cashflow.html",
+    "validator_version": 3,
+    "total_score": 97.5,
+    "max_score": 100.0,
+    "passed": true,
+    "critical_failure_count": 0,
+    "scores": {
+      "html_and_theme": 13.0,
+      "structure_and_containment": 20.0,
+      "visuals_and_svg": 15.0,
+      "retention_and_checks": 15.0,
+      "iso_plain_language": 15.0,
+      "ste_discipline": 19.5
+    },
+    "metrics": {
+      "total_words": 2088,
+      "step_count": 7,
+      "svg_count": 4,
+      "accessible_svgs": 4,
+      "svgs_with_arrows": 4,
+      "svg_geom_error_count": 0,
+      "dark_contrast_bugs": 0,
+      "wcag_failure_count": 0,
+      "min_wcag_ratio": 7.08,
+      "palette_accent_light": "#0d5a54",
+      "palette_accent_dark": "#55cbc2",
+      "has_on_accent_token": true,
+      "uses_innertext_on_hidden": true,
+      "js_syntax_ok": true,
+      "mc_quiz_count": 4,
+      "has_recall": true,
+      "prediction_wired": true,
+      "substantive_feedback_count": 18,
+      "generic_heading_count": 0,
+      "unexpanded_acronyms": [],
+      "count_mismatches": [],
+      "source_leak_count": 0,
+      "slop_hit_count": 0,
+      "em_dash_count": 0,
+      "analogy_hit_count": 0,
+      "long_paragraph_count": 0,
+      "external_url_count": 0,
+      "root_color_override": false,
+      "small_font_count": 0,
+      "plain_block_count": 12,
+      "ste_block_count": 12,
+      "ste_sentences_checked": 29,
+      "ste_violation_count": 1,
+      "ste_compliance_rate": 0.966,
+      "untagged_ol_checked": 5,
+      "untagged_ol_violations": 0,
+      "ol_ste_compliance_rate": 1.0,
+      "all_feedback_sentences_checked": 30,
+      "all_feedback_ste_violations": 1,
+      "all_feedback_ste_compliance_rate": 0.967
+    },
+    "issues": [
+      "JS uses .innerText on hidden .step DOM (under-counts reading time; sum .textContent across .step)",
+      "STE rule violations: 1/29 sentences (compliance 96.6%)"
+    ],
+    "ste_violations_sample": [
+      {
+        "block": "ste:recovery",
+        "sentence": "Negotiate Net-30 supplier terms to raise DPO, or match inventory buys to confirmed deposits.",
+        "words": 14,
+        "issues": [
+          "compound_action=', or match inventory'"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "studio/cohort-gamma/buck-converter.html",
+    "validator_version": 3,
+    "total_score": 97.0,
+    "max_score": 100.0,
+    "passed": true,
+    "critical_failure_count": 0,
+    "scores": {
+      "html_and_theme": 15.0,
+      "structure_and_containment": 18.0,
+      "visuals_and_svg": 15.0,
+      "retention_and_checks": 15.0,
+      "iso_plain_language": 15.0,
+      "ste_discipline": 19.0
+    },
+    "metrics": {
+      "total_words": 2313,
+      "step_count": 7,
+      "svg_count": 3,
+      "accessible_svgs": 3,
+      "svgs_with_arrows": 3,
+      "svg_geom_error_count": 0,
+      "dark_contrast_bugs": 0,
+      "wcag_failure_count": 0,
+      "min_wcag_ratio": 6.19,
+      "palette_accent_light": "#0f5c5c",
+      "palette_accent_dark": "#52c7c2",
+      "has_on_accent_token": true,
+      "uses_innertext_on_hidden": false,
+      "js_syntax_ok": true,
+      "mc_quiz_count": 3,
+      "has_recall": true,
+      "prediction_wired": true,
+      "substantive_feedback_count": 14,
+      "generic_heading_count": 0,
+      "unexpanded_acronyms": [
+        "AC"
+      ],
+      "count_mismatches": [],
+      "source_leak_count": 0,
+      "slop_hit_count": 0,
+      "em_dash_count": 0,
+      "analogy_hit_count": 0,
+      "long_paragraph_count": 0,
+      "external_url_count": 0,
+      "root_color_override": false,
+      "small_font_count": 0,
+      "plain_block_count": 11,
+      "ste_block_count": 13,
+      "ste_sentences_checked": 28,
+      "ste_violation_count": 2,
+      "ste_compliance_rate": 0.929,
+      "untagged_ol_checked": 19,
+      "untagged_ol_violations": 1,
+      "ol_ste_compliance_rate": 0.947,
+      "all_feedback_sentences_checked": 24,
+      "all_feedback_ste_violations": 0,
+      "all_feedback_ste_compliance_rate": 1.0
+    },
+    "issues": [
+      "Unexpanded domain acronym(s) on first use: ['AC']",
+      "STE rule violations: 2/28 sentences (compliance 92.9%)"
+    ],
+    "ste_violations_sample": [
+      {
+        "block": "ste:recovery",
+        "sentence": "If V_FB reads near 0 V, measure R_top resistance unpowered. If R_top is open, replace it.",
+        "words": 19,
+        "issues": [
+          "multi_sentence_li=2 (max 1 instruction per <li>)"
+        ]
+      },
+      {
+        "block": "ste:recovery",
+        "sentence": "If the diode tests normal and V_out sags, measure R_bot resistance. If R_bot is open, replace it.",
+        "words": 20,
+        "issues": [
+          "multi_sentence_li=2 (max 1 instruction per <li>)"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "studio/cohort-gamma/raas-blood-pressure.html",
+    "validator_version": 3,
+    "total_score": 97.4,
+    "max_score": 100.0,
+    "passed": true,
+    "critical_failure_count": 0,
+    "scores": {
+      "html_and_theme": 15.0,
+      "structure_and_containment": 20.0,
+      "visuals_and_svg": 13.0,
+      "retention_and_checks": 15.0,
+      "iso_plain_language": 15.0,
+      "ste_discipline": 19.4
+    },
+    "metrics": {
+      "total_words": 1795,
+      "step_count": 8,
+      "svg_count": 3,
+      "accessible_svgs": 3,
+      "svgs_with_arrows": 3,
+      "svg_geom_error_count": 1,
+      "dark_contrast_bugs": 0,
+      "wcag_failure_count": 0,
+      "min_wcag_ratio": 6.55,
+      "palette_accent_light": "#0d5f5b",
+      "palette_accent_dark": "#4ec9c2",
+      "has_on_accent_token": true,
+      "uses_innertext_on_hidden": false,
+      "js_syntax_ok": true,
+      "mc_quiz_count": 3,
+      "has_recall": true,
+      "prediction_wired": true,
+      "substantive_feedback_count": 14,
+      "generic_heading_count": 0,
+      "unexpanded_acronyms": [],
+      "count_mismatches": [],
+      "source_leak_count": 0,
+      "slop_hit_count": 0,
+      "em_dash_count": 0,
+      "analogy_hit_count": 0,
+      "long_paragraph_count": 0,
+      "external_url_count": 0,
+      "root_color_override": false,
+      "small_font_count": 0,
+      "plain_block_count": 9,
+      "ste_block_count": 11,
+      "ste_sentences_checked": 23,
+      "ste_violation_count": 1,
+      "ste_compliance_rate": 0.957,
+      "untagged_ol_checked": 11,
+      "untagged_ol_violations": 0,
+      "ol_ste_compliance_rate": 1.0,
+      "all_feedback_sentences_checked": 22,
+      "all_feedback_ste_violations": 0,
+      "all_feedback_ste_compliance_rate": 1.0
+    },
+    "issues": [
+      "SVG static geometry issue(s): ['SVG#1: <circle r=6> at (448,102) covers arrow endpoint (448,102)']",
+      "STE rule violations: 1/23 sentences (compliance 95.7%)"
+    ],
+    "ste_violations_sample": [
+      {
+        "block": "ste:recovery",
+        "sentence": "Hold the next ACE inhibitor dose and check for dehydration or extra diuretics.",
+        "words": 13,
+        "issues": [
+          "compound_action='and check for'"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "studio/cohort-gamma/raft-split-brain.html",
+    "validator_version": 3,
+    "total_score": 100.0,
+    "max_score": 100.0,
+    "passed": true,
+    "critical_failure_count": 0,
+    "scores": {
+      "html_and_theme": 15.0,
+      "structure_and_containment": 20.0,
+      "visuals_and_svg": 15.0,
+      "retention_and_checks": 15.0,
+      "iso_plain_language": 15.0,
+      "ste_discipline": 20.0
+    },
+    "metrics": {
+      "total_words": 2515,
+      "step_count": 13,
+      "svg_count": 4,
+      "accessible_svgs": 4,
+      "svgs_with_arrows": 4,
+      "svg_geom_error_count": 0,
+      "dark_contrast_bugs": 0,
+      "wcag_failure_count": 0,
+      "min_wcag_ratio": 6.57,
+      "palette_accent_light": "#0f5c6e",
+      "palette_accent_dark": "#58c7dd",
+      "has_on_accent_token": true,
+      "uses_innertext_on_hidden": false,
+      "js_syntax_ok": true,
+      "mc_quiz_count": 3,
+      "has_recall": true,
+      "prediction_wired": true,
+      "substantive_feedback_count": 14,
+      "generic_heading_count": 0,
+      "unexpanded_acronyms": [],
+      "count_mismatches": [],
+      "source_leak_count": 0,
+      "slop_hit_count": 0,
+      "em_dash_count": 0,
+      "analogy_hit_count": 0,
+      "long_paragraph_count": 0,
+      "external_url_count": 0,
+      "root_color_override": false,
+      "small_font_count": 0,
+      "plain_block_count": 11,
+      "ste_block_count": 9,
+      "ste_sentences_checked": 17,
+      "ste_violation_count": 0,
+      "ste_compliance_rate": 1.0,
+      "untagged_ol_checked": 34,
+      "untagged_ol_violations": 29,
+      "ol_ste_compliance_rate": 0.147,
+      "all_feedback_sentences_checked": 25,
+      "all_feedback_ste_violations": 1,
+      "all_feedback_ste_compliance_rate": 0.96
+    },
+    "issues": [],
+    "ste_violations_sample": []
+  },
+  {
+    "file": "studio/cohort-gamma/signal-detection-theory.html",
+    "validator_version": 3,
+    "total_score": 99.4,
+    "max_score": 100.0,
+    "passed": true,
+    "critical_failure_count": 0,
+    "scores": {
+      "html_and_theme": 15.0,
+      "structure_and_containment": 20.0,
+      "visuals_and_svg": 15.0,
+      "retention_and_checks": 15.0,
+      "iso_plain_language": 15.0,
+      "ste_discipline": 19.4
+    },
+    "metrics": {
+      "total_words": 2187,
+      "step_count": 7,
+      "svg_count": 4,
+      "accessible_svgs": 4,
+      "svgs_with_arrows": 4,
+      "svg_geom_error_count": 0,
+      "dark_contrast_bugs": 0,
+      "wcag_failure_count": 0,
+      "min_wcag_ratio": 5.98,
+      "palette_accent_light": "#0e5a63",
+      "palette_accent_dark": "#56c7d4",
+      "has_on_accent_token": true,
+      "uses_innertext_on_hidden": false,
+      "js_syntax_ok": true,
+      "mc_quiz_count": 3,
+      "has_recall": true,
+      "prediction_wired": true,
+      "substantive_feedback_count": 14,
+      "generic_heading_count": 0,
+      "unexpanded_acronyms": [],
+      "count_mismatches": [],
+      "source_leak_count": 0,
+      "slop_hit_count": 0,
+      "em_dash_count": 0,
+      "analogy_hit_count": 0,
+      "long_paragraph_count": 0,
+      "external_url_count": 0,
+      "root_color_override": false,
+      "small_font_count": 0,
+      "plain_block_count": 11,
+      "ste_block_count": 11,
+      "ste_sentences_checked": 22,
+      "ste_violation_count": 1,
+      "ste_compliance_rate": 0.955,
+      "untagged_ol_checked": 8,
+      "untagged_ol_violations": 0,
+      "ol_ste_compliance_rate": 1.0,
+      "all_feedback_sentences_checked": 28,
+      "all_feedback_ste_violations": 0,
+      "all_feedback_ste_compliance_rate": 1.0
+    },
+    "issues": [
+      "STE rule violations: 1/22 sentences (compliance 95.5%)"
+    ],
+    "ste_violations_sample": [
+      {
+        "block": "ste:recovery",
+        "sentence": "If post-change d' drops below baseline, stop and inspect the scanner hardware first.",
+        "words": 13,
+        "issues": [
+          "compound_action='and inspect the'"
+        ]
+      }
+    ]
+  }
+]
