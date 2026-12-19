@@ -1,52 +1,71 @@
-# Visual craft, companion skill routing, and standalone HTML contract
+# Visual craft, companion skill routing, dark-mode contrast, and standalone HTML contract
 
 ## 1. Companion skill routing
 
-Delegate visual and layout decisions to specialized skills instead of falling back to generic templates:
+Delegate visual and layout craft to specialized skills instead of defaulting to a single generic card template:
 
 | Visual or delivery task | Companion skill | When and how to use it |
 |---|---|---|
-| Page identity, typography, palette, responsive layout | `frontend-design` | Choose one domain-authentic palette and typographic pairing per subject (e.g., clinical crisp slate+teal for medicine, bench-instrument warm ink+copper for electronics, ledger-paper navy+ochre for finance). Reject generic AI defaults. |
-| Causal flowcharts, feedback loops, state transitions, architectures, data flows | `diagram-design` | Use orthogonal connectors only (no slanted diagonals between boxes), <= 9 nodes per diagram, 1 to 2 focal accent colors, labels directly on elements, accessible `<title>` and `<desc>`. |
-| Physical mechanisms, gauges, switches, interactive mechanical/electronic instruments | `anatomy` | When a tangible physical object *is* the mechanism and the user wants a rich interactive isometric build. |
-| Static visual art poster or printable conceptual handout (`.png` / `.pdf`) | `canvas-design` | Only when the user asks for a static visual poster, cheat-sheet artwork, or printable PDF artifact. |
-| Antigravity inline widget (<= 450px) or side-pane HTML artifact | `generative_ui` | Follow host semantic tokens (`var(--background, var(--fb-bg))`, `var(--foreground, var(--fb-fg))`), never declare color fallbacks on `:root`, keep inline widgets compact without nested scroll boxes. |
+| Page identity, typography, palette, responsive layout | `frontend-design` | Choose a domain-authentic typographic voice and palette per subject: editorial serif + crisp ledger rules for finance; clean technical mono headers + warm bench-paper grid for electronics; calm clinical humanist sans + high-legibility vitals strips for medicine; structured terminal-clean grid for distributed systems. |
+| Causal flowcharts, feedback loops, state machines, architectures | `diagram-design` | Orthogonal connectors only (no diagonal lines between boxes), `<defs><marker>` arrowheads matched to stroke tokens, <= 9 nodes per diagram, 1 to 2 focal accents, 4px spacing grid, accessible `<title>` + `<desc>`. |
+| Physical/mechanical instruments, gauges, interactive stateful machines | `anatomy` | When an isometric interactive physical model explains the mechanism better than a 2D schematic. |
+| Static visual art poster or printable conceptual handout (`.png` / `.pdf`) | `canvas-design` | When the user specifically requests a static poster, visual summary art, or printable PDF artifact. |
+| Antigravity inline widget (<= 450px) or host-integrated HTML artifact | `generative_ui` | Read host semantic tokens (`var(--background, var(--fb-bg))`, `var(--foreground, var(--fb-fg))`), declare `--fb-*` fallbacks on `body` only (never `:root`). |
 
-## 2. Reject AI-template HTML defaults (from `frontend-design`)
+## 2. WCAG 2.2 dark-mode contrast contract (Zero White-on-Bright-Accent Bugs)
 
-Do NOT ship the generic AI lesson card template across every topic:
+In dark mode, accent colors (`--fb-accent`, `--fb-warn`, `--fb-ok`, `--fb-teal`) lighten so they remain readable against dark backgrounds. If any button, badge, or SVG box hardcodes `color: #ffffff` or `fill="#ffffff"` on top of `var(--fb-accent)`, dark-mode contrast collapses to ~2:1 and fails WCAG 1.4.3.
 
-- **Avoid** tracked-out ALL-CAPS eyebrow pills (`STEP 2 · FOUNDATIONS`) above every heading.
-- **Avoid** middle-dot metadata strings (`A · B · C`) and `← Back` / `Continue →` arrow suffixes on buttons. Use plain action labels (`Back`, `Continue`, `Finish`).
-- **Avoid** wrapping every paragraph and widget in identical `rounded-xl` cards with soft drop shadows. Use clean borders, hairline dividers, purposeful typography, and distinct visual styling for **Plain narrative** vs. **STE specification / procedure** blocks (for example, a crisp left-ruled spec sheet or structured ledger border for STE blocks).
-- **Avoid** hardcoded light-only hex colors inside inline `<svg>` elements (`fill="#18202c"`, `fill="#e8f0fe"`). Always reference CSS custom properties (`var(--fb-fg)`, `var(--fb-surface)`, `var(--fb-accent)`, `var(--fb-accent-soft)`) so light and dark modes stay legible.
+**Mandatory token pairing on `body`:**
 
-## 3. Standalone HTML technical contract (verified by `scripts/validate_lesson.py`)
+```css
+body {
+  --fb-accent: #0f5f5c;
+  --fb-on-accent: #ffffff;   /* High contrast (>7:1) on deep light-mode accent */
+  --fb-warn: #a63d17;
+  --fb-on-warn: #ffffff;
+  --fb-ok: #1b6b3a;
+  --fb-on-ok: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    --fb-accent: #4cc2bc;
+    --fb-on-accent: #0b1616; /* Dark ink (>9:1) on bright dark-mode accent! */
+    --fb-warn: #f08a65;
+    --fb-on-warn: #1f0d07;
+    --fb-ok: #68c98b;
+    --fb-on-ok: #0b1a10;
+  }
+}
+```
 
-Every standalone `.html` lesson MUST satisfy every item below:
+Use `color: var(--fb-on-accent)` on primary buttons/selected pills and `fill="var(--fb-on-accent)"` on SVG text inside solid accent shapes. Never hardcode `#ffffff` or `#fff` on accent/warn/ok fills.
 
-1. **Zero external dependencies:** Inline `<style>`, inline `<svg>`, and inline `<script>` only. Zero external URLs, Google Fonts links, CDN scripts, or external images. (The SVG XML namespace `http://www.w3.org/2000/svg` is allowed.)
-2. **Host-safe light and dark theming:**
-   - Define private `--fb-*` fallback variables on `body` (NEVER on `:root`!).
-   - Override `--fb-*` inside `@media (prefers-color-scheme: dark) { body { ... } }`.
-   - Read host tokens with fallbacks: `background: var(--background, var(--fb-bg)); color: var(--foreground, var(--fb-fg));`.
-3. **Readable type and fluid layout:**
-   - Keep ALL text — body, captions, tables, badges, and SVG `<text>` — at **`12px` or larger** (body 16px, line-height 1.55 to 1.65).
-   - Fluid reading column `max-width: 720px` (or up to `760px`), centered, mobile-safe at 360px.
-   - Wrap wide SVGs and tables in `overflow-x: auto`.
-4. **One step at a time:**
-   - Mark each step container with `data-step="1"`, `data-step="2"`, ..., and `data-step-type="intro|content|summary"`.
-   - Show visible step position (`Step X of Y`), formula-based reading time estimate (`ceil(words / 160 + 0.75 * figures + 0.75 * mc + 1.5 * recall)`), progress bar, and `Back` / `Continue` buttons.
-   - Include a completion indicator (`data-complete="true"`) on the Summary step.
-5. **Static-first accessible SVGs:**
-   - Every diagram `<svg>` MUST include `viewBox`, `role="img"`, `aria-labelledby="<id>-title <id>-desc"`, `<title id="<id>-title">`, and `<desc id="<id>-desc">`.
-   - Every `<svg>` MUST contain real static geometry and at least 2 `<text>` labels (`font-size >= 12`) in the initial HTML markup — never ship an empty `<svg><g id="layer"></g></svg>` that renders blank if JavaScript does not run! Interactive sliders may update or enhance the static initial SVG.
-   - Keep each diagram within <= 9 core nodes and <= 24 primitive shapes. Use orthogonal right-angle connectors (`<line>` / `<polyline>` / `<path>` with horizontal and vertical segments) for box/flow diagrams.
-6. **Explicit semantic markup for dual registers and checks:**
-   - Narrative prose: `data-register="plain"`
-   - Worked examples: `data-block="worked-example"` (narrative framing in `plain`, exact definitions/rules in `ste`)
-   - Procedures and recovery scripts: `data-register="ste" data-ste-type="procedure"` or `data-ste-type="recovery"` using `<ol><li>...</li></ol>`
-   - Formal definitions: `data-register="ste" data-ste-type="definition"`
-   - Warnings / cautions: `data-register="ste" data-ste-type="warning"`
-   - Multiple-choice checks: container `data-quiz="mc"`, options `data-option="a"` + `data-correct="true|false"` + `data-feedback="..."` (written in STE, <= 25 words/sentence), feedback box `data-register="ste" data-ste-type="feedback"`.
-   - Recall / prediction checks: container `data-quiz="recall"` or `data-quiz="prediction"` with `<textarea>` and revealable model answer wrapped in `data-register="ste" data-ste-type="feedback"`.
+## 3. Domain-authentic SVG schematics and directional arrowheads
+
+1. **Draw real domain geometry, not boxes of text:**
+   - Electronics: draw a coiled inductor path (`M... a9,9 0 0,1 18,0 ...`), capacitor parallel plates, diode triangle+bar, and switch blade — never a `<rect>` labeled `Inductor`.
+   - Physiology/Biology: draw lumen/vessel constrictions, cell membranes with embedded channel gates, and organ cascades — never 6 identical text boxes.
+   - Psychology/Statistics: draw smooth Gaussian curves, shaded tails, ROC plots — never redraw a 2x2 HTML table as an SVG! Use a real `<table>` for matrices.
+   - Finance/Systems: draw proportional waterfall bars, timelines, or aligned log-index strips where geometry encodes quantity or order.
+2. **Mandatory directional `<marker>` arrowheads:** Every flow, current loop, causal branch, or RPC exchange SVG MUST define `<defs><marker id="arr-..." ...>` whose `<path>` fill matches the connector's CSS variable (`fill="var(--fb-accent)"`), and apply `marker-end="url(#arr-...)"` so direction is unambiguous.
+3. **Static-first completeness & slider axis integrity:**
+   - Every `<svg>` MUST carry `viewBox`, `role="img"`, `aria-labelledby`, `<title>`, `<desc>`, static paths/shapes, and at least 2 static `<text>` labels (`font-size >= 12`) in the initial HTML markup.
+   - Ensure static pre-JS coordinates match initial JS state exactly (no jump on load, no offset shaded regions).
+   - Ensure interactive SVG scales cover the full maximum range of every slider without clipping or overflowing labels.
+
+## 4. Reject AI-template HTML defaults
+
+- **Avoid** tracked-out ALL-CAPS eyebrow pills (`STEP 2 · FOUNDATIONS`) above headings.
+- **Avoid** middle-dot metadata strings (`A · B · C`) and `←` / `→` arrows in `Back` / `Continue` buttons.
+- **Avoid** generic drop-shadow SaaS cards everywhere; use clean 1px hairline borders, domain-matched typography, and clear visual contrast between ISO Plain narrative sections and ruled ASD-STE100 specification/procedure blocks.
+
+## 5. Standalone HTML technical contract
+
+1. **Zero external dependencies:** Inline `<style>`, inline `<svg>`, and inline `<script>` only (no external URLs, CDN fonts, or external images).
+2. **Host-safe theming:** Private `--fb-*` and `--fb-on-*` variables on `body` only (never `:root`), `@media (prefers-color-scheme: dark)` overrides, and `var(--background, var(--fb-bg))` / `var(--foreground, var(--fb-fg))`.
+3. **Typography & responsiveness:** All text (including SVG `<text>`) `>= 12px`; fluid container `max-width: 720px` (to `760px`); wrap wide tables and SVGs in `overflow-x: auto`.
+4. **One step at a time:** `data-step="1..N"`, `data-step-type="intro|content|summary"`, visible `Step X of Y`, formula-based reading minutes, `Back` and `Continue` buttons, completion mark (`data-complete="true"`) on Summary.
+5. **Closed POE prediction loop:** Step 1 `data-quiz="prediction"` input (`id="pred-input"`) MUST be captured in JS and rendered verbatim into a `<div data-prediction-echo="true">` comparison block on the step that reveals the answer.
+6. **Semantic register & check attributes:** `data-register="plain"`, `data-register="ste"` with `data-ste-type="procedure|recovery|definition|warning|feedback"`, `data-block="worked-example"`, `data-quiz="mc|recall|prediction"`, `data-option`, `data-correct`, `data-feedback`.
+7. **Zero JS syntax errors:** Verify inline script executes cleanly (validator runs `node --check` automatically).

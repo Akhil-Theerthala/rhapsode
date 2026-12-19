@@ -4,10 +4,11 @@ description: >-
   Guides agents to design and generate high-retention, low-cognitive-load lessons
   from first principles using user-provided sources (transcripts, slides, papers,
   briefs), independent research, or both. Enforces content triage and containment,
-  causal narrative framing, mechanism-first instruction, dual language registers
-  (ISO 24495-1:2023 Plain language for scenes and motivations; ASD-STE100
-  Simplified Technical English for procedures, recovery scripts, definitions, and
-  checkpoint answers), companion visual skill routing, and deterministic HTML
+  prerequisite dependency checking, causal narrative framing, mechanism-first
+  instruction, dual language registers (ISO 24495-1:2023 Plain language for scenes
+  and motivations; ASD-STE100 Simplified Technical English for procedures,
+  recovery scripts, definitions, and checkpoint answers), closed Predict-Observe-Explain
+  loops, companion visual skill routing, SME accuracy checks, and deterministic HTML
   validation. Use whenever creating a lesson, interactive tutorial, technical
   explainer, study module, or turning raw lecture/research material into teaching
   content.
@@ -25,15 +26,15 @@ A lesson can be built from user-provided materials (lecture transcripts, slides,
 
 ### 1. Define the lesson contract
 
-Before reading deeply or drafting, write a 3-line private contract:
+Write a 3-line private contract before drafting:
 
 - **Target capability:** One observable action the learner can perform after finishing (diagnose, calculate, predict, or recover a failure). Never write "understand X".
 - **Proof of mastery:** The diagnostic questions, free-recall prompts, and recovery task that prove the learner gained the capability.
 - **Learner baseline and format:** Assumed prior knowledge, plus delivery format (default: single standalone interactive `.html` file). If the user has standing learning instructions in their workspace or global config, honor them alongside this skill.
 
-### 2. Sort and contain information (triage before writing)
+### 2. Sort, contain, and audit dependencies (triage before writing)
 
-Read all user-provided files and gather missing causal facts via research. Sort every fact privately into three buckets (details in [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md)):
+Read all user-provided files and gather missing causal facts via research. Sort every candidate fact privately into three buckets (details in [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md)):
 
 | Bucket | Rule | Action |
 |---|---|---|
@@ -41,7 +42,11 @@ Read all user-provided files and gather missing causal facts via research. Sort 
 | **Prerequisite (Inline Once)** | Required to understand a Core step. | State briefly inline where first needed. |
 | **Contained / Cut** | Trivia, speaker banter, history digressions, tangents, off-scope tools, decorative examples. | Delete completely. Do not sneak into sidebars. |
 
-Scope the lesson to **3 to 6 content steps** (plus 1 Intro and 1 Summary). Order content steps in strict prerequisite sequence so no step relies on a term or mechanism explained later.
+Then run a private **Concept Inventory and Dependency Check**:
+- Scope the lesson to **3 to 6 content steps** (plus 1 Intro and 1 Summary).
+- Cap new domain terms at **3 to 4 per content step**. If a biological, physical, or protocol cascade introduces 8+ terms, split it across two focused steps.
+- Verify **zero forward references**: no prose, SVG label, slider control, or recovery step may reference a component, variable, or rule before the step that introduces it.
+- **Expand every domain acronym** on its first use (for example, `Renin-Angiotensin-Aldosterone System (RAAS)`, `Profit and Loss (P&L)`, `Receiver Operating Characteristic (ROC)`).
 
 ### 3. Build the causal narrative spine (ABT)
 
@@ -49,64 +54,62 @@ Replace "And, And, And" exposition with an **And, But, Therefore** spine built a
 
 - **And:** Establish the concrete baseline system and normal behavior.
 - **But:** Introduce the breakdown, anomaly, or constraint that creates tension.
-- **Therefore:** Drive every content step as a causal response ("Because of that...") that resolves the problem.
+- **Therefore:** Drive every content step as a causal response that resolves one gap left by the previous step. Do not bold the words **but** or **Therefore** as mechanical signposts; let the causal logic read naturally.
 
-Never force decorative fictional stories onto formal math or syntax; open directly with a real concrete technical problem.
+Never force decorative fictional stories onto formal math or syntax; open directly with a concrete technical problem.
 
 ### 4. Teach every content step mechanism-first
 
 For each content step (one idea per step):
 
-1. **Point-stating heading:** State the causal takeaway in sentence case (ISO 24495-1). Never use generic titles such as `Introduction`, `Overview`, `Background`, or `Summary`.
-2. **Concrete before symbolic:** Show the observable physical, biological, logical, or numerical cause first. State hidden assumptions explicitly. Never use misleading analogies in place of real causes.
+1. **Point-stating heading:** State the causal takeaway in sentence case (ISO 24495-1). Never use generic titles (`Introduction`, `Overview`, `Background`, `Summary`).
+2. **Concrete before symbolic:** Show the observable physical, biological, logical, or numerical cause first. State hidden assumptions and boundary conditions explicitly. Never substitute misleading analogies for real causes.
 3. **Name after mechanism:** Give the formal technical term or equation only *after* showing how the mechanism behaves. Reuse that exact term consistently.
-4. **Zero-magic worked example:** Wrap concrete numerical, code, clinical, or ledger walkthroughs in `data-block="worked-example"`. Show *why* each step transitions to the next.
-5. **Explanatory visual:** Draw causal, structural, flow, or state relationships as inline `<svg>` figures (never decorative art or plain text in boxes). Every static SVG must render its core structure and labels without JavaScript.
+4. **Zero-magic worked example:** Wrap concrete numerical, code, clinical, or ledger walkthroughs in `data-block="worked-example"`. Keep core scenario numbers consistent across steps and explain *why* each transition happens.
+5. **Explanatory visual:** Draw real causal, structural, flow, or state geometry as inline `<svg>` figures (coiled inductor paths, vessel lumens, probability curves, log entries — never plain 2x2 HTML tables redrawn in SVG or decorative art). Define `<defs><marker>` arrowheads matched to stroke tokens on every directional flow, current loop, or RPC connector. Every interactive SVG must ship with complete static fallback geometry and labels without JavaScript.
 
 ### 5. Enforce the dual language register
 
-Separate narrative guidance from exact operational/definitional text. Tag HTML blocks explicitly with `data-register="plain"` or `data-register="ste"` so both reader and validator verify compliance. Read [references/language-registers.md](references/language-registers.md) for bad-vs-good rewrites before drafting.
+Separate narrative guidance from operational and definitional text. Tag HTML blocks explicitly with `data-register="plain"` or `data-register="ste"`. Read [references/language-registers.md](references/language-registers.md) before drafting.
 
 | Lesson element | Register | HTML markup | Hard rules |
 |---|---|---|---|
-| Problem scenes, motivations, causal walkthroughs, transitions | **ISO 24495-1:2023 (Plain language)** | `data-register="plain"` | Relevant (goal-only), Findable (point headings, short paragraphs <= 90 words), Understandable (familiar words, active voice, mechanism before jargon), Usable (ties directly to action). Zero AI slop words. Zero em dashes (`—`). |
-| Procedures and recovery / troubleshooting scripts | **ASD-STE100 (Procedural)** | `data-register="ste" data-ste-type="procedure"` or `"recovery"` | **Max 20 words per sentence.** One instruction per sentence. Active voice and imperative verb first. Place conditions and warnings *before* the command (`If X, do Y.`). No weak modals (`should`, `might`, `try to`, `simply`). |
-| Formal definitions, checkpoint answers, explanatory feedback, model answers | **ASD-STE100 (Descriptive)** | `data-register="ste" data-ste-type="definition"` or `"feedback"` | **Max 25 words per sentence.** One topic per sentence. Active voice. Noun clusters <= 3 nouns. Keep articles (`a`, `the`). One exact name per concept. |
-| Hazards and supplemental tips inside procedures | **ASD-STE100 (Warnings / Notes)** | `data-register="ste" data-ste-type="warning"` | Warnings/Cautions state exact hazard and command before the risky step. Notes never contain commands. |
+| Problem scenes, motivations, causal walkthroughs, transitions | **ISO 24495-1:2023 (Plain language)** | `data-register="plain"` | Relevant (goal-only), Findable (point headings, paragraphs <= 90 words), Understandable (familiar words, active voice, mechanism before jargon), Usable (ties directly to action). Zero AI slop words. Zero em dashes (`—`). |
+| Procedures and recovery / troubleshooting scripts | **ASD-STE100 (Procedural)** | `data-register="ste" data-ste-type="procedure"` or `"recovery"` | **Max 20 words per sentence.** One instruction per sentence. Active voice, imperative verb first. **Urgency first** (stabilize life/hardware before confirmation). Place every condition BEFORE the verb (`If X, do Y.`). Guard every conditional branch explicitly with `If`. Max 7 steps per ungrouped `<ol>` (split > 7 into named phases). Match heading step count to actual `<li>` count. |
+| Formal definitions, checkpoint feedback, recall model answers | **ASD-STE100 (Descriptive)** | `data-register="ste" data-ste-type="definition"` or `"feedback"` | **Max 25 words per sentence.** One topic per sentence. Active voice. Noun clusters <= 3 nouns. Keep articles (`a`, `the`). One exact name per concept. |
+| Hazards and supplemental tips inside procedures | **ASD-STE100 (Warnings / Notes)** | `data-register="ste" data-ste-type="warning"` | Place Warnings/Cautions immediately *before* the risky step. Put the condition FIRST (`Before resistance tests, discharge...`, never trailing `before/when/unless`). State exact hazard. Notes never contain commands. |
 
 ### 6. Build retention mechanics and visual HTML delivery
 
 **Retention architecture:**
-- **Intro step:** Concrete problem frame, explicit end capability, preview cue ("what to watch for"), and an optional one-line core-concept prediction prompt.
-- **Interpolated checkpoints:** Add a check every 1 to 2 steps. Include at least 2 applied diagnostic multiple-choice questions (3 to 4 realistic options within 5 words of each other in length, each failing for a distinct causal reason) plus 1 to 2 free-recall prompts with revealable STE model answers.
-- **Explanatory feedback:** Every multiple-choice option must show immediate STE feedback (>= 8 words, <= 25 words per sentence) explaining why the right answer works or why the chosen wrong option fails. Allow retries.
-- **Recovery procedure:** Include an ordered STE recovery or troubleshooting script for real-world failure of the mechanism.
-- **Summary step:** 4 to 6 concrete takeaways of what the learner can now do, plus a completion marker (`data-complete="true"`).
+- **Closed Predict-Observe-Explain (POE) loop:** Include a core-concept prediction input in Step 1 (`data-quiz="prediction"`). Store the learner's text in JS and **echo it verbatim** inside a dedicated comparison panel (`data-prediction-echo="true"`) on the resolution step beside the real causal answer so the learner reconciles their initial mental model.
+- **Interpolated checkpoints:** Add a check every 1 to 2 steps: at least 2 applied diagnostic multiple-choice questions (3 to 4 balanced options within 5 words of each other, each failing for a distinct causal reason; never let a default simulator readout right above give away the answer) plus 1 to 2 free-recall prompts with revealable STE model answers.
+- **Explanatory feedback:** Every option shows immediate STE feedback (>= 8 words, <= 25 words/sentence) stating why right works or why wrong fails, with retries allowed.
+- **Summary step:** 4 to 6 concrete capability takeaways plus a completion marker (`data-complete="true"`). Avoid filler wellness/break notices unless explicitly requested by user standing rules.
 
 **Visual and HTML skill composition:**
-Read [references/visual-and-html.md](references/visual-and-html.md) to choose companion skills and follow the standalone HTML blueprint:
+Read [references/visual-and-html.md](references/visual-and-html.md) for companion skill routing (`frontend-design`, `diagram-design`, `anatomy`, `canvas-design`, `generative_ui`) and the standalone HTML/CSS/SVG contract:
+- Choose a domain-authentic palette and typographic voice per `frontend-design` (no generic SaaS cards, no tracked ALL-CAPS eyebrow pills, no `←`/`→` button arrows).
+- Define `--fb-on-accent` / `--fb-on-warn` / `--fb-on-ok` contrast-paired foreground tokens on `body` (dark ink in dark mode!). **Never hardcode `#ffffff` text on `var(--fb-accent)` or `var(--fb-warn)` fills** in CSS or SVG.
 
-- **Distinctive HTML layout, palette, typography:** Apply `frontend-design` principles (domain-authentic palette, crisp hierarchy, zero generic SaaS cards, zero tracked-out ALL-CAPS eyebrow pills, zero `←`/`→` arrow chrome).
-- **Causal flowcharts, state machines, feedback loops, architecture diagrams:** Apply `diagram-design` rules (orthogonal connectors, <= 9 nodes per diagram, 1 to 2 focal accents, 4px grid, accessible `<title>` + `<desc>`).
-- **Physical/mechanical instruments or stateful hardware machines:** Invoke or follow `anatomy` when an isometric interactive physical model explains the concept better than a 2D schematic.
-- **Static study poster or printable visual handout (`.png` / `.pdf`):** Invoke `canvas-design` when the user requests a static poster or visual sheet.
-- **Antigravity inline widget (<= 450px) or host-integrated HTML artifact:** Follow `generative_ui` theme tokens (`var(--background, var(--fb-bg))`, `var(--foreground, var(--fb-fg))`), declaring `--fb-*` fallbacks on `body` only, never on `:root`.
+### 7. Run SME technical audit and mechanical verification
 
-### 7. Validate mechanically and fix every failure
+Before validating mechanically, perform a 30-second **SME Accuracy & Continuity Audit**:
+1. Check every mathematical sign, derivative, and boundary assumption (e.g., signed `z`-scores, equal-variance or CCM assumptions, exact failure-to-symptom physics).
+2. Check that every definition is structurally accurate without pedagogical lies (e.g., an inductor stores energy in its magnetic field, Accounts Receivable is uncollected revenue not profit).
+3. Check that interactive simulator axis ranges cover the full slider maximum without clipping, and static pre-JS paths match initial JS state.
 
-After writing the HTML lesson, run the validator from this skill's directory:
+Then run the deterministic validator from this skill's directory:
 
 ```bash
 python3 scripts/validate_lesson.py <path-to-lesson.html>
 ```
 
-Inspect every reported issue and STE sentence violation. Rewrite failing sentences or markup and re-run until the command prints `[PASS]` with zero critical failures.
+Fix every reported issue, dark-mode contrast error, missing arrowhead, unexpanded acronym, unclosed prediction echo, count mismatch, JS error, or STE sentence violation, and re-run until the validator prints `[PASS]` (`>= 95.0/100`, zero critical failures).
 
 ## Reference files
 
-Load these as needed before drafting:
-
-- [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md) — Content Triage rules, Reigeluth Epitome sequence, Concreteness Fading, ABT spine, and technical educator craft patterns.
-- [references/language-registers.md](references/language-registers.md) — Complete ISO 24495-1:2023 and ASD-STE100 rulebook with bad-vs-good rewrites.
-- [references/visual-and-html.md](references/visual-and-html.md) — Companion skill routing, standalone HTML/CSS/SVG contract, anti-template-slop rules, and accessible SVG template.
-- [references/checklists-and-examples.md](references/checklists-and-examples.md) — Compact HTML skeleton and recurring LLM failure modes to avoid.
+- [references/pedagogy-and-triage.md](references/pedagogy-and-triage.md) — Content Triage, Concept Inventory & Dependency Matrix, Concreteness Fading, ABT spine, and SME accuracy habits.
+- [references/language-registers.md](references/language-registers.md) — ISO 24495-1:2023 and ASD-STE100 rulebook, urgency-first safety checklists, condition-first warnings, and BAD vs. GOOD rewrites.
+- [references/visual-and-html.md](references/visual-and-html.md) — Companion skill routing, `--fb-on-accent` dark-mode contrast contract, `<marker>` arrowhead pattern, POE echo wiring, and HTML rules.
+- [references/checklists-and-examples.md](references/checklists-and-examples.md) — Compact HTML skeleton with paired contrast tokens, arrowheads, POE echo, and recurring failure checks.

@@ -1,56 +1,51 @@
-# Pedagogy, content triage, and narrative engineering
+# Pedagogy, content triage, dependency auditing, and SME accuracy
 
-Use this reference during Stages 1 to 4 of `SKILL.md` to decide *what* enters the lesson, *what* gets cut, *what order* ideas appear in, and *how deep* each step goes.
+Use this reference during Stages 1 to 4 and Stage 7 of `SKILL.md`.
 
 ## 1. The three-bucket Content Triage Table
 
-Before writing HTML, list every candidate fact from user materials (transcripts, slides, papers, briefs) or research in a private scratch note with three columns:
+Before writing HTML, sort every candidate fact from user sources or research into three buckets:
 
-1. **CORE (Keep):** Directly needed to perform the target capability or explain the causal chain behind it.
-2. **PREREQUISITE (Inline Once):** Assumed baseline fact needed to grasp a CORE step. Write it in 1 to 2 plain sentences right before it is used. Never ask the learner to open slides, transcripts, textbooks, or external files.
+1. **CORE (Keep):** Directly needed to perform the target capability or explain its causal chain.
+2. **PREREQUISITE (Inline Once):** Assumed baseline fact needed to grasp a CORE step. State briefly inline right before first use. Never tell the learner to open slides, transcripts, briefs, or external files (including inside quiz feedback attributes!).
 3. **CUT (Contain and Discard):**
-   - Logistics and speaker filler ("Lab 3 is due Friday", "can you hear me", "as the brief states").
-   - Historical trivia and biographical anecdotes that do not explain the mechanism.
-   - Alternative systems or edge cases explicitly out of scope (mention at most in one boundary sentence if needed to state hidden assumptions, never as a side-track paragraph).
-   - Decorative analogies that break under scrutiny.
+   - Logistics and speaker filler ("Lab 3 is due Friday", "the brief states", "the lecturer said").
+   - Historical trivia and tangential namedrops of unrelated systems.
+   - Off-scope edge cases that cannot be properly traced within the lesson.
+   - Decorative analogies that smuggle false physics or biology.
 
-**Containment test:** For every paragraph you draft, ask: *If I delete this paragraph, can the learner still pass the final diagnostic check and run the recovery script?* If yes, delete it.
+**Containment test:** If deleting a paragraph does not hurt the learner's ability to pass the checkpoints and execute the recovery procedure, delete it.
 
-## 2. Detail calibration (no fluff, no hand-waving)
+## 2. Concept Inventory and Dependency Matrix (Zero Forward References)
 
-Models fail in two opposite ways: textbook dumps (overwhelming walls of definitions) or hand-wavy summaries (skipping the causal link). Calibrate detail by role:
+Before writing Step 1, list every technical term, symbol, component, and acronym beside the step that introduces it:
+
+- **Per-step term budget:** Introduce at most **3 to 4 new domain terms** per content step. If a cascade (such as RAAS or a multi-stage circuit) has 8 to 12 terms, split it cleanly across two steps (for example, Step 2 = kidney pressure sensors + renin release; Step 3 = liver/lung cleavage chain into angiotensin II).
+- **Dependency rule (`used_step >= introduced_step`):** Audit prose, SVG labels, interactive sliders, quiz stems, and recovery steps against your table. Never draw "Diode off" in Step 2 before Step 3 teaches the diode, never put `d'` on a Step 3 slider before Step 4 defines `d'`, and never instruct "check the feedback divider" in Step 6 if Steps 1 to 5 omitted the feedback loop.
+- **Acronym expansion rule:** Spell out every domain acronym on its first occurrence (`Renin-Angiotensin-Aldosterone System (RAAS)`, `Profit and Loss (P&L)`, `Receiver Operating Characteristic (ROC)`, `Pulse-Width Modulation (PWM)`, `Electrocardiogram (ECG)`).
+
+## 3. Detail calibration and worked-example continuity
 
 | Lesson part | Target depth | What to include | What to omit |
 |---|---|---|---|
-| **Intro** | Brief and sharp (80 to 160 words) | Real problem with concrete numbers/symptoms; end capability; 1-sentence "watch for" cue; optional core prediction. | Definitions, equations, history, generic hype ("In modern engineering..."). |
-| **Content step** | Complete for ONE idea (180 to 350 words + figure/example) | Observable cause -> mechanism -> formal name/formula -> hidden assumption -> concrete worked numbers/trace -> causal figure. | A second unrelated mechanism; tangential edge cases; repeated recap of already-known steps unless needed as a 1-line legend. |
-| **Worked example** | Concrete and zero-magic | Real numbers, explicit intermediate arithmetic or state transitions, and the *reason* behind each step. | Abstract placeholder letters only; skipping intermediate steps ("it follows that..."). |
-| **Recovery / procedure** | Strict atomic commands | Ordered STE steps (`<= 20 words` each), hazard warnings first, measurable thresholds, exact recovery actions. | Narrative commentary inside steps; vague advice ("monitor carefully", "consider checking"). |
-| **Summary** | High-signal anchor (4 to 6 bullets) | What the learner can now predict, compute, or fix, each in 1 to 2 concise sentences. | New concepts never taught in the lesson. |
+| **Intro** | Sharp (80 to 160 words) | Real problem with concrete numbers/symptoms; end capability; 1-sentence "watch for" cue; wired POE prediction prompt. | Definitions, equations, history, generic hype. |
+| **Content step** | Complete for ONE idea (180 to 320 words + figure/example) | Observable cause -> mechanism -> formal name/formula -> boundary assumption -> concrete worked trace -> real-geometry SVG. | Second unrelated mechanism; > 4 new terms; bolded mechanical "**but** / **Therefore**" tags. |
+| **Worked example** | Concrete, continuous, zero-magic | Reuse the SAME core scenario numbers across steps (do not randomly switch `12 V` to `15 V`). Show intermediate arithmetic and *why* each step occurs. | Abstract symbols only; skipped derivations ("it follows that..."); asserting a number (`DIO = 30d`) without showing how it relates to the ledger. |
+| **Recovery / procedure** | Urgency-first STE commands | Pre-procedure hazard warning, <= 7 steps per named phase (`<= 20 words` each), explicit `If` guards on conditional branches, exact thresholds. | Narrative commentary inside steps; unguarded acute steps; count mismatch with heading. |
+| **Summary** | High-signal anchor (4 to 6 bullets) | What the learner can now predict, calculate, or fix. | New un-taught concepts; meta-rubric boilerplate ("All figures are self-contained..."); unsolicited wellness reminders. |
 
-## 3. Macro sequencing: Epitome and zoom-lens
+## 4. Closing the Predict-Observe-Explain (POE) loop
 
-Follow Reigeluth's Elaboration Theory and Fyfe & McNeil's Concreteness Fading:
+A Step 1 prediction only produces conceptual change when the learner compares their original belief against the real mechanism (White & Gunstone, 1992):
 
-1. **Epitome first (wide view):** Open with the simplest working whole-system situation (for example, one 5-node cluster split into 2 and 3, or one 12 V supply switched onto a 5 V load).
-2. **Zoom in one mechanism at a time:** Isolate one variable or component per step in strict prerequisite order. Never reference a term or equation that is introduced in a later step.
-3. **Concrete -> Iconic -> Symbolic inside each step:**
-   - *Concrete:* Observable physical, biological, numerical, or behavioral event.
-   - *Iconic:* Inline SVG showing forces, state change, or flow with labels on elements.
-   - *Symbolic:* Formal technical name, formula, or rule mapped directly back to the visual.
-4. **Zoom out (synthesis):** Connect the newly learned piece back to the opening problem and transition causally to the next gap it leaves open.
+1. **Predict (Step 1):** Ask one crisp core-concept prediction question with an `<input>` or `<textarea>` (`id="pred-input"`).
+2. **Observe & Explain (Resolution step):** Display a live comparison box (`data-prediction-echo="true"`) showing the learner's exact typed text beside the real causal answer so they explicitly resolve any misconception.
 
-## 4. Narrative spine: replace AAA with ABT
+## 5. SME technical accuracy audit (preventing pedagogical lies)
 
-Dry textbooks use **AAA** ("Fact 1, and Fact 2, and Fact 3"). Good technical lessons use **ABT** (**And, But, Therefore**):
+Simplification must never plant a misconception the learner later has to unlearn:
 
-- **Opening ABT:** "[System works normally in state X] **AND** [we need outcome Y], **BUT** [real failure/constraint Z breaks naive approach], **THEREFORE** [this lesson traces mechanisms 1..N to solve and recover from Z]."
-- **Step-to-step causal bridges:** End or open each step by naming the exact remaining problem the previous mechanism did *not* solve yet. Example: "Quorums stop the 2-node side from committing, **but** the 3-node side still has no leader. **Therefore**, Raft slices time into increasing term numbers."
-
-## 5. Craft habits from master technical educators
-
-- **Karpathy (zero-magic & real faults):** Show real intermediate numbers or state tables and explicitly teach what breaks when one part fails.
-- **Alammar (progressive visual encoding):** Reuse identical colors and positions across consecutive SVGs so the learner sees one evolving system rather than five unrelated charts.
-- **Raschka (text-to-example parity):** Never leave an abstract paragraph stranded; follow every key mechanism with a worked trace that uses the exact same labels.
-- **Ciechanowski (mechanism as visual):** Every arrow or curve in a figure encodes a real physical or logical relationship. Delete boxes that only hold bulleted text.
-- **Matuschak (interleaved retrieval):** Place checks immediately after the mechanism they test, not only in a distant end-of-lesson quiz.
+- **Physical & domain precision:** Verify definitions against ground truth (an inductor stores energy in its *magnetic field*, not "as current"; Accounts Receivable is uncollected *revenue*, not pure profit; an open *top* feedback resistor spikes `V_out`, while an open *bottom* resistor sags `V_out`).
+- **Signed math precision:** Clearly state sign direction whenever negative numbers appear (for example, `z(FA)` is negative when the cutoff sits right of the noise mean, which is why `z(H) - z(FA)` adds their magnitudes).
+- **Non-leaky checkpoints:** Never ask a checkpoint question whose exact numeric answer sits directly visible in the default slider readout immediately above it! Change the test numbers so the learner must apply the mechanism.
+- **No hand-waved edge cases:** Either give a clean 3-line concrete counterexample (such as Raft Figure 8 with Term 2 vs Term 3 vs Term 4) or cut the edge case cleanly.
