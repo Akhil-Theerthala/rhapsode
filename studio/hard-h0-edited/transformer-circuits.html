@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformer Circuits from First Principles</title>
+<style>
+  body {
+    /* ML / Interpretability / Circuits WCAG-verified palette (light) */
+    --fb-bg: #faf9fc;
+    --fb-surface: #ffffff;
+    --fb-surface-alt: #f2f0f7;
+    --fb-fg: #1c1926;
+    --fb-muted: #504a60;
+    --fb-border: #d7d2e2;
+    --fb-border-strong: #b9b1cb;
+    --fb-accent: #5b21b6;
+    --fb-on-accent: #ffffff;
+    --fb-accent-soft: #efeaf9;
+    --fb-warn: #9f1239;
+    --fb-on-warn: #ffffff;
+    --fb-warn-soft: #fbecef;
+    --fb-ok: #155e75;
+    --fb-on-ok: #ffffff;
+    --fb-ok-soft: #e6f4f7;
+
+    --serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    background: var(--background, var(--fb-bg));
+    color: var(--foreground, var(--fb-fg));
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body {
+      /* ML / Interpretability / Circuits WCAG-verified palette (dark) */
+      --fb-bg: #14121b;
+      --fb-surface: #1d1a27;
+      --fb-surface-alt: #262233;
+      --fb-fg: #ece9f4;
+      --fb-muted: #b0a9c2;
+      --fb-border: #3a344d;
+      --fb-border-strong: #534b6d;
+      --fb-accent: #c4b5fd;
+      --fb-on-accent: #1d0c3b;
+      --fb-accent-soft: #2a2142;
+      --fb-warn: #fda4af;
+      --fb-on-warn: #2b0611;
+      --fb-warn-soft: #3a1925;
+      --fb-ok: #67e8f9;
+      --fb-on-ok: #071d24;
+      --fb-ok-soft: #13313a;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  .progress-track {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 30;
+    pointer-events: none;
+    background: transparent;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--fb-accent);
+  }
+
+  .toc-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--background, var(--fb-bg));
+    border-bottom: 1px solid var(--fb-border);
+    padding: 10px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    justify-content: center;
+  }
+  .toc-bar a {
+    color: var(--fb-muted);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 2px 0;
+    border-bottom: 2px solid transparent;
+  }
+  .toc-bar a:hover,
+  .toc-bar a.active {
+    color: var(--fb-accent);
+    border-bottom-color: var(--fb-accent);
+  }
+  .toc-score {
+    margin-left: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fb-muted);
+    border: 1px solid var(--fb-border);
+    background: var(--fb-surface);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .lesson-article {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 36px 22px 80px;
+  }
+
+  header {
+    padding-bottom: 24px;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fb-muted);
+    margin-bottom: 12px;
+  }
+  .depth-pill {
+    color: var(--fb-on-accent);
+    background: var(--fb-accent);
+    padding: 2px 9px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--serif);
+    line-height: 1.22;
+    color: var(--foreground, var(--fb-fg));
+  }
+  h1 {
+    font-size: clamp(1.9rem, 3.6vw, 2.55rem);
+    margin: 0 0 14px;
+    font-weight: 700;
+  }
+  h2 {
+    font-size: clamp(1.42rem, 2.5vw, 1.82rem);
+    margin: 0 0 14px;
+  }
+  h3 {
+    font-size: 1.18rem;
+    margin: 26px 0 8px;
+  }
+  .lead {
+    font-size: 1.06rem;
+    color: var(--fb-muted);
+    margin: 0 0 18px;
+  }
+
+  section {
+    padding: 34px 0;
+    border-top: 1px solid var(--fb-border);
+  }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 16px; padding-left: 22px; }
+  li { margin-bottom: 7px; }
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Semantic role tokens consistent across prose, equations, and SVGs */
+  .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+  .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+  .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+
+  .legend-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    font-size: 13px;
+    color: var(--fb-muted);
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 16px 0 0;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  /* Callouts and prerequisite bridges */
+  .bridge-card,
+  .callout,
+  .worked-box,
+  .poe-echo {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-left-width: 4px;
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin: 18px 0;
+  }
+  .bridge-card { border-left-color: var(--fb-ok); }
+  .callout.assumption { border-left-color: var(--fb-muted); background: var(--fb-surface-alt); }
+  .callout.insight { border-left-color: var(--fb-ok); background: var(--fb-ok-soft); }
+  .callout.warn { border-left-color: var(--fb-warn); background: var(--fb-warn-soft); }
+  .callout.accent { border-left-color: var(--fb-accent); background: var(--fb-accent-soft); }
+  .worked-box { border-left-color: var(--fb-accent); background: var(--fb-surface); }
+  .poe-echo { border-left-color: var(--fb-warn); background: var(--fb-warn-soft); }
+  .unlock-line {
+    font-size: 13px;
+    font-family: var(--mono);
+    color: var(--fb-ok);
+    margin: 0 0 8px;
+    font-weight: 700;
+  }
+  .def-list {
+    margin: 14px 0;
+    padding: 12px 16px;
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 6px;
+  }
+  .def-list p { margin: 0 0 8px; font-size: 15px; }
+  .def-list p:last-child { margin-bottom: 0; }
+
+  /* Equations */
+  .eq-card {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin: 18px 0;
+    overflow-x: auto;
+  }
+  .eq {
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    line-height: 1.5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .eq-sym {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 1px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    white-space: nowrap;
+  }
+  .eq-sym.stream { background: var(--fb-surface-alt); color: var(--fb-fg); border: 1px solid var(--fb-border); }
+  .eq-sym.qk { background: var(--fb-accent-soft); color: var(--fb-accent); }
+  .eq-sym.ov { background: var(--fb-ok-soft); color: var(--fb-ok); }
+  .eq-sym.bug { background: var(--fb-warn-soft); color: var(--fb-warn); }
+  .eq-caption {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--fb-border);
+    font-size: 14px;
+    color: var(--fb-muted);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px 16px;
+  }
+  .sum-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+    margin: 0 2px;
+  }
+  .sum-stack .sigma { font-size: 1.45em; line-height: 0.9; }
+  .sum-stack .sub { font-size: 12px; font-family: var(--mono); margin-top: 2px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 16px 0; }
+  .shape-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+  }
+  .shape-table th, .shape-table td {
+    padding: 9px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--fb-border);
+    vertical-align: top;
+  }
+  .shape-table th {
+    background: var(--fb-surface-alt);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fb-muted);
+  }
+  .shape-table tr:last-child td { border-bottom: none; }
+  .shape-table td.mono { font-family: var(--mono); font-size: 13px; }
+
+  /* Subgoal-labeled derivations */
+  .deriv-box {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 16px 0;
+  }
+  .deriv-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--fb-border);
+    align-items: center;
+  }
+  .deriv-row:last-child { border-bottom: none; }
+  .deriv-math {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--fb-surface-alt);
+    padding: 8px 10px;
+    border-radius: 5px;
+    overflow-x: auto;
+  }
+  .deriv-why { font-size: 14px; color: var(--fb-muted); }
+
+  /* Figures */
+  figure {
+    margin: 22px 0;
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    padding: 14px;
+    overflow-x: auto;
+  }
+  figure svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+  }
+  figcaption {
+    font-size: 13px;
+    color: var(--fb-muted);
+    margin-top: 10px;
+    text-align: center;
+  }
+
+  /* Interactive Labs */
+  .lab {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border-strong);
+    border-radius: 10px;
+    padding: 18px;
+    margin: 22px 0;
+  }
+  .lab-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--fb-border);
+  }
+  .lab-title {
+    font-family: var(--serif);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0;
+  }
+  .lab-tag {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--fb-surface-alt);
+    color: var(--fb-muted);
+    border: 1px solid var(--fb-border);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  button.btn, select.ctrl-sel {
+    font-family: var(--sans);
+    font-size: 13px;
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--fb-border-strong);
+    background: var(--fb-surface-alt);
+    color: var(--fb-fg);
+    cursor: pointer;
+  }
+  button.btn:hover { background: var(--fb-border); }
+  button.btn.active-accent {
+    background: var(--fb-accent);
+    color: var(--fb-on-accent);
+    border-color: var(--fb-accent);
+    font-weight: 600;
+  }
+  button.btn.active-ok {
+    background: var(--fb-ok);
+    color: var(--fb-on-ok);
+    border-color: var(--fb-ok);
+    font-weight: 600;
+  }
+  button.btn.active-warn {
+    background: var(--fb-warn);
+    color: var(--fb-on-warn);
+    border-color: var(--fb-warn);
+    font-weight: 600;
+  }
+  .slider-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--fb-muted);
+    background: var(--fb-surface-alt);
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--fb-border);
+  }
+  .slider-row input[type="range"] { width: 96px; accent-color: var(--fb-accent); }
+
+  /* Matrices */
+  .mat {
+    border-collapse: separate;
+    border-spacing: 2px;
+    border-left: 2px solid var(--fb-muted);
+    border-right: 2px solid var(--fb-muted);
+    padding: 2px 4px;
+    border-radius: 3px;
+    background: var(--fb-surface);
+  }
+  .mat th {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fb-muted);
+    padding: 3px 6px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .mat td {
+    font-family: var(--mono);
+    font-size: 13px;
+    text-align: center;
+    padding: 4px 7px;
+    min-width: 44px;
+    border-radius: 3px;
+    background: var(--fb-surface-alt);
+    color: var(--fb-fg);
+  }
+  .mat td.masked {
+    background: var(--fb-bg);
+    color: var(--fb-muted);
+    font-size: 12px;
+    border: 1px dashed var(--fb-border);
+  }
+  .mat td.hi-accent { background: var(--fb-accent); color: var(--fb-on-accent); font-weight: 700; }
+  .mat td.mid-accent { background: var(--fb-accent-soft); color: var(--fb-accent); font-weight: 600; }
+  .mat td.hi-ok { background: var(--fb-ok); color: var(--fb-on-ok); font-weight: 700; }
+  .mat td.mid-ok { background: var(--fb-ok-soft); color: var(--fb-ok); font-weight: 600; }
+  .mat td.hi-warn { background: var(--fb-warn); color: var(--fb-on-warn); font-weight: 700; }
+  .mat td.mid-warn { background: var(--fb-warn-soft); color: var(--fb-warn); font-weight: 600; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  .mini-panel {
+    background: var(--fb-bg);
+    border: 1px solid var(--fb-border);
+    border-radius: 7px;
+    padding: 12px 14px;
+  }
+  .mini-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fb-muted);
+    margin: 0 0 8px;
+    font-weight: 700;
+  }
+
+  /* Bars */
+  .bar-row {
+    display: grid;
+    grid-template-columns: 78px 1fr 52px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .bar-track {
+    height: 14px;
+    background: var(--fb-surface-alt);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--fb-border);
+  }
+  .bar-mid {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--fb-border-strong);
+  }
+  .bar-pos {
+    position: absolute;
+    left: 50%;
+    top: 1px;
+    bottom: 1px;
+    background: var(--fb-ok);
+    border-radius: 0 2px 2px 0;
+  }
+  .bar-neg {
+    position: absolute;
+    right: 50%;
+    top: 1px;
+    bottom: 1px;
+    background: var(--fb-warn);
+    border-radius: 2px 0 0 2px;
+  }
+
+  /* Residual stream slots */
+  .bus-slots {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .slot-cell {
+    border: 1px solid var(--fb-border);
+    border-radius: 6px;
+    padding: 6px 4px;
+    text-align: center;
+    font-family: var(--mono);
+    background: var(--fb-surface);
+  }
+  .slot-cell .s-idx { font-size: 12px; color: var(--fb-muted); }
+  .slot-cell .s-val { font-size: 15px; font-weight: 700; margin: 2px 0; }
+  .slot-cell .s-tag { font-size: 12px; color: var(--fb-muted); }
+  .slot-cell.collide {
+    background: var(--fb-warn-soft);
+    border-color: var(--fb-warn);
+    color: var(--fb-warn);
+  }
+
+  /* Token strip and induction cards */
+  .token-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .tok {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1.5px solid var(--fb-border-strong);
+    background: var(--fb-surface);
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    min-width: 62px;
+  }
+  .tok span.pos { font-size: 12px; font-weight: 400; color: var(--fb-muted); margin-top: 2px; }
+  .tok.src { border-color: var(--fb-ok); background: var(--fb-ok-soft); color: var(--fb-ok); }
+  .tok.dst { border-color: var(--fb-accent); background: var(--fb-accent-soft); color: var(--fb-accent); }
+
+  .ind-step-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .ind-col {
+    border: 1px solid var(--fb-border);
+    border-radius: 7px;
+    padding: 8px;
+    background: var(--fb-bg);
+  }
+  .ind-col.hl-accent { border-color: var(--fb-accent); background: var(--fb-accent-soft); }
+  .ind-col.hl-ok { border-color: var(--fb-ok); background: var(--fb-ok-soft); }
+  .ind-pos { font-family: var(--mono); font-size: 12px; color: var(--fb-muted); }
+  .ind-tok { font-family: var(--mono); font-size: 16px; font-weight: 700; margin: 2px 0 6px; }
+  .ind-slot {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 4px 5px;
+    border-radius: 4px;
+    margin-top: 4px;
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border);
+    line-height: 1.3;
+  }
+  .ind-slot b { display: block; font-size: 12px; color: var(--fb-muted); font-weight: 600; }
+
+  /* Checkpoints */
+  .checkpoint {
+    background: var(--fb-surface-alt);
+    border: 1px solid var(--fb-border-strong);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin: 22px 0 10px;
+  }
+  .cp-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--fb-muted);
+    margin: 0 0 6px;
+  }
+  .checkpoint p.cp-q { font-weight: 600; margin: 0 0 10px; }
+  .checkpoint textarea {
+    width: 100%;
+    min-height: 68px;
+    font-family: var(--sans);
+    font-size: 14px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--fb-border-strong);
+    background: var(--fb-surface);
+    color: var(--fb-fg);
+    margin-bottom: 8px;
+    resize: vertical;
+  }
+  .cp-opts { display: flex; flex-direction: column; gap: 7px; }
+  .checkpoint button[data-option] {
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--fb-border-strong);
+    background: var(--fb-surface);
+    color: var(--fb-fg);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .checkpoint button[data-option]:hover { background: var(--fb-bg); }
+  .checkpoint button[data-option].correct {
+    background: var(--fb-ok);
+    color: var(--fb-on-ok);
+    border-color: var(--fb-ok);
+    font-weight: 600;
+  }
+  .checkpoint button[data-option].wrong {
+    background: var(--fb-warn);
+    color: var(--fb-on-warn);
+    border-color: var(--fb-warn);
+  }
+  .feedback-box {
+    display: none;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border-strong);
+  }
+  .feedback-box.show { display: block; }
+  .feedback-box.is-ok { border-left: 4px solid var(--fb-ok); }
+  .feedback-box.is-warn { border-left: 4px solid var(--fb-warn); }
+
+  /* STE warning and procedure */
+  .ste-warning {
+    background: var(--fb-warn-soft);
+    border: 1px solid var(--fb-warn);
+    border-left-width: 4px;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 16px 0;
+  }
+  .ste-procedure {
+    background: var(--fb-surface);
+    border: 1px solid var(--fb-border-strong);
+    border-radius: 8px;
+    padding: 14px 20px;
+    margin: 16px 0;
+  }
+  .ste-procedure ol { margin: 6px 0; }
+
+  @media (max-width: 720px) {
+    .deriv-row { grid-template-columns: 1fr; }
+    .bus-slots { grid-template-columns: repeat(3, 1fr); }
+    .toc-bar { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body data-depth="high">
+  <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. The problem</a>
+    <a href="#prereq">2. Prerequisites</a>
+    <a href="#stream">3. Residual bus</a>
+    <a href="#factorization">4. Head split</a>
+    <a href="#one-layer">5. One-layer bugs</a>
+    <a href="#two-layer">6. Induction heads</a>
+    <a href="#verify">7. Verification</a>
+    <span class="toc-score" id="cp-score">Checks: 0 / 5</span>
+  </nav>
+
+  <main class="lesson-article">
+    <header>
+      <div class="meta-row">
+        <span class="depth-pill">High depth</span>
+        <span id="read-time">18 min read</span>
+        <span>Attention-only autoregressive transformers</span>
+      </div>
+      <h1>Factoring transformer attention into exact, traceable circuits</h1>
+      <p class="lead" data-register="plain">
+        Reading a neural network one neuron at a time fails when information spreads across dozens of dimensions. This lesson builds the exact matrix algebra that turns zero-layer, one-layer, and two-layer attention-only transformers into sums of independent weight paths you can trace and test by hand.
+      </p>
+      <div class="legend-strip" aria-label="Color code">
+        <span class="legend-item"><span class="swatch" style="background:var(--fb-fg)"></span>Residual stream and direct path</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--fb-accent)"></span>Query-Key path (where to look)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--fb-ok)"></span>Output-Value path (what to write)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--fb-warn)"></span>Collision, bug, or ablation</span>
+      </div>
+    </header>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 1: PROBLEM DEMYSTIFICATION                      -->
+    <!-- ======================================================= -->
+    <section id="problem">
+      <h2>Why inspecting single transformer neurons fails to explain predictions</h2>
+      <div data-register="plain">
+        <p>
+          Suppose you want to know why a language model predicts the word <code>mind</code> after the phrase <code>keep your cool in</code>. If you open the checkpoint and inspect individual floating-point weights, you see giant grids of numbers with no obvious labels. Worse, if you think of each layer as overwriting the previous layer, every prediction looks like an inseparable tangle of activations.
+        </p>
+        <p>
+          A naive approach tries to assign one human concept to each hidden number. That fails because a transformer stores features in shared linear combinations and moves information across token positions at the same time. To trace real causes without guessing, we need a decomposition that separates two jobs: deciding <strong>where</strong> a token looks, and deciding <strong>how</strong> that looked-up token shifts the output scores.
+        </p>
+      </div>
+
+      <div class="callout assumption" data-register="plain">
+        <p><strong>Scope and hidden assumptions:</strong> We analyze zero-layer, one-layer, and two-layer attention-only autoregressive transformers. We remove Multi-Layer Perceptron (MLP) layers so nonlinear token-wise neuron blocks do not mix features between attention steps. We also ignore Layer Normalization (LayerNorm) scaling so head norms stay strictly additive. Finally, note one hidden enabling input: a head that always attends to the previous token requires positional information beyond raw word identity.</p>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 2: BOUNDED PREREQUISITE RAMP                    -->
+    <!-- ======================================================= -->
+    <section id="prereq">
+      <h2>Four matrix rules unlock every circuit equation</h2>
+      <div data-register="plain">
+        <p>
+          Before reading a single transformer equation, we build four compact mathematical tools. Every tool here directly unlocks a named matrix product later in this lesson. Nothing extra is included.
+        </p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="W_E t and W_U x_final" data-register="plain">
+        <p class="unlock-line">Unlocks: W<sub>E</sub> t (token embedding) and W<sub>U</sub> x<sub>final</sub> (logit readout)</p>
+        <p>A <strong>one-hot column vector</strong> puts a single <code>1</code> at a word's vocabulary index and <code>0</code> everywhere else. In a 4-word dictionary <code>[cat, dog, run, sit]</code>, <code>dog</code> is <code>[0, 1, 0, 0]<sup>T</sup></code>. Multiplying any matrix <code>W<sub>E</sub></code> by that vector cancels three columns and returns column 2 verbatim. Embedding lookup is just column selection written as matrix multiplication.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="W_QK = W_Q^T W_K and W_OV = W_O W_V" data-register="plain">
+        <p class="unlock-line">Unlocks: W<sub>QK</sub><sup>h</sup> = W<sub>Q</sub><sup>hT</sup> W<sub>K</sub><sup>h</sup> and W<sub>OV</sub><sup>h</sup> = W<sub>O</sub><sup>h</sup> W<sub>V</sub><sup>h</sup></p>
+        <p>When a matrix <code>W<sub>O</sub></code> of shape <code>(d<sub>model</sub> &times; d<sub>head</sub>)</code> multiplies <code>W<sub>V</sub></code> of shape <code>(d<sub>head</sub> &times; d<sub>model</sub>)</code>, the inner width cancels. The result is a square matrix of size <code>d<sub>model</sub> &times; d<sub>model</sub></code> with rank at most <code>d<sub>head</sub></code>. Because <code>d<sub>head</sub></code> is much smaller than <code>d<sub>model</sub></code> (for example, 64 versus 768), the head writes only into a small slice of directions called a <strong>subspace</strong>. Two orthogonal subspaces have zero dot product, so their messages do not overwrite each other.</p>
+        <p>For dot-product scoring, the transpose rule reverses multiplication order: <code>(AB)<sup>T</sup> = B<sup>T</sup>A<sup>T</sup></code>. Turning query vector <code>W<sub>Q</sub> x</code> into a row gives <code>x<sup>T</sup> W<sub>Q</sub><sup>T</sup></code>. Multiplying that row by key vector <code>W<sub>K</sub> x</code> places <code>W<sub>Q</sub><sup>T</sup></code> directly beside <code>W<sub>K</sub></code>.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="h(x) = (A^h ⊗ W_O^h W_V^h) x" data-register="plain">
+        <p class="unlock-line">Unlocks: h(x) = (A<sup>h</sup> &otimes; W<sub>O</sub><sup>h</sup> W<sub>V</sub><sup>h</sup>) &middot; x and one-layer expansion T(t)</p>
+        <p>Every transformer state has two axes at once: token position (<code>n<sub>ctx</sub></code>) and feature coordinate (<code>d<sub>model</sub></code>). The <strong>Kronecker product</strong> (<code>A &otimes; B</code>) replaces each scalar entry <code>a<sub>ij</sub></code> of matrix <code>A</code> with the scaled block <code>a<sub>ij</sub> &middot; B</code>. Its mixed-product rule states that <code>(A<sub>1</sub> &otimes; B<sub>1</sub>)(A<sub>2</sub> &otimes; B<sub>2</sub>) = (A<sub>1</sub> A<sub>2</sub>) &otimes; (B<sub>1</sub> B<sub>2</sub>)</code>. Position matrices only multiply position matrices, and feature matrices only multiply feature matrices.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Eigenvalue test for copying in W_U W_OV^h W_E" data-register="plain">
+        <p class="unlock-line">Unlocks: Copying-head test via eigenvalues of W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></p>
+        <p>An <strong>eigenvector</strong> <code>v</code> of a square matrix <code>M</code> keeps its exact direction after multiplication: <code>M v = &lambda; v</code>. The scalar <code>&lambda;</code> is its <strong>eigenvalue</strong>. If <code>&lambda; &gt; 0</code>, the matrix boosts <code>v</code> along itself. If <code>&lambda; &lt; 0</code>, it reverses <code>v</code>. If eigenvalues are complex, the matrix rotates directions into other directions instead of preserving them.</p>
+      </div>
+
+      <div class="def-list" data-register="ste" data-ste-type="definition">
+        <p><strong>Circuit:</strong> A circuit is a specific product of neural network weight matrices whose input-to-output behavior you can compute directly.</p>
+        <p><strong>Subspace:</strong> A subspace is a low-dimensional slice of directions inside the larger residual stream vector.</p>
+        <p><strong>Kronecker product:</strong> The Kronecker product <code>A &otimes; B</code> builds a block matrix by multiplying every entry of <code>A</code> by the entire matrix <code>B</code>.</p>
+      </div>
+
+      <!-- LAB 0: Kronecker Product Builder -->
+      <div class="lab" id="lab-kron">
+        <div class="lab-head">
+          <p class="lab-title">Lab 1: Build a 4&times;4 Kronecker operator <code>A &otimes; B</code></p>
+          <span class="lab-tag">Interactive &middot; 2 positions &times; 2 features</span>
+        </div>
+        <p data-register="plain" style="font-size:14px;color:var(--fb-muted);margin-bottom:12px;">
+          Change the position matrix <code>A</code> and feature matrix <code>B</code> to watch the full 4&times;4 operator update. Notice how every block copies <code>B</code> scaled by one entry of <code>A</code>.
+        </p>
+        <div class="controls">
+          <label style="font-size:13px;color:var(--fb-muted);">Position matrix <code>A</code>:
+            <select id="kron-a" class="ctrl-sel">
+              <option value="id">Identity (no position mixing)</option>
+              <option value="prev">Copy pos 0 to pos 1</option>
+              <option value="avg">Average pos 0 and pos 1</option>
+            </select>
+          </label>
+          <label style="font-size:13px;color:var(--fb-muted);">Feature matrix <code>B</code>:
+            <select id="kron-b" class="ctrl-sel">
+              <option value="copy">Identity (keep slots)</option>
+              <option value="swap">Swap slot 0 and slot 1</option>
+              <option value="scale">Double slot 0, zero slot 1</option>
+            </select>
+          </label>
+        </div>
+        <div id="kron-display" style="overflow-x:auto;"></div>
+        <p id="kron-note" style="font-size:14px;color:var(--fb-muted);margin:10px 0 0;"></p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="0">
+        <p class="cp-label">Check 1 (Prerequisites)</p>
+        <p class="cp-q">In a bilinear attention score, why does <code>(W<sub>Q</sub> x)<sup>T</sup> (W<sub>K</sub> x)</code> rewrite to <code>x<sup>T</sup> W<sub>Q</sub><sup>T</sup> W<sub>K</sub> x</code>?</p>
+        <div class="cp-opts">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Matrix multiplication does not commute in general, so you cannot reorder arbitrary factors freely.">Because matrix multiplication always commutes for square and rectangular matrices.</button>
+          <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Transposing a product reverses factor order, placing the transposed query matrix next to the key matrix.">Because transposing a product reverses factor order, putting W<sub>Q</sub><sup>T</sup> beside W<sub>K</sub>.</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Softmax acts on finished scalar scores and never changes transpose algebra inside the product.">Because causal softmax cancels the outer transpose on the input vector x.</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. One-hot vectors select columns, whereas transpose reversal works for any matrix and input x.">Because one-hot vectors commute with both weight matrices before dot products run.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 3: RESIDUAL STREAM BUS                          -->
+    <!-- ======================================================= -->
+    <section id="stream">
+      <h2>The residual stream acts as an additive communication bus</h2>
+      <div data-register="plain">
+        <p>
+          Instead of overwriting earlier values at each layer, a transformer keeps a running sum vector called the <strong>residual stream</strong>. Every token starts with its embedding <code>x<sub>0</sub> = W<sub>E</sub> t</code>. At layer <code>l</code>, every attention head reads from <code>x<sub>l</sub></code> and adds its output vector back onto that same stream. At the end, the unembedding matrix <code>W<sub>U</sub></code> reads output scores (logits) from <code>x<sub>final</sub></code>.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="shape-table">
+          <thead>
+            <tr><th>Symbol</th><th>Shape</th><th>Role in the model</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">N<sub>vocab</sub></td><td class="mono">scalar</td><td>Total number of tokens in the dictionary.</td></tr>
+            <tr><td class="mono">n<sub>ctx</sub></td><td class="mono">scalar</td><td>Context length (number of positions in the prompt).</td></tr>
+            <tr><td class="mono">d<sub>model</sub></td><td class="mono">scalar</td><td>Width of the residual stream vector at each position.</td></tr>
+            <tr><td class="mono">d<sub>head</sub></td><td class="mono">scalar</td><td>Internal workspace width of one head (much smaller than d<sub>model</sub>).</td></tr>
+            <tr><td class="mono">t</td><td class="mono">N<sub>vocab</sub> &times; n<sub>ctx</sub></td><td>One-hot token matrix with one column per position.</td></tr>
+            <tr><td class="mono">W<sub>E</sub></td><td class="mono">d<sub>model</sub> &times; N<sub>vocab</sub></td><td>Embedding matrix mapping one-hot tokens to x<sub>0</sub> = W<sub>E</sub> t.</td></tr>
+            <tr><td class="mono">W<sub>U</sub></td><td class="mono">N<sub>vocab</sub> &times; d<sub>model</sub></td><td>Unembedding matrix mapping x<sub>final</sub> to logits T(t) = W<sub>U</sub> x<sub>final</sub>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="eq-card">
+        <div class="eq">
+          <span class="eq-sym stream">x<sub>l+1</sub></span>
+          <span>=</span>
+          <span class="eq-sym stream">x<sub>l</sub></span>
+          <span>+</span>
+          <span class="sum-stack"><span class="sigma">&sum;</span><span class="sub">h &isin; H<sub>l</sub></span></span>
+          <span class="eq-sym ov">h(x<sub>l</sub>)</span>
+        </div>
+        <div class="eq-caption">
+          <div><strong>What breaks if you drop addition:</strong> If heads replaced <code>x<sub>l</sub></code>, raw token identities and earlier heads would vanish immediately.</div>
+          <div><strong>Why width matters:</strong> Because <code>d<sub>model</sub></code> is much larger than <code>d<sub>head</sub></code>, many heads read and write in nearly orthogonal subspaces without colliding.</div>
+        </div>
+      </div>
+
+      <!-- STATIC SVG 1: Residual Stream Bus (5-layer painter's order) -->
+      <figure>
+        <svg viewBox="0 0 740 210" role="img" aria-labelledby="svg1-t svg1-d">
+          <title id="svg1-t">Residual stream additive bus architecture</title>
+          <desc id="svg1-d">One-hot tokens enter W_E to form x_0 on the horizontal residual bus. Attention heads h_1 and h_2 branch off the bus and add their outputs back via plus nodes before W_U produces logits T(t).</desc>
+          <defs>
+            <marker id="m1-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+            </marker>
+            <marker id="m1-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: subtle guide backdrop -->
+          <rect x="12" y="14" width="716" height="182" rx="8" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <!-- Layer 2: edges terminating at perimeters -->
+          <line x1="78" y1="74" x2="118" y2="74" stroke="var(--fb-fg)" stroke-width="2" marker-end="url(#m1-fg)"/>
+          <line x1="194" y1="74" x2="294" y2="74" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#m1-fg)"/>
+          <line x1="330" y1="74" x2="464" y2="74" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#m1-fg)"/>
+          <line x1="500" y1="74" x2="564" y2="74" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#m1-fg)"/>
+          <line x1="640" y1="74" x2="674" y2="74" stroke="var(--fb-fg)" stroke-width="2" marker-end="url(#m1-fg)"/>
+          <!-- Head 1 branch -->
+          <path d="M 224 74 L 224 148 L 242 148" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m1-ok)"/>
+          <path d="M 312 124 L 312 94" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m1-ok)"/>
+          <!-- Head 2 branch -->
+          <path d="M 392 74 L 392 148 L 412 148" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m1-ok)"/>
+          <path d="M 482 124 L 482 94" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m1-ok)"/>
+          <!-- Layer 3: node shapes -->
+          <rect x="28" y="54" width="50" height="40" rx="6" fill="var(--fb-surface)" stroke="var(--fb-border-strong)"/>
+          <rect x="120" y="50" width="74" height="48" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <circle cx="312" cy="74" r="18" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <circle cx="482" cy="74" r="18" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <rect x="244" y="124" width="106" height="46" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <rect x="414" y="124" width="106" height="46" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <rect x="566" y="50" width="74" height="48" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <rect x="676" y="54" width="42" height="40" rx="6" fill="var(--fb-surface)" stroke="var(--fb-border-strong)"/>
+          <!-- Layer 4: edge label pills -->
+          <rect x="200" y="34" width="42" height="22" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="221" y="49" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-fg)">x<tspan baseline-shift="sub" font-size="75%">0</tspan></text>
+          <rect x="372" y="34" width="42" height="22" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="393" y="49" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-fg)">x<tspan baseline-shift="sub" font-size="75%">1</tspan></text>
+          <rect x="509" y="34" width="48" height="22" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="533" y="49" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-fg)">x<tspan baseline-shift="sub" font-size="75%">final</tspan></text>
+          <!-- Layer 5: node text -->
+          <text x="53" y="79" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">t</text>
+          <text x="157" y="79" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">W<tspan baseline-shift="sub" font-size="75%">E</tspan></text>
+          <text x="312" y="80" text-anchor="middle" font-size="18" font-weight="700" fill="var(--fb-on-ok)">+</text>
+          <text x="482" y="80" text-anchor="middle" font-size="18" font-weight="700" fill="var(--fb-on-ok)">+</text>
+          <text x="297" y="152" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-ok)">h<tspan baseline-shift="sub" font-size="75%">1</tspan>(x<tspan baseline-shift="sub" font-size="75%">0</tspan>)</text>
+          <text x="467" y="152" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-ok)">h<tspan baseline-shift="sub" font-size="75%">2</tspan>(x<tspan baseline-shift="sub" font-size="75%">1</tspan>)</text>
+          <text x="603" y="79" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">W<tspan baseline-shift="sub" font-size="75%">U</tspan></text>
+          <text x="697" y="79" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">T(t)</text>
+        </svg>
+        <figcaption>Figure 1. Every attention head reads from the shared residual bus and adds its low-rank vector back without erasing earlier terms.</figcaption>
+      </figure>
+
+      <!-- LAB 1: Residual Stream Bus -->
+      <div class="lab" id="lab-bus">
+        <div class="lab-head">
+          <p class="lab-title">Lab 2: Shared 6-slot residual stream bus (orthogonal vs. colliding subspaces)</p>
+          <span class="lab-tag">Interactive &middot; Subspace collision</span>
+        </div>
+        <p data-register="plain" style="font-size:14px;color:var(--fb-muted);margin-bottom:10px;">
+          Toggle each additive term on the 6-slot residual bus. Switch Head 2 into slots 2 and 3 to inject a subspace collision and watch Head 1's readout cancel out.
+        </p>
+        <div class="controls">
+          <button type="button" class="btn active-ok" id="bus-h0">x<sub>0</sub> = W<sub>E</sub>t (slots 0 to 1)</button>
+          <button type="button" class="btn active-ok" id="bus-h1">+ Head 1 (slots 2 to 3)</button>
+          <button type="button" class="btn active-ok" id="bus-h2">+ Head 2</button>
+          <button type="button" class="btn" id="bus-collide">Mode: Orthogonal (slots 4 to 5)</button>
+        </div>
+        <div class="mini-panel">
+          <p class="mini-label">Residual stream vector x<sub>final</sub></p>
+          <div class="bus-slots" id="bus-slots"></div>
+        </div>
+        <div class="grid-2" style="margin-top:12px;">
+          <div class="mini-panel">
+            <p class="mini-label">Unembedding readout W<sub>U</sub> x<sub>final</sub></p>
+            <div id="bus-logits"></div>
+          </div>
+          <div class="mini-panel">
+            <p class="mini-label">Observed mechanism</p>
+            <p id="bus-explain" style="font-size:14px;margin:0;color:var(--fb-muted);"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="def-list" data-register="ste" data-ste-type="definition">
+        <p><strong>Residual stream:</strong> The residual stream is the shared vector bus that stores the running sum of token embeddings and head outputs.</p>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 4: QK AND OV FACTORIZATION                      -->
+    <!-- ======================================================= -->
+    <section id="factorization">
+      <h2>Each attention head splits into two independent linear circuits</h2>
+      <div data-register="plain">
+        <p>
+          A standard attention head holds four weight matrices: query (<code>W<sub>Q</sub><sup>h</sup></code>), key (<code>W<sub>K</sub><sup>h</sup></code>), value (<code>W<sub>V</sub><sup>h</sup></code>), and output (<code>W<sub>O</sub><sup>h</sup></code>). Grouping them in the right order reveals that query and key never touch value and output inside one head. Follow these three subgoals from raw projections to the Kronecker factorization.
+        </p>
+      </div>
+
+      <div class="deriv-box">
+        <div class="deriv-row">
+          <div class="deriv-math">q<sub>i</sub> = W<sub>Q</sub><sup>h</sup> x<sub>i</sub>, &nbsp; k<sub>j</sub> = W<sub>K</sub><sup>h</sup> x<sub>j</sub>, &nbsp; v<sub>j</sub> = W<sub>V</sub><sup>h</sup> x<sub>j</sub></div>
+          <div class="deriv-why"><strong>Subgoal 1: Project into head workspace.</strong> Each matrix maps the wide <code>d<sub>model</sub></code> stream down to <code>d<sub>head</sub></code>.</div>
+        </div>
+        <div class="deriv-row">
+          <div class="deriv-math">score(i, j) = q<sub>i</sub><sup>T</sup> k<sub>j</sub> = x<sub>i</sub><sup>T</sup> (W<sub>Q</sub><sup>hT</sup> W<sub>K</sub><sup>h</sup>) x<sub>j</sub></div>
+          <div class="deriv-why"><strong>Subgoal 2: Fuse Query-Key via transpose reversal.</strong> Reversing <code>(W<sub>Q</sub><sup>h</sup> x<sub>i</sub>)<sup>T</sup></code> merges both matrices into <span class="eq-token-accent">W<sub>QK</sub><sup>h</sup></span> (<code>d<sub>model</sub> &times; d<sub>model</sub></code>).</div>
+        </div>
+        <div class="deriv-row">
+          <div class="deriv-math">out<sub>i</sub> = W<sub>O</sub><sup>h</sup> &sum;<sub>j</sub> A<sub>ij</sub><sup>h</sup> (W<sub>V</sub><sup>h</sup> x<sub>j</sub>) = &sum;<sub>j</sub> A<sub>ij</sub><sup>h</sup> (W<sub>O</sub><sup>h</sup> W<sub>V</sub><sup>h</sup>) x<sub>j</sub></div>
+          <div class="deriv-why"><strong>Subgoal 3: Push W<sub>O</sub> inside the scalar sum.</strong> Because each attention weight <code>A<sub>ij</sub><sup>h</sup></code> is a scalar, <code>W<sub>O</sub><sup>h</sup></code> fuses straight with <code>W<sub>V</sub><sup>h</sup></code> into <span class="eq-token-ok">W<sub>OV</sub><sup>h</sup></span>.</div>
+        </div>
+      </div>
+
+      <div class="eq-card">
+        <div class="eq">
+          <span>h(x)</span>
+          <span>=</span>
+          <span>(</span>
+          <span class="eq-sym qk">A<sup>h</sup></span>
+          <span>&otimes;</span>
+          <span class="eq-sym ov">W<sub>O</sub><sup>h</sup> W<sub>V</sub><sup>h</sup></span>
+          <span>) &middot; x</span>
+        </div>
+        <div class="eq" style="margin-top:10px;font-size:1.05rem;">
+          <span style="color:var(--fb-muted);">where &nbsp;</span>
+          <span class="eq-sym qk">A<sup>h</sup> = softmax*( x<sup>T</sup> W<sub>Q</sub><sup>hT</sup> W<sub>K</sub><sup>h</sup> x )</span>
+        </div>
+        <div class="eq-caption">
+          <div><strong class="eq-token-accent">Query-Key (QK) circuit:</strong> Decides <em>which</em> source token <code>j</code> each destination token <code>i</code> reads from.</div>
+          <div><strong class="eq-token-ok">Output-Value (OV) circuit:</strong> Decides <em>how</em> reading source token <code>j</code> shifts output logits at destination <code>i</code>.</div>
+        </div>
+      </div>
+
+      <div class="callout insight" data-register="plain">
+        <p><strong>Scope guard on softmax scaling:</strong> Production attention divides scores by <code>&radic;d<sub>head</sub></code> before softmax. That positive scalar sharpens or flattens <code>A<sup>h</sup></code> without changing the factorization between <code>W<sub>QK</sub><sup>h</sup></code> and <code>W<sub>OV</sub><sup>h</sup></code>. Notice also that causal masking (<code>softmax*</code>) sets future entries (<code>j &gt; i</code>) to negative infinity before normalizing each row to sum to 1.</p>
+      </div>
+
+      <!-- STATIC SVG 2: QK x OV Factorization Diagram -->
+      <figure>
+        <svg viewBox="0 0 740 205" role="img" aria-labelledby="svg2-t svg2-d">
+          <title id="svg2-t">Parallel Query-Key and Output-Value circuits inside one attention head</title>
+          <desc id="svg2-d">The residual stream x splits into two independent paths. The upper path computes W_QK and causal softmax* to yield A_h. The lower path computes W_OV. Both combine through the Kronecker operator to produce head output h(x).</desc>
+          <defs>
+            <marker id="m2-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="m2-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="m2-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: background -->
+          <rect x="12" y="12" width="716" height="181" rx="8" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <!-- Layer 2: edges -->
+          <path d="M 96 102 L 136 102 L 136 60 L 176 60" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#m2-acc)"/>
+          <line x1="330" y1="60" x2="380" y2="60" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#m2-acc)"/>
+          <path d="M 526 60 L 580 60 L 580 82" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#m2-acc)"/>
+          <path d="M 96 102 L 136 102 L 136 146 L 236 146" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m2-ok)"/>
+          <path d="M 466 146 L 580 146 L 580 122" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#m2-ok)"/>
+          <line x1="600" y1="102" x2="646" y2="102" stroke="var(--fb-fg)" stroke-width="2" marker-end="url(#m2-fg)"/>
+          <!-- Layer 3: shapes -->
+          <rect x="34" y="78" width="62" height="48" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <rect x="178" y="36" width="152" height="48" rx="6" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="382" y="36" width="144" height="48" rx="6" fill="var(--fb-accent)" stroke="var(--fb-accent)"/>
+          <rect x="238" y="122" width="228" height="48" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <circle cx="580" cy="102" r="20" fill="var(--fb-surface)" stroke="var(--fb-fg)" stroke-width="2"/>
+          <rect x="648" y="78" width="62" height="48" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <!-- Layer 5: text -->
+          <text x="65" y="107" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">x</text>
+          <text x="254" y="65" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-accent)">W<tspan baseline-shift="sub" font-size="75%">QK</tspan> = W<tspan baseline-shift="sub" font-size="75%">Q</tspan><tspan baseline-shift="super" font-size="75%">T</tspan> W<tspan baseline-shift="sub" font-size="75%">K</tspan></text>
+          <text x="454" y="65" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-on-accent)">softmax* &rarr; A<tspan baseline-shift="super" font-size="75%">h</tspan></text>
+          <text x="352" y="151" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-ok)">W<tspan baseline-shift="sub" font-size="75%">OV</tspan> = W<tspan baseline-shift="sub" font-size="75%">O</tspan> W<tspan baseline-shift="sub" font-size="75%">V</tspan> (token shift)</text>
+          <text x="580" y="108" text-anchor="middle" font-size="18" font-weight="700" fill="var(--fb-fg)">&otimes;</text>
+          <text x="679" y="107" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">h(x)</text>
+        </svg>
+        <figcaption>Figure 2. Inside one attention head, the QK circuit (routing) and OV circuit (feature transformation) never multiply each other.</figcaption>
+      </figure>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <p><strong>Worked example (2-token numerical trace):</strong> Suppose <code>d<sub>model</sub> = 2</code>, <code>d<sub>head</sub> = 1</code>, with <code>W<sub>Q</sub> = [1, 0]</code>, <code>W<sub>K</sub> = [1, 1]</code>, <code>W<sub>V</sub> = [0, 1]</code>, and <code>W<sub>O</sub> = [2, 0]<sup>T</sup></code>. Two tokens sit in <code>x = [x<sub>0</sub>, x<sub>1</sub>]</code> where <code>x<sub>0</sub> = [1, 1]<sup>T</sup></code> and <code>x<sub>1</sub> = [1, 0]<sup>T</sup></code>.</p>
+        <p>1. <strong>Compute W<sub>QK</sub> and attention row 1:</strong> <code>W<sub>QK</sub> = W<sub>Q</sub><sup>T</sup> W<sub>K</sub> = [[1, 1], [0, 0]]</code>. Scores for destination position 1 are <code>s(1,0) = x<sub>1</sub><sup>T</sup> W<sub>QK</sub> x<sub>0</sub> = 2</code> and <code>s(1,1) = x<sub>1</sub><sup>T</sup> W<sub>QK</sub> x<sub>1</sub> = 1</code>. Softmax yields <code>A<sub>1,0</sub> &approx; 0.73</code> and <code>A<sub>1,1</sub> &approx; 0.27</code>.</p>
+        <p>2. <strong>Compute W<sub>OV</sub> and output at position 1:</strong> <code>W<sub>OV</sub> = W<sub>O</sub> W<sub>V</sub> = [[0, 2], [0, 0]]</code>. Thus <code>W<sub>OV</sub> x<sub>0</sub> = [2, 0]<sup>T</sup></code> and <code>W<sub>OV</sub> x<sub>1</sub> = [0, 0]<sup>T</sup></code>. Mixing by row 1 of <code>A</code> gives <code>out<sub>1</sub> = 0.73 &middot; [2, 0]<sup>T</sup> + 0.27 &middot; [0, 0]<sup>T</sup> = [1.46, 0]<sup>T</sup></code>.</p>
+      </div>
+
+      <!-- LAB 2: QK x OV Explorer -->
+      <div class="lab" id="lab-qkov">
+        <div class="lab-head">
+          <p class="lab-title">Lab 3: Live causal softmax and OV logit shift explorer</p>
+          <span class="lab-tag">Interactive &middot; Causal mask</span>
+        </div>
+        <p data-register="plain" style="font-size:14px;color:var(--fb-muted);margin-bottom:10px;">
+          Prompt: <code>[0] keep  [1] your  [2] cool  [3] in</code>. Switch the QK behavior or adjust softmax sharpness <code>&beta;</code> (which plays the same role as scaling by <code>1/&radic;d<sub>head</sub></code>). Upper-right cells are masked so position <code>i</code> never reads future positions <code>j &gt; i</code>.
+        </p>
+        <div class="controls">
+          <button type="button" class="btn active-accent" id="qkov-mode-keep">QK: attend to "keep"</button>
+          <button type="button" class="btn" id="qkov-mode-prev">QK: attend to previous</button>
+          <button type="button" class="btn" id="qkov-mode-self">QK: attend to self</button>
+          <label class="slider-row">Sharpness &beta;: <input type="range" id="qkov-beta" min="0.5" max="4" step="0.5" value="2.5"><span id="qkov-beta-val" style="font-family:var(--mono);font-weight:700;">2.5</span></label>
+        </div>
+        <div class="grid-2">
+          <div class="mini-panel" style="overflow-x:auto;">
+            <p class="mini-label" style="color:var(--fb-accent);">Attention matrix A<sup>h</sup> = softmax*(&beta; &middot; QK scores)</p>
+            <div id="qkov-attn"></div>
+          </div>
+          <div class="mini-panel">
+            <p class="mini-label" style="color:var(--fb-ok);">OV logit shift at pos [3] "in"</p>
+            <div id="qkov-ov"></div>
+            <p id="qkov-summary" style="font-size:13px;color:var(--fb-muted);margin:8px 0 0;"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- UNSPOILED POE RIGHT AFTER QK/OV DEFINITION -->
+      <div class="checkpoint" data-quiz="prediction">
+        <p class="cp-label">Predict before reading Section 5</p>
+        <p class="cp-q">Suppose a single attention head learns two patterns: <code>keep ... in &rarr; mind</code> and <code>keep ... at &rarr; bay</code>. Remember that QK only sees which token to attend to, and OV only sees the attended token (<code>keep</code>). What happens to the logit of <code>bay</code> when the prompt is <code>keep ... in</code>?</p>
+        <textarea id="pred-input" placeholder="Write one short sentence with your prediction..."></textarea>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="1">
+        <p class="cp-label">Check 2 (Head factorization)</p>
+        <p class="cp-q">Why can the output projection <code>W<sub>O</sub><sup>h</sup></code> move directly beside <code>W<sub>V</sub><sup>h</sup></code> inside a single attention head?</p>
+        <div class="cp-opts">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Multi-layer perceptrons are removed in this framework and do not move weight matrices.">Because the following perceptron layer cancels both projections out during training.</button>
+          <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Query and value matrices serve different roles and do not share equal weights.">Because query and value matrices always share identical entries in attention heads.</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Causal masking sets future attention weights to zero before the weighted sum runs.">Because causal masking removes all earlier positions from the sum automatically.</button>
+          <button type="button" data-option="d" data-correct="true" data-feedback="Correct. Each attention weight is a scalar number, so the linear output matrix distributes inside the sum.">Because each attention weight is a scalar, so W<sub>O</sub><sup>h</sup> distributes inside the sum.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 5: ONE-LAYER = BIGRAM + SKIP-TRIGRAMS           -->
+    <!-- ======================================================= -->
+    <section id="one-layer">
+      <h2>One-layer models behave like bigram tables plus factored skip-trigrams</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Because the OV circuit receives only the attended token <code>keep</code> and never the query token (<code>in</code> or <code>at</code>), attending to <code>keep</code> boosts both <code>mind</code> and <code>bay</code> for either prompt.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>
+          Substitute <code>x<sub>0</sub> = W<sub>E</sub> t</code> into a one-layer model and multiply on the left by <code>W<sub>U</sub></code>. Applying the Kronecker mixed-product rule gives the complete one-layer expansion from one-hot tokens directly to output logits:
+        </p>
+      </div>
+
+      <div class="eq-card">
+        <div class="eq">
+          <span>T(t)</span>
+          <span>=</span>
+          <span>(</span>
+          <span class="eq-sym stream">Id &otimes; W<sub>U</sub> W<sub>E</sub></span>
+          <span>+</span>
+          <span class="sum-stack"><span class="sigma">&sum;</span><span class="sub">h</span></span>
+          <span class="eq-sym qk">A<sup>h</sup></span>
+          <span>&otimes;</span>
+          <span class="eq-sym ov">W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></span>
+          <span>) &middot; t</span>
+        </div>
+        <div class="eq-caption">
+          <div><strong>Direct path (Id &otimes; W<sub>U</sub> W<sub>E</sub>):</strong> Identity matrix (Id) keeps each position on itself, forming a direct bigram table (current token to next token).</div>
+          <div><strong>Attention path:</strong> Each head implements <strong>skip-trigrams</strong> of the form <code>[A] ... [B] &rarr; [C]</code> via QK pattern <code>W<sub>E</sub><sup>T</sup> W<sub>QK</sub><sup>h</sup> W<sub>E</sub></code> and OV map <code>W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></code>.</div>
+        </div>
+      </div>
+
+      <!-- STATIC SVG 3: Skip-Trigram Cross-Pairing Bug -->
+      <figure>
+        <svg viewBox="0 0 740 205" role="img" aria-labelledby="svg3-t svg3-d">
+          <title id="svg3-t">Skip-trigram cross-pairing bug from factored QK and OV circuits</title>
+          <desc id="svg3-d">Both query tokens "in" and "at" attend to source token "keep". The single OV circuit receives only "keep" and boosts both "mind" and "bay", creating unintended cross-pairings.</desc>
+          <defs>
+            <marker id="m3-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="m3-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="m3-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1 -->
+          <rect x="12" y="12" width="716" height="181" rx="8" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <!-- Layer 2: edges -->
+          <path d="M 156 58 L 246 92" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#m3-acc)"/>
+          <path d="M 156 146 L 246 112" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#m3-acc)"/>
+          <line x1="362" y1="102" x2="414" y2="102" stroke="var(--fb-ok)" stroke-width="2.2" marker-end="url(#m3-ok)"/>
+          <path d="M 550 86 L 604 58" fill="none" stroke="var(--fb-ok)" stroke-width="2.2" marker-end="url(#m3-ok)"/>
+          <path d="M 550 118 L 604 146" fill="none" stroke="var(--fb-warn)" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#m3-warn)"/>
+          <!-- Layer 3: shapes -->
+          <rect x="44" y="36" width="112" height="44" rx="6" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="44" y="124" width="112" height="44" rx="6" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="248" y="76" width="114" height="52" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-fg)" stroke-width="1.5"/>
+          <rect x="416" y="74" width="134" height="56" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <rect x="606" y="36" width="102" height="44" rx="6" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <rect x="606" y="124" width="102" height="44" rx="6" fill="var(--fb-warn)" stroke="var(--fb-warn)"/>
+          <!-- Layer 5: text -->
+          <text x="100" y="63" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-accent)">B = "in"</text>
+          <text x="100" y="151" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-accent)">B = "at"</text>
+          <text x="305" y="100" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">A = "keep"</text>
+          <text x="305" y="117" text-anchor="middle" font-size="12" fill="var(--fb-muted)">B discarded</text>
+          <text x="483" y="99" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-ok)">W<tspan baseline-shift="sub" font-size="75%">U</tspan> W<tspan baseline-shift="sub" font-size="75%">OV</tspan> W<tspan baseline-shift="sub" font-size="75%">E</tspan></text>
+          <text x="483" y="117" text-anchor="middle" font-size="12" fill="var(--fb-muted)">sees A only</text>
+          <text x="657" y="63" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-on-ok)">"mind" &uarr;</text>
+          <text x="657" y="151" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-on-warn)">"bay" &uarr; bug</text>
+        </svg>
+        <figcaption>Figure 3. Once the query token is forgotten, one OV map boosts both outputs whenever it attends to "keep".</figcaption>
+      </figure>
+
+      <!-- LAB 3: Skip-Trigram Bug Reproducer -->
+      <div class="lab" id="lab-bug">
+        <div class="lab-head">
+          <p class="lab-title">Lab 4: Reproduce the skip-trigram cross-pairing bug</p>
+          <span class="lab-tag">Interactive &middot; Direct path omitted</span>
+        </div>
+        <p data-register="plain" style="font-size:14px;color:var(--fb-muted);margin-bottom:10px;">
+          This single head learned <code>keep ... in &rarr; mind</code> and <code>keep ... at &rarr; bay</code>. The direct bigram path <code>W<sub>U</sub> W<sub>E</sub></code> is zeroed here so you can isolate the head's OV shift alone. Test both valid prompts and unmatched prompts.
+        </p>
+        <div class="controls">
+          <button type="button" class="btn active-accent" data-prompt="keep|in">keep ... in &rarr; ?</button>
+          <button type="button" class="btn" data-prompt="keep|at">keep ... at &rarr; ?</button>
+          <button type="button" class="btn" data-prompt="keep|on">keep ... on (unmatched B)</button>
+          <button type="button" class="btn" data-prompt="walk|in">walk ... in (unmatched A)</button>
+        </div>
+        <div class="grid-2">
+          <div class="mini-panel">
+            <p class="mini-label" style="color:var(--fb-accent);">Step 1: QK circuit (does B attend to A?)</p>
+            <div id="bug-qk-out" style="font-size:14px;"></div>
+          </div>
+          <div class="mini-panel">
+            <p class="mini-label" style="color:var(--fb-ok);">Step 2: OV circuit (logit boost from A alone)</p>
+            <div id="bug-ov-bars"></div>
+          </div>
+        </div>
+        <div id="bug-verdict" class="callout warn" style="margin:12px 0 0;padding:10px 14px;font-size:14px;"></div>
+      </div>
+
+      <h3>Diagnosing copying heads with eigenvalues</h3>
+      <div data-register="plain">
+        <p>
+          A <strong>copying head</strong> raises the logit of token <code>X</code> whenever it attends to token <code>X</code>. To test for copying across the entire vocabulary without running prompts, inspect the eigenvalues of <code>M = W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></code>. Positive real eigenvalues mean directions scale positively onto themselves (copying). Negative real eigenvalues flip sign (anti-copying). Complex eigenvalues indicate cyclic rotation (remapping <code>A</code> to <code>B</code> and <code>B</code> to <code>C</code>).
+        </p>
+        <p>
+          <strong>Scope guard:</strong> Real trained heads rarely match an exact identity matrix. Interpretability researchers check whether positive real eigenvalues dominate the spectrum rather than demanding zero imaginary noise.
+        </p>
+      </div>
+
+      <!-- LAB 4: Eigenvalue Copying Lab -->
+      <div class="lab" id="lab-eig">
+        <div class="lab-head">
+          <p class="lab-title">Lab 5: Inspect eigenvalues of <code>W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></code></p>
+          <span class="lab-tag">Interactive &middot; 3-token matrix</span>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn active-ok" data-eig="copy">Copying (+I)</button>
+          <button type="button" class="btn" data-eig="suppress">Anti-copying (&minus;I)</button>
+          <button type="button" class="btn" data-eig="swap">Swap A &harr; B</button>
+          <button type="button" class="btn" data-eig="cycle">3-cycle A &rarr; B &rarr; C &rarr; A</button>
+        </div>
+        <div class="grid-2">
+          <div class="mini-panel">
+            <p class="mini-label">Matrix M (rows = output, cols = input)</p>
+            <div id="eig-mat"></div>
+            <p id="eig-vals" style="font-family:var(--mono);font-size:13px;margin:10px 0 0;color:var(--fb-ok);font-weight:700;"></p>
+          </div>
+          <div class="mini-panel">
+            <p class="mini-label">Logit shift when attending to token "A"</p>
+            <div id="eig-bars"></div>
+            <p id="eig-explain" style="font-size:14px;color:var(--fb-muted);margin:8px 0 0;"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="def-list" data-register="ste" data-ste-type="definition">
+        <p><strong>Skip-trigram:</strong> A skip-trigram is a pattern where current token B attends to earlier token A to shift the logit of output token C.</p>
+        <p><strong>Copying head:</strong> A copying head is an attention head whose full OV matrix has predominantly positive real eigenvalues.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="2">
+        <p class="cp-label">Check 3 (One-layer expansion)</p>
+        <p class="cp-q">An OV matrix <code>M = W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></code> has eigenvalues <code>&lambda; = +1, &minus;1, +1</code> and swaps tokens <code>A</code> and <code>B</code>. What happens when it attends solely to token <code>A</code>?</p>
+        <div class="cp-opts">
+          <button type="button" data-option="a" data-correct="true" data-feedback="Correct. A swap matrix maps input column A to output row B, boosting B rather than copying A.">It boosts the logit for token B instead of copying token A.</button>
+          <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Only a positive identity-like direction maps A back onto A; swapping rotates A onto B.">It boosts the logit for token A strongly because two eigenvalues are positive.</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Swapping changes token identity rather than zeroing all output logits uniformly.">It sets every output logit shift to zero across the entire vocabulary.</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Token C is left unchanged by the A-B swap, not boosted when attending to A.">It boosts the logit for token C while suppressing both A and B.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="cp-label">Free recall 1</p>
+        <p class="cp-q">In one or two sentences, explain why factoring a one-layer attention head into QK and OV circuits causes cross-pairing bugs on skip-trigrams.</p>
+        <textarea id="recall-1" placeholder="Type your explanation before revealing the model answer..."></textarea>
+        <button type="button" class="btn" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>The OV circuit receives only the attended source token A and never sees the query token B. Therefore, every output token associated with A gets boosted regardless of which query token triggered attention.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 6: TWO-LAYER, VIRTUAL WEIGHTS & INDUCTION HEADS -->
+    <!-- ======================================================= -->
+    <section id="two-layer">
+      <h2>Two-layer virtual weights enable K-composition induction heads</h2>
+      <div data-register="plain">
+        <p>
+          In a two-layer model, every Layer-2 head reads the sum <code>x<sub>1</sub> = x<sub>0</sub> + &sum;<sub>h<sub>1</sub></sub> h<sub>1</sub>(x<sub>0</sub>)</code>. When Layer 2 multiplies its query, key, or value matrix by Layer 1's output, the product forms a <strong>virtual weight</strong>. No single parameter tensor with that name sits on disk, yet the two layers behave exactly like that product.
+        </p>
+      </div>
+
+      <div class="deriv-box">
+        <div class="deriv-row">
+          <div class="deriv-math"><span class="eq-token-accent">Q-Composition:</span> W<sub>Q</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></div>
+          <div class="deriv-why">Layer 1 writes into Layer 2's query subspace, changing <strong>what</strong> Layer 2 searches for.</div>
+        </div>
+        <div class="deriv-row">
+          <div class="deriv-math"><span class="eq-token-accent">K-Composition:</span> W<sub>K</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></div>
+          <div class="deriv-why">Layer 1 writes into Layer 2's key subspace, changing <strong>where</strong> Layer 2 matches keys.</div>
+        </div>
+        <div class="deriv-row">
+          <div class="deriv-math"><span class="eq-token-ok">V-Composition:</span> W<sub>OV</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></div>
+          <div class="deriv-why">Layer 1 writes into Layer 2's value subspace, transforming the <strong>payload</strong> moved to output.</div>
+        </div>
+      </div>
+
+      <div data-register="plain">
+        <p>
+          A one-layer head cannot copy arbitrary new sequences like <code>[A][B] ... [A] &rarr; [B]</code> because raw token <code>[B]</code> does not record that <code>[A]</code> came just before it. An <strong>induction head</strong> solves this in two stages using K-composition:
+        </p>
+        <ol>
+          <li><strong>Layer 1 (previous-token head):</strong> Using positional information (required hidden assumption), position <code>i</code> attends to position <code>i &minus; 1</code> and copies that previous token into a dedicated subspace at position <code>i</code>. Position <code>[B]</code> now carries both its own identity <code>[B]</code> and a shifted label <code>prev = [A]</code>. Position <code>0</code> has no predecessor and receives Beginning-of-Sequence (BOS) or stays empty.</li>
+          <li><strong>Layer 2 (induction head):</strong> At the second <code>[A]</code>, the query matches <code>[A]</code> against Layer 1's shifted key (<code>prev = [A]</code>) through <code>W<sub>K</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></code>. It attends directly to position <code>[B]</code> and uses its copying OV circuit on <code>x<sub>0</sub></code> to boost the logit of <code>[B]</code>.</li>
+        </ol>
+      </div>
+
+      <!-- STATIC SVG 4: Induction Head Two-Layer Architecture -->
+      <figure>
+        <svg viewBox="0 0 740 215" role="img" aria-labelledby="svg4-t svg4-d">
+          <title id="svg4-t">Two-layer induction head K-composition diagram</title>
+          <desc id="svg4-d">Sequence [A] [B] ... [A]. Layer 1 previous-token head copies [A] into position [B]'s residual stream. Layer 2 induction head matches query [A] at the end against shifted key prev=A at position [B] and copies [B] to the output prediction.</desc>
+          <defs>
+            <marker id="m4-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="m4-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: background -->
+          <rect x="12" y="12" width="716" height="191" rx="8" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <!-- Layer 2: curved arrows -->
+          <path d="M 106 138 Q 176 92 246 138" fill="none" stroke="var(--fb-ok)" stroke-width="2.2" marker-end="url(#m4-ok)"/>
+          <path d="M 556 136 Q 406 42 260 136" fill="none" stroke="var(--fb-accent)" stroke-width="2.5" marker-end="url(#m4-acc)"/>
+          <path d="M 278 164 L 632 164" fill="none" stroke="var(--fb-ok)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m4-ok)"/>
+          <!-- Layer 3: token boxes -->
+          <rect x="64" y="138" width="84" height="44" rx="6" fill="var(--fb-surface)" stroke="var(--fb-border-strong)"/>
+          <rect x="210" y="138" width="96" height="44" rx="6" fill="var(--fb-ok-soft)" stroke="var(--fb-ok)" stroke-width="1.8"/>
+          <rect x="366" y="138" width="84" height="44" rx="6" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <rect x="514" y="138" width="84" height="44" rx="6" fill="var(--fb-accent-soft)" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <rect x="634" y="138" width="78" height="44" rx="6" fill="var(--fb-ok)" stroke="var(--fb-ok)"/>
+          <!-- Layer 4: edge label pills -->
+          <rect x="118" y="84" width="118" height="24" rx="4" fill="var(--fb-surface)" stroke="var(--fb-ok)"/>
+          <text x="177" y="100" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-ok)">L1: copy prev=A</text>
+          <rect x="326" y="42" width="174" height="24" rx="4" fill="var(--fb-surface)" stroke="var(--fb-accent)"/>
+          <text x="413" y="58" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-accent)">L2 K-comp: match prev=A</text>
+          <!-- Layer 5: node text -->
+          <text x="106" y="165" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-fg)">[A]</text>
+          <text x="258" y="157" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-ok)">[B]</text>
+          <text x="258" y="174" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-fg)">prev=[A]</text>
+          <text x="408" y="165" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" fill="var(--fb-muted)">...</text>
+          <text x="556" y="165" text-anchor="middle" font-size="14" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-accent)">[A]</text>
+          <text x="673" y="165" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" font-weight="700" fill="var(--fb-on-ok)">&rarr; [B]</text>
+        </svg>
+        <figcaption>Figure 4. Layer 1 writes [A] into position [B]'s key subspace; Layer 2 matches the second [A] to that shifted key and copies [B].</figcaption>
+      </figure>
+
+      <!-- LAB 5: Induction Head Step-by-Step Simulator with Ablation Toggle -->
+      <div class="lab" id="lab-ind">
+        <div class="lab-head">
+          <p class="lab-title">Lab 6: Step-by-step induction head simulator with Layer-1 ablation</p>
+          <span class="lab-tag">Interactive &middot; Ablation toggle</span>
+        </div>
+        <div class="controls">
+          <label style="font-size:13px;color:var(--fb-muted);">Sequence:
+            <select id="ind-seq" class="ctrl-sel">
+              <option value="D,O,G,S,D">D O G S D &rarr; ?</option>
+              <option value="X,Z,Q,M,X">X Z Q M X &rarr; ?</option>
+              <option value="P,R,T,W,P">P R T W P &rarr; ?</option>
+              <option value="A,B,C,D,B">A B C D B &rarr; ?</option>
+            </select>
+          </label>
+          <button type="button" class="btn active-accent" data-indstep="1">Step 1: x<sub>0</sub></button>
+          <button type="button" class="btn" data-indstep="2">Step 2: L1 prev-token</button>
+          <button type="button" class="btn" data-indstep="3">Step 3: L2 K-comp match</button>
+          <button type="button" class="btn" data-indstep="4">Step 4: L2 OV copy</button>
+          <button type="button" class="btn" id="ind-ablate">Ablate L1 (break K-comp)</button>
+        </div>
+        <div id="ind-svg-wrap" style="overflow-x:auto;margin-bottom:8px;"></div>
+        <div class="ind-step-grid" id="ind-grid"></div>
+        <div id="ind-explain" class="callout accent" style="margin:12px 0 0;padding:10px 14px;font-size:14px;"></div>
+      </div>
+
+      <div class="def-list" data-register="ste" data-ste-type="definition">
+        <p><strong>Virtual weight:</strong> A virtual weight is the matrix product formed when a Layer-2 input projection multiplies a Layer-1 output projection.</p>
+        <p><strong>Induction head:</strong> An induction head is a Layer-2 head that matches its query to a Layer-1 previous-token key and copies the next token.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="3">
+        <p class="cp-label">Check 4 (Two-layer composition)</p>
+        <p class="cp-q">In <code>[A][B] ... [A] &rarr; [B]</code>, why is the link between Layer 1 and Layer 2 called K-composition instead of V-composition?</p>
+        <div class="cp-opts">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Layer 1 copies token A into position B, not token B into position A.">Because Layer 1 moves token B directly into the value vector at position A.</button>
+          <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Layer 1 relies on its own OV circuit to write the previous-token label.">Because the Layer-1 previous-token head has no OV matrix of its own.</button>
+          <button type="button" data-option="c" data-correct="true" data-feedback="Correct. Layer 2 reads Layer 1's shifted token label through its key matrix to select position B.">Because Layer 2 reads Layer 1's output through W<sub>K</sub><sup>h<sub>2</sub></sup> to match position B.</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Q-composition changes what Layer 2 queries for, whereas here Layer 1 modifies the key.">Because Layer 1 overwrites the query vector of the second token A directly.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- SECTION 7: OPERATIONAL STE VERIFICATION CHECKLIST       -->
+    <!-- ======================================================= -->
+    <section id="verify">
+      <h2>Verify a candidate circuit with this six-step checklist</h2>
+
+      <div class="ste-warning" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you report a two-layer circuit, zero out LayerNorm scaling in your analysis script. Hidden variance rescaling couples head norms and corrupts virtual weight products.</p>
+      </div>
+
+      <div class="ste-procedure" data-register="ste" data-ste-type="procedure">
+        <ol>
+          <li>Record the model dimensions <code>N<sub>vocab</sub></code>, <code>n<sub>ctx</sub></code>, <code>d<sub>model</sub></code>, and <code>d<sub>head</sub></code> from the checkpoint configuration.</li>
+          <li>Confirm that future entries (<code>j &gt; i</code>) in attention matrix <code>A<sup>h</sup></code> equal zero after causal softmax.</li>
+          <li>Compute the full OV matrix <code>M = W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub></code> for each candidate copying head.</li>
+          <li>Verify that positive real eigenvalues dominate the spectrum of matrix <code>M</code>.</li>
+          <li>Measure the Frobenius norm of <code>W<sub>K</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></code> divided by the product of the individual matrix norms.</li>
+          <li>If Layer 1 writes a previous-token label, ablate head <code>h<sub>1</sub></code> and confirm that induction copying drops.</li>
+        </ol>
+      </div>
+
+      <div class="table-wrap">
+        <table class="shape-table">
+          <thead>
+            <tr><th>Equation</th><th>Mechanism</th><th>Design rationale (what breaks if removed)</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">x<sub>l+1</sub> = x<sub>l</sub> + &sum;<sub>h</sub> h(x<sub>l</sub>)</td>
+              <td>Residual stream bus</td>
+              <td>Without addition, layers erase raw token embeddings and earlier heads.</td>
+            </tr>
+            <tr>
+              <td class="mono">h(x) = (A<sup>h</sup> &otimes; W<sub>O</sub><sup>h</sup> W<sub>V</sub><sup>h</sup>) &middot; x</td>
+              <td>Single head split</td>
+              <td>Separates position routing from token feature transformation cleanly.</td>
+            </tr>
+            <tr>
+              <td class="mono">A<sup>h</sup> = softmax*(x<sup>T</sup> W<sub>Q</sub><sup>hT</sup> W<sub>K</sub><sup>h</sup> x)</td>
+              <td>QK circuit and mask</td>
+              <td>Without causal masking, position i leaks tokens from future positions j &gt; i.</td>
+            </tr>
+            <tr>
+              <td class="mono">T(t) = (Id &otimes; W<sub>U</sub>W<sub>E</sub> + &sum;<sub>h</sub> A<sup>h</sup> &otimes; W<sub>U</sub>W<sub>OV</sub><sup>h</sup>W<sub>E</sub>) &middot; t</td>
+              <td>One-layer expansion</td>
+              <td>Without the direct path, zero-layer bigram statistics disappear.</td>
+            </tr>
+            <tr>
+              <td class="mono">W<sub>K</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></td>
+              <td>K-composition virtual weight</td>
+              <td>Without Layer-1 key labels, induction heads fail on novel sequences.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc" data-qid="4">
+        <p class="cp-label">Check 5 (Verification procedure)</p>
+        <p class="cp-q">You test a two-layer pair for K-composition and see a small raw product norm only because both matrices are tiny in magnitude. Which step prevents a false negative?</p>
+        <div class="cp-opts">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Disabling causal masking breaks autoregressive order and lets future tokens leak backward.">Remove the causal mask so row i can attend to future positions.</button>
+          <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Dividing by the individual matrix norms yields a scale-normalized composition score.">Divide the product Frobenius norm by the product of the individual norms.</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Eigenvalues of the unembedded OV matrix test single-head copying, not K-composition.">Check whether the Layer-1 matrix has negative real eigenvalues only.</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Increasing head width does not normalize the magnitude of an existing checkpoint matrix.">Increase the head workspace dimension inside the saved checkpoint configuration file.</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="cp-label">Free recall 2</p>
+        <p class="cp-q">In one or two sentences, state how you confirm that a Layer-1 head and Layer-2 head collaborate through K-composition.</p>
+        <textarea id="recall-2" placeholder="Type your verification rule before revealing the model answer..."></textarea>
+        <button type="button" class="btn" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>Compute the scale-normalized Frobenius norm of <code>W<sub>K</sub><sup>h<sub>2</sub></sup> W<sub>OV</sub><sup>h<sub>1</sub></sup></code>. Then ablate head <code>h<sub>1</sub></code> and confirm that induction copying fails.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+(() => {
+  /* Reading time estimate */
+  const main = document.querySelector('main');
+  const wordCount = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+  const figCount = document.querySelectorAll('svg, canvas').length;
+  const rtEl = document.getElementById('read-time');
+  if (rtEl) rtEl.textContent = Math.ceil(wordCount / 190 + 0.75 * figCount) + ' min read';
+
+  /* Scroll-spy and progress bar */
+  const progressFill = document.getElementById('progress-fill');
+  const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+  const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const syncNav = () => {
+    const docH = document.documentElement.scrollHeight - window.innerHeight;
+    if (progressFill && docH > 0) {
+      progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+    }
+    let cur = sections[0] ? sections[0].id : '';
+    for (const s of sections) {
+      if (s.getBoundingClientRect().top <= 120) cur = s.id;
+    }
+    tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+  };
+  window.addEventListener('scroll', syncNav, { passive: true });
+  syncNav();
+
+  /* POE prediction echo */
+  const predInput = document.getElementById('pred-input');
+  const predEcho = document.getElementById('pred-echo-text');
+  if (predInput && predEcho) {
+    const syncPred = () => {
+      predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+    };
+    predInput.addEventListener('input', syncPred);
+    syncPred();
+  }
+
+  /* MC Checkpoints */
+  const solved = new Set();
+  const scoreEl = document.getElementById('cp-score');
+  document.querySelectorAll('[data-quiz="mc"]').forEach(box => {
+    const qid = box.dataset.qid;
+    const fb = box.querySelector('.feedback-box');
+    const btns = box.querySelectorAll('button[data-option]');
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        btns.forEach(b => b.classList.remove('correct', 'wrong'));
+        const ok = btn.dataset.correct === 'true';
+        btn.classList.add(ok ? 'correct' : 'wrong');
+        fb.textContent = btn.dataset.feedback;
+        fb.className = 'feedback-box show ' + (ok ? 'is-ok' : 'is-warn');
+        if (ok) {
+          solved.add(qid);
+          if (scoreEl) scoreEl.textContent = `Checks: ${solved.size} / 5`;
+        }
+      });
+    });
+  });
+
+  /* Free recall reveal toggles */
+  document.querySelectorAll('[data-reveal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.reveal);
+      if (target) target.classList.toggle('show');
+    });
+  });
+
+  /* Matrix table helper using token classes (dark-mode safe) */
+  function matHTML(m, opts = {}) {
+    let h = '<table class="mat">';
+    if (opts.colLabels) {
+      h += '<tr><th></th>' + opts.colLabels.map(c => `<th>${c}</th>`).join('') + '</tr>';
+    }
+    m.forEach((row, i) => {
+      h += '<tr>';
+      if (opts.rowLabels) h += `<th>${opts.rowLabels[i]}</th>`;
+      row.forEach((v, j) => {
+        if (opts.maskUpper && j > i) {
+          h += '<td class="masked">&minus;&infin;</td>';
+        } else {
+          const val = Number.isInteger(v) ? v : v.toFixed(2);
+          let cls = '';
+          const av = Math.abs(v);
+          if (opts.heat === 'accent') {
+            if (av >= 0.6) cls = 'hi-accent';
+            else if (av >= 0.25) cls = 'mid-accent';
+          } else if (opts.heat === 'ok') {
+            if (v >= 0.6) cls = 'hi-ok';
+            else if (v > 0.1) cls = 'mid-ok';
+          } else if (opts.heat === 'signed') {
+            if (v >= 0.6) cls = 'hi-ok';
+            else if (v > 0.1) cls = 'mid-ok';
+            else if (v <= -0.6) cls = 'hi-warn';
+            else if (v < -0.1) cls = 'mid-warn';
+          }
+          h += `<td class="${cls}">${val}</td>`;
+        }
+      });
+      h += '</tr>';
+    });
+    return h + '</table>';
+  }
+
+  /* LAB 1: Kronecker Product Builder */
+  const kronAMats = {
+    id: [[1, 0], [0, 1]],
+    prev: [[1, 0], [1, 0]],
+    avg: [[0.5, 0.5], [0.5, 0.5]]
+  };
+  const kronBMats = {
+    copy: [[1, 0], [0, 1]],
+    swap: [[0, 1], [1, 0]],
+    scale: [[2, 0], [0, 0]]
+  };
+  const kronNotes = {
+    'id|copy': 'Each diagonal block is the identity: tokens keep their own features without mixing.',
+    'prev|copy': 'The bottom-left block copies position 0 verbatim into position 1.',
+    'prev|swap': 'Position 1 reads position 0 and swaps feature slots 0 and 1 in one operator.',
+    'avg|scale': 'Positions average together while slot 0 doubles and slot 1 drops to zero.'
+  };
+  function renderKron() {
+    const ak = document.getElementById('kron-a').value;
+    const bk = document.getElementById('kron-b').value;
+    const A = kronAMats[ak], B = kronBMats[bk];
+    const K = [];
+    for (let i = 0; i < 2; i++) {
+      for (let p = 0; p < 2; p++) {
+        const row = [];
+        for (let j = 0; j < 2; j++) {
+          for (let q = 0; q < 2; q++) {
+            row.push(Number((A[i][j] * B[p][q]).toFixed(2)));
+          }
+        }
+        K.push(row);
+      }
+    }
+    const lbls = ['p0:s0', 'p0:s1', 'p1:s0', 'p1:s1'];
+    document.getElementById('kron-display').innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+        <div><div class="mini-label" style="color:var(--fb-accent);">A (positions)</div>${matHTML(A, { rowLabels: ['p0', 'p1'], colLabels: ['p0', 'p1'], heat: 'accent' })}</div>
+        <span style="font-size:1.3rem;font-weight:700;">&otimes;</span>
+        <div><div class="mini-label" style="color:var(--fb-ok);">B (features)</div>${matHTML(B, { rowLabels: ['s0', 's1'], colLabels: ['s0', 's1'], heat: 'signed' })}</div>
+        <span style="font-size:1.3rem;font-weight:700;">=</span>
+        <div><div class="mini-label">A &otimes; B (4&times;4 operator)</div>${matHTML(K, { rowLabels: lbls, colLabels: lbls, heat: 'accent' })}</div>
+      </div>`;
+    document.getElementById('kron-note').textContent = kronNotes[`${ak}|${bk}`] ||
+      'Each entry a(i,j) in A scales one full copy of B inside the 4x4 operator.';
+  }
+  document.getElementById('kron-a').addEventListener('change', renderKron);
+  document.getElementById('kron-b').addEventListener('change', renderKron);
+  renderKron();
+
+  /* LAB 2: Residual Stream Bus */
+  const busState = { h0: true, h1: true, h2: true, collide: false };
+  function renderBus() {
+    const v0 = busState.h0 ? [1.0, 0.8, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 0];
+    const v1 = busState.h1 ? [0, 0, 1.2, -0.4, 0, 0] : [0, 0, 0, 0, 0, 0];
+    const v2 = busState.h2
+      ? (busState.collide ? [0, 0, -1.0, 0.9, 0, 0] : [0, 0, 0, 0, 1.1, 0.6])
+      : [0, 0, 0, 0, 0, 0];
+    const sum = v0.map((_, i) => Number((v0[i] + v1[i] + v2[i]).toFixed(1)));
+    const tags = ['tok', 'tok', 'H1', 'H1', busState.collide ? 'free' : 'H2', busState.collide ? 'free' : 'H2'];
+    document.getElementById('bus-slots').innerHTML = sum.map((val, i) => {
+      const col = busState.collide && busState.h1 && busState.h2 && (i === 2 || i === 3);
+      return `<div class="slot-cell ${col ? 'collide' : ''}">
+        <div class="s-idx">slot ${i}</div>
+        <div class="s-val">${val > 0 ? '+' : ''}${val.toFixed(1)}</div>
+        <div class="s-tag">${col ? 'clash' : tags[i]}</div>
+      </div>`;
+    }).join('');
+    const logits = [
+      { name: 'direct', val: sum[0] * 1.0 + sum[1] * 0.5 },
+      { name: 'mind', val: sum[2] * 1.2 - sum[3] * 0.3 },
+      { name: 'copy', val: sum[4] * 1.1 + sum[5] * 0.5 }
+    ];
+    document.getElementById('bus-logits').innerHTML = logits.map(l => {
+      const pct = Math.min(50, Math.abs(l.val) / 2.2 * 50);
+      return `<div class="bar-row">
+        <span>${l.name}</span>
+        <div class="bar-track"><div class="bar-mid"></div><div class="${l.val >= 0 ? 'bar-pos' : 'bar-neg'}" style="width:${pct}%"></div></div>
+        <span style="text-align:right;">${l.val >= 0 ? '+' : ''}${l.val.toFixed(2)}</span>
+      </div>`;
+    }).join('');
+    const exp = document.getElementById('bus-explain');
+    if (busState.collide && busState.h1 && busState.h2) {
+      exp.innerHTML = '<strong style="color:var(--fb-warn);">Subspace collision:</strong> Head 2 wrote into slots 2 and 3, canceling Head 1 and collapsing the logit for <code>mind</code>.';
+    } else if (busState.h0 && busState.h1 && busState.h2) {
+      exp.innerHTML = '<strong style="color:var(--fb-ok);">Orthogonal coexistence:</strong> Each component uses separate coordinates, so <code>W<sub>U</sub></code> reads all three cleanly.';
+    } else {
+      exp.textContent = 'Toggle terms above to inspect how addition preserves active subspaces.';
+    }
+    document.getElementById('bus-h0').classList.toggle('active-ok', busState.h0);
+    document.getElementById('bus-h1').classList.toggle('active-ok', busState.h1);
+    document.getElementById('bus-h2').classList.toggle('active-ok', busState.h2);
+    const cb = document.getElementById('bus-collide');
+    cb.textContent = busState.collide ? 'Mode: Colliding (slots 2 to 3)' : 'Mode: Orthogonal (slots 4 to 5)';
+    cb.classList.toggle('active-warn', busState.collide);
+  }
+  ['h0', 'h1', 'h2'].forEach(k => document.getElementById(`bus-${k}`).addEventListener('click', () => { busState[k] = !busState[k]; renderBus(); }));
+  document.getElementById('bus-collide').addEventListener('click', () => { busState.collide = !busState.collide; renderBus(); });
+  renderBus();
+
+  /* LAB 3: QK x OV Explorer */
+  const qkovToks = ['keep', 'your', 'cool', 'in'];
+  let qkovMode = 'keep';
+  const qkovScoresRaw = {
+    keep: [[1.0, -9, -9, -9], [0.8, 0.2, -9, -9], [0.9, 0.1, 0.2, -9], [1.5, 0.0, 0.1, 0.2]],
+    prev: [[1.0, -9, -9, -9], [1.4, 0.1, -9, -9], [0.0, 1.4, 0.1, -9], [0.0, 0.1, 1.4, 0.1]],
+    self: [[1.2, -9, -9, -9], [0.0, 1.3, -9, -9], [0.0, 0.0, 1.3, -9], [0.0, 0.0, 0.1, 1.4]]
+  };
+  const ovVecs = {
+    keep: { mind: 2.2, head: 0.4, in: -0.3 },
+    your: { mind: 0.0, head: 1.1, in: 0.2 },
+    cool: { mind: -0.2, head: 1.9, in: 0.1 },
+    in: { mind: 0.1, head: 0.0, in: 1.4 }
+  };
+  function causalSoftmax(mat, beta) {
+    return mat.map((row, i) => {
+      const valid = row.slice(0, i + 1).map(v => v * beta);
+      const maxv = Math.max(...valid);
+      const exps = valid.map(v => Math.exp(v - maxv));
+      const denom = exps.reduce((a, b) => a + b, 0);
+      return row.map((_, j) => j <= i ? exps[j] / denom : 0);
+    });
+  }
+  function renderQKOV() {
+    const beta = parseFloat(document.getElementById('qkov-beta').value);
+    document.getElementById('qkov-beta-val').textContent = beta.toFixed(1);
+    const A = causalSoftmax(qkovScoresRaw[qkovMode], beta);
+    document.getElementById('qkov-attn').innerHTML = matHTML(A, {
+      rowLabels: qkovToks.map((t, i) => `[${i}] ${t}`),
+      colLabels: qkovToks,
+      maskUpper: true,
+      heat: 'accent'
+    });
+    const weights = A[3];
+    const totals = { mind: 0, head: 0, in: 0 };
+    qkovToks.forEach((tok, j) => {
+      Object.keys(totals).forEach(k => totals[k] += weights[j] * ovVecs[tok][k]);
+    });
+    document.getElementById('qkov-ov').innerHTML = Object.entries(totals).map(([k, v]) => {
+      const pct = Math.min(50, Math.abs(v) / 2.2 * 50);
+      return `<div class="bar-row">
+        <span>"${k}"</span>
+        <div class="bar-track"><div class="bar-mid"></div><div class="${v >= 0 ? 'bar-pos' : 'bar-neg'}" style="width:${pct}%"></div></div>
+        <span style="text-align:right;">${v >= 0 ? '+' : ''}${v.toFixed(2)}</span>
+      </div>`;
+    }).join('');
+    const maxJ = weights.indexOf(Math.max(...weights));
+    document.getElementById('qkov-summary').textContent =
+      `Top source for [3] "in": [${maxJ}] "${qkovToks[maxJ]}" (${(weights[maxJ] * 100).toFixed(0)}%).`;
+  }
+  ['keep', 'prev', 'self'].forEach(m => {
+    document.getElementById(`qkov-mode-${m}`).addEventListener('click', () => {
+      qkovMode = m;
+      ['keep', 'prev', 'self'].forEach(x => document.getElementById(`qkov-mode-${x}`).classList.toggle('active-accent', x === m));
+      renderQKOV();
+    });
+  });
+  document.getElementById('qkov-beta').addEventListener('input', renderQKOV);
+  renderQKOV();
+
+  /* LAB 4: Skip-Trigram Bug Reproducer */
+  function renderBug(promptKey) {
+    const [A, B] = promptKey.split('|');
+    const qkHit = (A === 'keep') && (B === 'in' || B === 'at');
+    const qkScore = qkHit ? 0.96 : (A === 'keep' ? 0.08 : 0.05);
+    document.getElementById('bug-qk-out').innerHTML = `
+      <div class="token-strip">
+        <div class="tok ${qkHit ? 'src' : ''}">${A}<span class="pos">key (A)</span></div>
+        <div class="tok" style="opacity:0.55;">...<span class="pos">gap</span></div>
+        <div class="tok ${qkHit ? 'dst' : ''}">${B}<span class="pos">query (B)</span></div>
+      </div>
+      <p style="margin:6px 0 0;">Attention weight <code>A(B &rarr; A)</code> = <strong>${(qkScore * 100).toFixed(0)}%</strong><br>
+      ${qkHit ? 'QK matched. Head attends to "keep".' : 'QK did not match strongly.'}</p>`;
+    const ovBoost = A === 'keep' ? { mind: 2.1, bay: 2.0, road: 0.1, home: 0.0 } : { mind: 0.0, bay: 0.0, road: 0.2, home: 0.1 };
+    document.getElementById('bug-ov-bars').innerHTML = Object.entries(ovBoost).map(([k, v]) => {
+      const scaled = v * qkScore;
+      const pct = Math.min(50, Math.abs(scaled) / 2.2 * 50);
+      return `<div class="bar-row">
+        <span>"${k}"</span>
+        <div class="bar-track"><div class="bar-mid"></div><div class="${scaled >= 0 ? 'bar-pos' : 'bar-neg'}" style="width:${pct}%"></div></div>
+        <span style="text-align:right;">+${scaled.toFixed(2)}</span>
+      </div>`;
+    }).join('');
+    const verd = document.getElementById('bug-verdict');
+    if (A === 'keep' && B === 'in') {
+      verd.innerHTML = '<strong>Cross-pairing bug active:</strong> Prompt expects <code>mind</code>, yet attending to <code>keep</code> boosts both <code>mind (+2.02)</code> and <code>bay (+1.92)</code>.';
+    } else if (A === 'keep' && B === 'at') {
+      verd.innerHTML = '<strong>Cross-pairing bug active:</strong> Prompt expects <code>bay</code>, yet attending to <code>keep</code> boosts both <code>bay (+1.92)</code> and <code>mind (+2.02)</code>.';
+    } else {
+      verd.innerHTML = 'Low attention weight leaves logits nearly unchanged, so predictions depend on the direct bigram path <code>W<sub>U</sub> W<sub>E</sub></code>.';
+    }
+  }
+  document.querySelectorAll('#lab-bug [data-prompt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#lab-bug [data-prompt]').forEach(b => b.classList.remove('active-accent'));
+      btn.classList.add('active-accent');
+      renderBug(btn.dataset.prompt);
+    });
+  });
+  renderBug('keep|in');
+
+  /* LAB 5: Eigenvalue Copying Lab */
+  const eigCases = {
+    copy: { M: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], vals: 'Eigenvalues: +1, +1, +1 (positive real, copying)', exp: 'Attending to token A adds +1.0 directly to logit(A).' },
+    suppress: { M: [[-1, 0, 0], [0, -1, 0], [0, 0, -1]], vals: 'Eigenvalues: -1, -1, -1 (negative real, anti-copying)', exp: 'Attending to token A subtracts 1.0 from logit(A).' },
+    swap: { M: [[0, 1, 0], [1, 0, 0], [0, 0, 1]], vals: 'Eigenvalues: +1, -1, +1 (mixed real, swaps A and B)', exp: 'Attending to token A boosts logit(B) instead of logit(A).' },
+    cycle: { M: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], vals: 'Eigenvalues: +1, -0.5+0.87i, -0.5-0.87i (complex rotation)', exp: 'Attending to token A rotates identity to logit(B).' }
+  };
+  function renderEig(key) {
+    const c = eigCases[key];
+    document.getElementById('eig-mat').innerHTML = matHTML(c.M, { rowLabels: ['A', 'B', 'C'], colLabels: ['A', 'B', 'C'], heat: 'signed' });
+    document.getElementById('eig-vals').textContent = c.vals;
+    const out = [c.M[0][0], c.M[1][0], c.M[2][0]];
+    document.getElementById('eig-bars').innerHTML = ['A', 'B', 'C'].map((tok, i) => {
+      const v = out[i];
+      const pct = Math.min(50, Math.abs(v) * 45);
+      return `<div class="bar-row">
+        <span>logit(${tok})</span>
+        <div class="bar-track"><div class="bar-mid"></div><div class="${v >= 0 ? 'bar-pos' : 'bar-neg'}" style="width:${pct}%"></div></div>
+        <span style="text-align:right;">${v >= 0 ? '+' : ''}${v.toFixed(1)}</span>
+      </div>`;
+    }).join('');
+    document.getElementById('eig-explain').textContent = c.exp;
+  }
+  document.querySelectorAll('#lab-eig [data-eig]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#lab-eig [data-eig]').forEach(b => b.classList.remove('active-ok'));
+      btn.classList.add('active-ok');
+      renderEig(btn.dataset.eig);
+    });
+  });
+  renderEig('copy');
+
+  /* LAB 6: Induction Head Step-by-Step Simulator (boots cleanly at Step 1) */
+  let indStep = 1;
+  let indAblate = false;
+  function renderInd() {
+    const seq = document.getElementById('ind-seq').value.split(',');
+    const lastTok = seq[seq.length - 1];
+    const matchIdx = seq.slice(0, -1).indexOf(lastTok);
+    const targetIdx = matchIdx + 1;
+    const targetTok = seq[targetIdx];
+    const w = 680, h = 92;
+    const xs = seq.map((_, i) => 68 + i * 136);
+    let arrows = '';
+    if (indStep === 2 && !indAblate) {
+      for (let i = 1; i < seq.length; i++) {
+        arrows += `<path d="M ${xs[i]} 58 Q ${(xs[i] + xs[i - 1]) / 2} 22 ${xs[i - 1] + 10} 58" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#ind-ok)"/>`;
+      }
+      arrows += `<text x="${w / 2}" y="18" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-ok)" font-weight="700">Layer 1: each position copies (i - 1) into its prev-slot</text>`;
+    } else if (indStep >= 3 && !indAblate) {
+      arrows += `<path d="M ${xs[4]} 58 Q ${(xs[4] + xs[targetIdx]) / 2} 14 ${xs[targetIdx] + 10} 58" fill="none" stroke="var(--fb-accent)" stroke-width="2.5" marker-end="url(#ind-acc)"/>`;
+      arrows += `<text x="${w / 2}" y="18" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-accent)" font-weight="700">Layer 2: query "${lastTok}" matches prev=${lastTok} at pos [${targetIdx}] (${targetTok})</text>`;
+    } else if (indAblate && indStep >= 2) {
+      arrows += `<text x="${w / 2}" y="42" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-warn)" font-weight="700">Layer 1 ablated: no shifted key exists, so K-composition fails</text>`;
+    } else {
+      arrows += `<text x="${w / 2}" y="42" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace" fill="var(--fb-muted)">Step 1: only raw token embeddings x0 sit on the residual stream</text>`;
+    }
+    document.getElementById('ind-svg-wrap').innerHTML = `
+      <svg viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="ind-svg-t ind-svg-d" style="width:100%;max-width:680px;height:auto;display:block;margin:0 auto;">
+        <title id="ind-svg-t">Live induction head attention pattern</title>
+        <desc id="ind-svg-d">Shows five token positions and active Layer 1 or Layer 2 attention arrows for the selected sequence.</desc>
+        <defs>
+          <marker id="ind-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+          </marker>
+          <marker id="ind-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+          </marker>
+        </defs>
+        ${arrows}
+        ${seq.map((t, i) => {
+          const fill = (i === 4 && indStep >= 3 && !indAblate) ? 'var(--fb-accent)'
+            : ((i === targetIdx && indStep >= 3 && !indAblate) ? 'var(--fb-ok)' : 'var(--fb-fg)');
+          const tfill = (i === 4 && indStep >= 3 && !indAblate) ? 'var(--fb-on-accent)'
+            : ((i === targetIdx && indStep >= 3 && !indAblate) ? 'var(--fb-on-ok)' : 'var(--fb-bg)');
+          return `<circle cx="${xs[i]}" cy="70" r="14" fill="${fill}"/><text x="${xs[i]}" y="75" text-anchor="middle" font-size="13" font-family="ui-monospace, monospace" fill="${tfill}" font-weight="700">${t}</text>`;
+        }).join('')}
+      </svg>`;
+    document.getElementById('ind-grid').innerHTML = seq.map((tok, i) => {
+      const prev = i === 0 ? 'BOS' : seq[i - 1];
+      let hl = '';
+      if (indStep === 2 && !indAblate && i > 0) hl = 'hl-ok';
+      if (indStep === 3 && !indAblate && (i === 4 || i === targetIdx)) hl = 'hl-accent';
+      if (indStep === 4 && !indAblate && (i === targetIdx || i === 4)) hl = 'hl-ok';
+      const showPrev = indStep >= 2 && !indAblate;
+      const ovText = (indStep === 4 && i === 4)
+        ? (indAblate ? 'uniform' : `boost "${targetTok}"`)
+        : 'none';
+      return `<div class="ind-col ${hl}">
+        <div class="ind-pos">pos [${i}]</div>
+        <div class="ind-tok">${tok}</div>
+        <div class="ind-slot"><b>x0</b>${tok}</div>
+        <div class="ind-slot"><b>L1 prev</b>${showPrev ? `prev = ${prev}` : (indAblate ? 'ablated' : 'empty')}</div>
+        <div class="ind-slot"><b>L2 out</b>${ovText}</div>
+      </div>`;
+    }).join('');
+    const exp = document.getElementById('ind-explain');
+    if (indAblate && indStep >= 2) {
+      exp.className = 'callout warn';
+      exp.innerHTML = `<strong>Ablation result:</strong> Without Layer 1 writing <code>prev = ${lastTok}</code> into position <code>[${targetIdx}]</code>, Layer 2 has no matching key. Copying collapses.`;
+    } else {
+      exp.className = 'callout accent';
+      if (indStep === 1) exp.innerHTML = `<strong>Step 1 (Embeddings):</strong> Each position stores only its own token in <code>x<sub>0</sub></code>. Position <code>[${targetIdx}]</code> (<code>${targetTok}</code>) does not know that <code>${lastTok}</code> preceded it.`;
+      if (indStep === 2) exp.innerHTML = `<strong>Step 2 (Layer 1 previous-token head):</strong> Position <code>[${targetIdx}]</code> now holds both <code>${targetTok}</code> and <code>prev = ${lastTok}</code>.`;
+      if (indStep === 3) exp.innerHTML = `<strong>Step 3 (Layer 2 K-composition):</strong> At position <code>[4]</code>, query <code>${lastTok}</code> matches shifted key <code>prev = ${lastTok}</code> at position <code>[${targetIdx}]</code>.`;
+      if (indStep === 4) exp.innerHTML = `<strong>Step 4 (Layer 2 OV copy):</strong> Layer 2 reads <code>${targetTok}</code> from <code>x<sub>0</sub></code> at position <code>[${targetIdx}]</code> and boosts logit(<code>${targetTok}</code>).`;
+    }
+    document.querySelectorAll('#lab-ind [data-indstep]').forEach(b => b.classList.toggle('active-accent', Number(b.dataset.indstep) === indStep));
+    const ab = document.getElementById('ind-ablate');
+    ab.classList.toggle('active-warn', indAblate);
+    ab.textContent = indAblate ? 'Restore Layer 1' : 'Ablate L1 (break K-comp)';
+  }
+  document.getElementById('ind-seq').addEventListener('change', renderInd);
+  document.querySelectorAll('#lab-ind [data-indstep]').forEach(b => {
+    b.addEventListener('click', () => { indStep = Number(b.dataset.indstep); renderInd(); });
+  });
+  document.getElementById('ind-ablate').addEventListener('click', () => { indAblate = !indAblate; renderInd(); });
+  renderInd();
+})();
+</script>
+</body>
+</html>

@@ -57,26 +57,33 @@ Every lesson uses two distinct registers. Never blend them inside the same block
 
 ### Descriptive rules (`definition`, `feedback`, `answer`)
 
-1. **Maximum 25 words per sentence.** Put **one defined term per `<p>`** (never bundle 4 definitions into one 60-word paragraph). Tag longer equation scope guards as `data-register="plain"` rather than `data-ste-type="definition"`.
+1. **Maximum 25 words per sentence. Complete finite-verb sentences only (ASD-STE100 §3 & §6):** Put **one defined term per `<p>`** written as a complete sentence with a subject and an active finite main verb (`<strong>Circuit:</strong> A circuit connects weight matrices to compute one identifiable operation.`). **NEVER** write verbless dictionary fragments (`<strong>Circuit:</strong> A subgraph of weights that computes...`). Tag longer equation scope guards as `data-register="plain"`.
 2. **Concise recall model answers:** Write 1 to 2 crisp STE sentences (`<= 25` words per sentence). Avoid first-person `"Our"` or vague slang.
-3. **One topic per sentence; active voice; noun clusters <= 3 nouns; one exact name per concept.** Avoid passive voice and trailing `, which` or `-ing` clauses.
+3. **One topic per sentence; active voice; noun clusters <= 3 nouns; one exact name per concept.** Avoid passive voice, nominalizations, and `-ing` participles (`using`, `running`, `rotating`).
 
 ## 3. Concrete BAD vs. GOOD rewrites
+
+### Complete Finite-Verb Definitions (Ban Verbless Fragments)
+
+- **BAD (verbless noun-phrase fragment + `-ing` participle):**
+  > **Invariant:** A structural property staying true across every valid state transition.
+- **GOOD (subject + active finite main verb, <= 25 words):**
+  > **Invariant:** An invariant states one condition that stays true before and after every valid state transition.
 
 ### Finite-Verb Openers & Atomic `CAUTION` Blocks
 
 - **BAD (gerund opener + compound command > 20 words):**
-  > CAUTION: Before deploying the uncertainty probe to a new domain, measure calibration error and verify label drift so silent overconfidence cannot pass unflagged.
+  > CAUTION: Before deploying the model to new production traffic, measure calibration error and verify label drift so silent failures cannot pass unflagged.
 - **GOOD (finite verb, condition first, atomic sentences <= 20 words):**
-  > CAUTION: Before you deploy the probe on a new domain, measure expected calibration error. Domain shift causes silent overconfidence on wrong spans.
+  > CAUTION: Before you deploy the model to new traffic, measure calibration error. Distribution shift causes silent overconfidence on wrong outputs.
 
 ### Single-Action Atomicity & Human-Executable Steps
 
 - **BAD (compound `and` + internal daemon action):**
-  > 1. Query `pg_locks` and retry the transaction immediately.
-  > 2. Send an internal `SIREAD` conflict edge to abort the pivot transaction.
+  > 1. Query the lock table and retry the failed request immediately.
+  > 2. Send an internal scheduler signal to abort the conflicting worker.
 - **GOOD (atomic human actions, condition first):**
-  > 1. Query `pg_locks` for active `SIReadLock` entries on the target relation.
-  > 2. If PostgreSQL returns `SQLSTATE 40001`, roll back the aborted transaction cleanly.
+  > 1. Query the lock table for active conflicting entries on the target resource.
+  > 2. If the engine returns a serialization error, roll back the aborted transaction cleanly.
   > 3. Wait for a bounded random jitter delay.
-  > 4. Re-execute the entire transaction from its first statement with a fresh snapshot.
+  > 4. Restart the full transaction from its first statement with a fresh snapshot.

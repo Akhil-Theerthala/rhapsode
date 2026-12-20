@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpanUQ: Pinpointing Uncertain Claims in a Single Pass</title>
+  <style>
+    body {
+      /* ML / Interpretability / Circuits WCAG-verified palette */
+      --fb-bg: #faf9fc;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f2f0f7;
+      --fb-fg: #1c1926;
+      --fb-muted: #524b63;
+      --fb-border: #d8d3e3;
+      --fb-accent: #5b21b6;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9f1239;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #155e75;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #14121b;
+        --fb-surface: #1e1a28;
+        --fb-surface-alt: #272235;
+        --fb-fg: #ece9f4;
+        --fb-muted: #b0a8c2;
+        --fb-border: #3a324d;
+        --fb-accent: #c4b5fd;
+        --fb-on-accent: #1d0c3b;
+        --fb-warn: #fda4af;
+        --fb-on-warn: #2b0611;
+        --fb-ok: #67e8f9;
+        --fb-on-ok: #071d24;
+      }
+    }
+
+    html { scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; }
+
+    .progress-track {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--fb-accent);
+      transition: width 0.08s linear;
+    }
+
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toc-bar a {
+      color: var(--fb-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 3px 0;
+      border-bottom: 2px solid transparent;
+    }
+
+    .toc-bar a:hover,
+    .toc-bar a.active {
+      color: var(--fb-accent);
+      border-bottom-color: var(--fb-accent);
+    }
+
+    .lesson-article {
+      max-width: 790px;
+      margin: 0 auto;
+      padding: 32px 20px 72px;
+    }
+
+    header {
+      margin-bottom: 26px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--fb-border);
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    .depth-tag {
+      color: var(--fb-on-accent);
+      background: var(--fb-accent);
+      padding: 2px 9px;
+      border-radius: 3px;
+      font-size: 12px;
+    }
+
+    h1, h2, h3 {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      color: var(--foreground, var(--fb-fg));
+      line-height: 1.25;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+      margin-bottom: 10px;
+      letter-spacing: -0.015em;
+    }
+
+    h2 {
+      font-size: clamp(1.35rem, 2.2vw, 1.65rem);
+      margin-bottom: 12px;
+    }
+
+    h3 {
+      font-size: 1.12rem;
+      margin: 22px 0 8px;
+    }
+
+    .subtitle {
+      color: var(--fb-muted);
+      font-size: 1.05rem;
+      margin: 0;
+    }
+
+    section {
+      padding: 28px 0;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    section:first-of-type {
+      border-top: none;
+      padding-top: 8px;
+    }
+
+    p { margin: 0 0 14px; }
+    code, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      overflow-x: auto;
+      font-family: Georgia, "Iowan Old Style", serif;
+      font-size: 1.08rem;
+      text-align: center;
+    }
+
+    .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+
+    .scope-guard {
+      font-size: 14px;
+      color: var(--fb-muted);
+      background: var(--fb-surface-alt);
+      border-left: 3px solid var(--fb-border);
+      padding: 10px 14px;
+      margin: 10px 0 18px;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .bridge-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-ok);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+
+    .bridge-unlock {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fb-ok);
+      margin-bottom: 6px;
+    }
+
+    .def-list {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+
+    .def-list p:last-child { margin-bottom: 0; }
+
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin: 0 0 18px;
+      font-size: 15px;
+    }
+
+    .poe-echo p:last-child { margin-bottom: 0; }
+
+    .token-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      margin: 14px 0;
+    }
+
+    .tok {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 7px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--fb-surface-alt);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.25;
+    }
+
+    .tok .idx {
+      font-size: 12px;
+      color: var(--fb-muted);
+    }
+
+    .tok.span-ok {
+      border-color: var(--fb-ok);
+      background: var(--fb-surface);
+    }
+
+    .tok.span-accent {
+      border-color: var(--fb-accent);
+      background: var(--fb-surface);
+    }
+
+    .tok.span-warn {
+      border-color: var(--fb-warn);
+      background: var(--fb-surface);
+    }
+
+    figure {
+      margin: 20px 0;
+      padding: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      overflow-x: auto;
+    }
+
+    figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 740px;
+      margin: 0 auto;
+    }
+
+    figcaption {
+      margin-top: 10px;
+      font-size: 13.5px;
+      color: var(--fb-muted);
+      line-height: 1.45;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--fb-border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .lab-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      margin: 20px 0;
+    }
+
+    .lab-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--fb-border);
+    }
+
+    .lab-title {
+      font-weight: 700;
+      font-size: 15px;
+      margin: 0;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface-alt);
+      color: var(--foreground, var(--fb-fg));
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--fb-accent); }
+
+    button.active-btn,
+    button.primary-btn {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .readout-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .readout-item {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    .readout-val {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .slider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 16px;
+      margin: 12px 0;
+    }
+
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--fb-accent);
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 15px 18px;
+      margin: 20px 0;
+    }
+
+    .checkpoint p.q-prompt {
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .checkpoint [data-option] {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin: 6px 0;
+      padding: 9px 12px;
+      font-weight: 500;
+    }
+
+    .checkpoint [data-option].picked-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+
+    .checkpoint [data-option].picked-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+
+    .feedback-box {
+      margin-top: 10px;
+      font-size: 14px;
+      padding: 9px 12px;
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      display: none;
+    }
+
+    .feedback-box.visible { display: block; }
+
+    textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 9px 11px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+      font-family: inherit;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .warning-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-warn);
+      border-left: 5px solid var(--fb-warn);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .warning-box p { margin: 0; font-size: 14.5px; }
+    .warning-label {
+      color: var(--fb-warn);
+      font-weight: 700;
+    }
+
+    .ste-proc ol {
+      margin: 10px 0 0;
+      padding-left: 22px;
+    }
+
+    .ste-proc li {
+      margin-bottom: 8px;
+      line-height: 1.5;
+    }
+
+    .worked-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      margin: 18px 0;
+    }
+
+    @media (max-width: 600px) {
+      .toc-bar { justify-content: flex-start; padding: 8px 12px; }
+      .lesson-article { padding: 20px 14px 56px; }
+    }
+  </style>
+</head>
+<body data-depth="medium">
+  <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. Why existing scores fail</a>
+    <a href="#bridges">2. Missing building blocks</a>
+    <a href="#architecture">3. Single-pass span decoder</a>
+    <a href="#mob-head">4. Beta mixture head</a>
+    <a href="#worked-trace">5. Worked trace</a>
+    <a href="#deployment">6. Limits and checklist</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header>
+      <div class="meta-row">
+        <span class="depth-tag">Medium depth</span>
+        <span id="read-time">12 min read</span>
+        <span>Topic: Span-level uncertainty quantification</span>
+      </div>
+      <h1>Pinpointing Uncertain Claims Inside One Model Forward Pass</h1>
+      <p class="subtitle">How SpanUQ finds the exact text spans a Large Language Model may have hallucinated without sampling twenty completions.</p>
+    </header>
+
+    <!-- SECTION 1: PROBLEM DEMYSTIFICATION -->
+    <section id="problem">
+      <h2>1. Existing uncertainty scores either fire on grammar or hide which claim is wrong</h2>
+
+      <div data-register="plain">
+        <p>When a Large Language Model (LLM) writes a short biography, most phrases can be accurate while one specific date or name is fabricated. Consider this 18-token answer to the prompt "Give a short biography of Ada Lovelace":</p>
+      </div>
+
+      <div class="token-strip" aria-label="18-token Ada Lovelace example with three claim spans">
+        <span class="tok span-ok">Ada<span class="idx">1</span></span>
+        <span class="tok span-ok">Lovelace<span class="idx">2</span></span>
+        <span class="tok span-ok">was<span class="idx">3</span></span>
+        <span class="tok span-ok">born<span class="idx">4</span></span>
+        <span class="tok span-ok">in<span class="idx">5</span></span>
+        <span class="tok span-ok">1815<span class="idx">6</span></span>
+        <span class="tok">,<span class="idx">7</span></span>
+        <span class="tok span-accent">studied<span class="idx">8</span></span>
+        <span class="tok span-accent">math<span class="idx">9</span></span>
+        <span class="tok span-accent">with<span class="idx">10</span></span>
+        <span class="tok span-accent">Mary<span class="idx">11</span></span>
+        <span class="tok span-accent">Somerville<span class="idx">12</span></span>
+        <span class="tok">,<span class="idx">13</span></span>
+        <span class="tok">and<span class="idx">14</span></span>
+        <span class="tok span-warn">published<span class="idx">15</span></span>
+        <span class="tok span-warn">in<span class="idx">16</span></span>
+        <span class="tok span-warn">1852<span class="idx">17</span></span>
+        <span class="tok">.<span class="idx">18</span></span>
+      </div>
+
+      <div data-register="plain">
+        <p>The first claim (tokens 1 to 6) is true: Ada Lovelace was born in 1815. The second claim (tokens 8 to 12) is mostly accurate with minor phrasing ambiguity. The third claim (tokens 15 to 17) is a hallucination: she published her notes in 1843, and died in 1852.</p>
+
+        <p>In high-stakes deployment, a reviewer needs to know <strong>which</strong> claim inside that paragraph is unreliable. Existing Uncertainty Quantification (UQ) methods sit at two broken extremes:</p>
+
+        <ul>
+          <li><strong>Token-level UQ</strong> scores every token using negative log-probability or token entropy. Function words ("was", "with", "and") and harmless phrasing synonyms ("born in" vs. "native to") produce high entropy even when the fact is certain. Worse, a hallucinated year or entity often shows low entropy once the first subword is chosen.</li>
+          <li><strong>Sequence-level UQ</strong>, such as semantic entropy across 10 to 20 sampled completions, returns one scalar for the whole paragraph. It hides whether the error sits in the birth year or the publication year, and it multiplies inference latency by 10x to 20x.</li>
+        </ul>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 700 215" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Comparison of token-level, sequence-level, and span-level uncertainty</title>
+          <desc id="fig1-d">Three horizontal rows compare how token-level entropy flags noisy grammar words, sequence-level entropy returns one paragraph score, and span-level uncertainty localizes the hallucinated claim published in 1852.</desc>
+          <!-- Layer 1: row surfaces -->
+          <rect x="14" y="14" width="672" height="54" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <rect x="14" y="80" width="672" height="54" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+          <rect x="14" y="146" width="672" height="54" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+
+          <!-- Layer 3: score bars and span boxes -->
+          <!-- Row 1: Token bars -->
+          <rect x="195" y="34" width="40" height="18" rx="2" fill="var(--fb-ok)"/>
+          <rect x="242" y="24" width="32" height="28" rx="2" fill="var(--fb-warn)"/>
+          <rect x="281" y="30" width="42" height="22" rx="2" fill="var(--fb-ok)"/>
+          <rect x="330" y="22" width="36" height="30" rx="2" fill="var(--fb-warn)"/>
+          <rect x="373" y="38" width="90" height="14" rx="2" fill="var(--fb-ok)"/>
+          <rect x="470" y="26" width="52" height="26" rx="2" fill="var(--fb-warn)"/>
+          <rect x="529" y="40" width="44" height="12" rx="2" fill="var(--fb-ok)"/>
+
+          <!-- Row 2: Sequence bar -->
+          <rect x="195" y="94" width="378" height="26" rx="4" fill="var(--fb-accent)"/>
+
+          <!-- Row 3: Span boxes -->
+          <rect x="195" y="160" width="142" height="26" rx="4" fill="var(--fb-ok)"/>
+          <rect x="347" y="160" width="132" height="26" rx="4" fill="var(--fb-accent)"/>
+          <rect x="489" y="160" width="84" height="26" rx="4" fill="var(--fb-warn)"/>
+
+          <!-- Layer 5: labels -->
+          <text x="28" y="37" font-size="13" font-weight="700" fill="var(--fb-fg)">Token-level UQ</text>
+          <text x="28" y="54" font-size="12" fill="var(--fb-muted)">Noisy, 1x latency</text>
+          <text x="588" y="45" font-size="12" fill="var(--fb-warn)" font-weight="700">False alarms</text>
+
+          <text x="28" y="103" font-size="13" font-weight="700" fill="var(--fb-fg)">Sequence-level UQ</text>
+          <text x="28" y="120" font-size="12" fill="var(--fb-muted)">1 scalar, 10-20x latency</text>
+          <text x="384" y="112" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-accent)">Whole paragraph score = 0.52 (location lost)</text>
+          <text x="588" y="112" font-size="12" fill="var(--fb-muted)" font-weight="700">Too coarse</text>
+
+          <text x="28" y="169" font-size="13" font-weight="700" fill="var(--fb-fg)">Span-level (SLUE)</text>
+          <text x="28" y="186" font-size="12" fill="var(--fb-muted)">Calibrated spans, 1x</text>
+          <text x="266" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-ok)">born 1815: 0.05</text>
+          <text x="413" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-accent)">Somerville: 0.25</text>
+          <text x="531" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">1852: 0.90</text>
+          <text x="588" y="177" font-size="12" fill="var(--fb-ok)" font-weight="700">Localized</text>
+        </svg>
+        <figcaption>Comparing three UQ granularities on the Ada Lovelace answer. Token entropy spikes on phrasing words, sequence entropy blends all three claims into one score, and span-level UQ isolates each claim with its own uncertainty value.</figcaption>
+      </figure>
+
+      <div data-register="plain">
+        <p>The task that solves this gap is <strong>Span-Level Uncertainty Estimation (SLUE)</strong>. Given a prompt <code>x</code> and one generated response <code>y = (y<sub>1</sub>, ..., y<sub>T</sub>)</code>, the system jointly finds every semantically coherent claim span <code>s<sub>m</sub> = [b<sub>m</sub>, e<sub>m</sub>]</code> and predicts a continuous uncertainty score <code>u<sub>m</sub> ∈ [0, 1]</code>.</p>
+
+        <p>To train such a detector, the benchmark dataset (SpanUQ-Bench) collects 20,000 prompts and about 293,000 annotated spans across question answering, biography, and reasoning tasks. Instead of forcing brittle binary 0 or 1 labels, each span gets a <strong>continuous soft label</strong> <code>u<sub>m</sub>* ∈ [0, 1]</code> measuring the fraction of independent reference samples or verifiers that contradict or fail to support that exact claim.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <p class="q-prompt">Predict before reading Section 3: Suppose a detector inspects the 18-token sentence using 4 empty detector slots instead of checking every start-end pair. What problem can happen during training if two slots predict the exact same easy phrase "born in 1815"?</p>
+        <textarea id="pred-input" placeholder="Write one short sentence describing what breaks..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 2: BOUNDED PREREQUISITE GAP BRIDGES -->
+    <section id="bridges">
+      <h2>2. Three concepts that unlock the SpanUQ architecture</h2>
+
+      <div data-register="plain">
+        <p>SpanUQ combines ideas from internal model probing, computer-vision object detection, and probability modeling. Each short bridge below supplies only the exact background needed for the architecture and equations in Sections 3 and 4.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Multi-layer hidden-state fusion" data-register="plain">
+        <p class="bridge-unlock">Unlocks: Multi-layer hidden-state fusion (Section 3)</p>
+        <p>A transformer LLM does not jump straight from input text to output word probabilities. Each layer produces a vector per token called a <strong>hidden state</strong>. Earlier layers encode syntax and local wording. Mid-to-late layers encode factual consistency and entity relationships <em>before</em> the final projection compresses everything into next-token vocabulary logits.</p>
+        <p>Reading these internal vectors during the generation pass costs almost no extra compute. Combining several mid-to-late layers with learned weights gives a cleaner uncertainty signal than final token probabilities alone.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="DETR-style span decoder and Hungarian bipartite matching" data-register="plain">
+        <p class="bridge-unlock">Unlocks: DEtection TRansformer (DETR) span decoder and Hungarian matching (Section 3)</p>
+        <p>In object detection, checking every possible rectangle inside an image is slow and creates duplicate boxes. The <strong>DEtection TRansformer (DETR)</strong> architecture fixes this with a small bank of learnable vectors called <strong>object queries</strong>. Each query acts like an empty slot that scans the input via cross-attention and outputs one candidate box plus a class (or "no object").</p>
+        <p>During training, <strong>Hungarian bipartite matching</strong> finds the single lowest-cost one-to-one pairing between predicted slots and ground-truth targets. Each true target matches at most one slot, and leftover slots train to predict the empty class.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Mixture of Beta (MoB) uncertainty head and Beta NLL" data-register="plain">
+        <p class="bridge-unlock">Unlocks: Mixture of Beta (MoB) uncertainty head and Beta Negative Log-Likelihood (NLL) (Section 4)</p>
+        <p>A standard bell curve spreads across <code>(-∞, +∞)</code>, which spills outside a probability score range of <code>[0, 1]</code>. A <strong>Beta distribution</strong> lives strictly on the open interval <code>(0, 1)</code> and uses two positive shape numbers, <code>α</code> and <code>β</code>. Small <code>α, β &lt; 1</code> puts mass near both ends (true U-shape). Large <code>α, β &gt; 1</code> makes a single smooth hump. Adding several weighted Beta curves produces a <strong>mixture</strong> that can hold two separate interior humps when verifiers split between low and high uncertainty.</p>
+      </div>
+
+      <div class="def-list" data-register="ste" data-ste-type="definition">
+        <p><strong>Hidden state:</strong> A numeric vector that one transformer layer produces for each token during a forward pass.</p>
+        <p><strong>Span query:</strong> A learnable slot vector that attends to token representations and predicts one claim span or no-span.</p>
+        <p><strong>Hungarian bipartite matching:</strong> An algorithm that pairs predicted slots to ground-truth spans one-to-one at minimum total cost.</p>
+        <p><strong>Beta distribution:</strong> A continuous probability distribution defined on the open interval zero to one using two positive shape parameters.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CORE MECHANISM -->
+    <section id="architecture">
+      <h2>3. A 25M-parameter probe attaches to a frozen backbone to decode claims in one pass</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>What actually happens:</strong> Without one-to-one matching, multiple query slots crowd onto the same easy claim ("born in 1815"). Harder claims receive no slot gradient, and downstream calibration double-counts the same phrase.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>SpanUQ leaves the LLM weights completely <strong>frozen</strong> and attaches a lightweight probe of about 25M parameters. Because it reuses the hidden states produced during the original answer, it runs <strong>10x to 20x faster</strong> than multi-sample semantic entropy baselines. The pipeline has four connected stages:</p>
+        <ol>
+          <li><strong>Multi-layer hidden-state fusion:</strong> Extract residual hidden states from selected mid-to-late transformer layers. Combine them with learned scalar layer weights, then run a shallow Token Encoder to produce token representations <span class="eq-token-ok">H ∈ ℝ<sup>T×d</sup></span>.</li>
+          <li><strong>DETR-style span decoder:</strong> Initialize <code>M</code> learnable span queries <span class="eq-token-accent">Q ∈ ℝ<sup>M×d</sup></span>. Each query cross-attends to <span class="eq-token-ok">H</span> to gather evidence for one distinct claim slot.</li>
+          <li><strong>Boundary and empty-slot head:</strong> Each decoded slot outputs start logits (<code>b<sub>m</sub></code>), end logits (<code>e<sub>m</sub></code>), and a "no-span" class (<code>∅</code>). During training, Hungarian bipartite matching assigns each ground-truth span to one best slot using boundary distance and span <strong>Intersection over Union (IoU)</strong>; unmatched slots train toward <code>∅</code>.</li>
+          <li><strong>Uncertainty distribution head:</strong> Each matched slot feeds its decoded representation <code>z<sub>m</sub></code> into a Mixture of Beta (MoB) head (covered in Section 4) to predict a full uncertainty curve over <code>(0, 1)</code>.</li>
+        </ol>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 720 220" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">SpanUQ single-pass probe architecture pipeline</title>
+          <desc id="fig2-d">Data flows from frozen transformer mid-to-late layers into layer fusion and token encoder H, then into DETR span decoder Q via cross-attention, branching to boundary plus no-span logits and the Mixture of Beta uncertainty head.</desc>
+          <defs>
+            <marker id="arr-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+
+          <!-- Layer 1: faint grid container -->
+          <rect x="10" y="10" width="700" height="200" rx="6" fill="var(--fb-surface-alt)" stroke="var(--fb-border)"/>
+
+          <!-- Layer 2: orthogonal edges stopping strictly at box perimeters -->
+          <line x1="146" y1="108" x2="180" y2="108" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-ok)"/>
+          <line x1="312" y1="108" x2="348" y2="108" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent)"/>
+          <path d="M 488 92 L 516 92 L 516 62 L 542 62" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent)"/>
+          <path d="M 488 124 L 516 124 L 516 156 L 542 156" fill="none" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#arr-warn)"/>
+
+          <!-- Layer 3: node rectangles -->
+          <rect x="24" y="68" width="122" height="80" rx="5" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="1.5"/>
+          <rect x="182" y="68" width="130" height="80" rx="5" fill="var(--fb-ok)"/>
+          <rect x="350" y="64" width="138" height="88" rx="5" fill="var(--fb-accent)"/>
+          <rect x="544" y="30" width="148" height="64" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="544" y="124" width="148" height="64" rx="5" fill="var(--fb-warn)"/>
+
+          <!-- Layer 4: edge label pills -->
+          <rect x="148" y="84" width="32" height="16" rx="3" fill="var(--fb-surface)"/>
+          <text x="164" y="96" text-anchor="middle" font-size="12" fill="var(--fb-ok)" font-weight="700">w<tspan baseline-shift="sub" font-size="75%">ℓ</tspan></text>
+
+          <rect x="316" y="84" width="28" height="16" rx="3" fill="var(--fb-surface)"/>
+          <text x="330" y="96" text-anchor="middle" font-size="12" fill="var(--fb-accent)" font-weight="700">H</text>
+
+          <!-- Layer 5: node text -->
+          <text x="85" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Frozen LLM</text>
+          <text x="85" y="114" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Mid-to-late</text>
+          <text x="85" y="130" text-anchor="middle" font-size="12" fill="var(--fb-muted)">hidden states</text>
+
+          <text x="247" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-ok)">Layer Fusion</text>
+          <text x="247" y="114" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">+ Token Encoder</text>
+          <text x="247" y="132" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">H ∈ ℝ<tspan baseline-shift="super" font-size="75%">T×d</tspan></text>
+
+          <text x="419" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-accent)">Span Decoder</text>
+          <text x="419" y="110" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">M queries Q ∈ ℝ<tspan baseline-shift="super" font-size="75%">M×d</tspan></text>
+          <text x="419" y="128" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">cross-attend to H</text>
+          <text x="419" y="144" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">(Hungarian match)</text>
+
+          <text x="618" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Boundary Head</text>
+          <text x="618" y="75" text-anchor="middle" font-size="12" fill="var(--fb-muted)">start b<tspan baseline-shift="sub" font-size="75%">m</tspan>, end e<tspan baseline-shift="sub" font-size="75%">m</tspan>, ∅</text>
+
+          <text x="618" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-warn)">MoB Head</text>
+          <text x="618" y="169" text-anchor="middle" font-size="12" fill="var(--fb-on-warn)">(π<tspan baseline-shift="sub" font-size="75%">k</tspan>, α<tspan baseline-shift="sub" font-size="75%">k</tspan>, β<tspan baseline-shift="sub" font-size="75%">k</tspan>) on (0, 1)</text>
+        </svg>
+        <figcaption>SpanUQ extracts hidden states from a frozen LLM backbone, fuses layers into token matrix H, uses M learnable span queries Q to decode claim slots, and outputs both boundaries and Beta mixture parameters.</figcaption>
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>What breaks if you remove it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Continuous soft labels (<code>u<sub>m</sub>*</code>)</td>
+              <td>Binary 0/1 flags erase graded verifier disagreement and degrade calibration.</td>
+            </tr>
+            <tr>
+              <td>Mid-to-late layer fusion</td>
+              <td>Using only final vocabulary logits misses pre-projection factual confidence signals.</td>
+            </tr>
+            <tr>
+              <td>Learnable span queries (<code>Q</code>)</td>
+              <td>You fall back to <code>O(T<sup>2</sup>)</code> pair enumeration or brittle regex sentence splits.</td>
+            </tr>
+            <tr>
+              <td>Hungarian matching + <code>∅</code> class</td>
+              <td>Slots collapse onto the same easy claim while other claims receive no training signal.</td>
+            </tr>
+            <tr>
+              <td>Mixture of Beta (MoB) head</td>
+              <td>A single scalar regression collapses polarized uncertainty and can exit <code>[0, 1]</code>.</td>
+            </tr>
+            <tr>
+              <td>Contrastive ranking loss</td>
+              <td>Uncertain claims can rank below certain claims inside the same generated answer.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- INTERACTIVE WORKBENCH #1: STEP-1 BOOT STEPPER -->
+      <div class="lab-card" id="detr-lab">
+        <div class="lab-header">
+          <p class="lab-title">Interactive trace: 4-slot span query &amp; Hungarian matching (Ada Lovelace, T = 18)</p>
+          <div class="btn-row">
+            <button type="button" id="step-prev">Previous</button>
+            <button type="button" id="step-next" class="primary-btn">Next step</button>
+          </div>
+        </div>
+        <div class="readout-grid">
+          <div class="readout-item">Active step<span class="readout-val" id="detr-step-label">Step 1 / 4</span></div>
+          <div class="readout-item">Active query slots (M)<span class="readout-val" id="detr-m-val">4</span></div>
+          <div class="readout-item">Ground-truth spans<span class="readout-val">3 (plus 1 ∅)</span></div>
+          <div class="readout-item">Total match cost<span class="readout-val" id="detr-cost-val">Not matched</span></div>
+        </div>
+        <p id="detr-desc" style="font-size:14.5px; margin-bottom:10px;"></p>
+        <div class="table-wrap" style="margin:8px 0 4px;">
+          <table id="detr-table">
+            <thead>
+              <tr>
+                <th>Slot</th>
+                <th>Predicted [b, e]</th>
+                <th>Assigned Target</th>
+                <th>Span IoU</th>
+                <th>Match Status</th>
+              </tr>
+            </thead>
+            <tbody id="detr-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="q-prompt">Check 1: A team replaces SpanUQ's learnable span queries with a fixed regex splitter that cuts answers at periods. Which failure appears first on a single sentence containing one true birth year and one hallucinated award?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Regex splitting does not alter the hidden-state layers inside the frozen LLM backbone.">It removes internal mid-to-late hidden states from the frozen LLM backbone.</button>
+        <button type="button" data-option="b" data-correct="true" data-feedback="Correct. A single sentence holding two facts gets merged into one span, hiding which fact is wrong.">It merges both claims into one span and hides which specific fact is wrong.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Regex splitting adds negligible compute compared with sampling 20 completions.">It multiplies inference latency by twenty times relative to single-pass probing.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Regex boundaries do not force Beta parameters to become negative numbers.">It forces the Mixture of Beta shape parameters to take negative values.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: MIXTURE OF BETA UNCERTAINTY HEAD -->
+    <section id="mob-head">
+      <h2>4. A Mixture of Beta distributions keeps uncertainty bounded and expressive</h2>
+
+      <div data-register="plain">
+        <p>After a span query locates a claim, it must output uncertainty on <code>[0, 1]</code>. Training a single number with Mean Squared Error (MSE) hides ambiguity: predicting <code>0.5</code> looks identical whether every verifier gave <code>0.5</code> (moderate doubt) or half gave <code>0.1</code> and half gave <code>0.9</code> (polarized conflict).</p>
+        <p>SpanUQ instead predicts parameters <code>{(π<sub>k</sub>, α<sub>k</sub>, β<sub>k</sub>)}<sub>k=1..K</sub></code> from the decoded span vector <code>z<sub>m</sub></code> to form a <strong>Mixture of Beta (MoB)</strong> density:</p>
+      </div>
+
+      <div class="eq-box" aria-label="Mixture of Beta probability density function">
+        p(<span class="eq-token-warn">u</span> | z<sub>m</sub>) = &sum;<sub>k=1..K</sub>
+        <span class="eq-token-accent">&pi;<sub>k</sub></span> &middot;
+        Beta(<span class="eq-token-warn">u</span>; <span class="eq-token-ok">&alpha;<sub>k</sub></span>, <span class="eq-token-ok">&beta;<sub>k</sub></span>),
+        &nbsp;&nbsp; <span class="eq-token-warn">u</span> &isin; (0, 1)
+      </div>
+
+      <div class="scope-guard" data-register="plain">
+        <strong>Scope and boundary guards:</strong> Mixture weights satisfy <code>π<sub>k</sub> ≥ 0</code> and <code>∑ π<sub>k</sub> = 1</code> (via softmax). Shape parameters satisfy <code>α<sub>k</sub> &gt; 0, β<sub>k</sub> &gt; 0</code> (via softplus plus a small floor). Because Beta density evaluates <code>ln(u)</code> and <code>ln(1 - u)</code>, targets at exact <code>0</code> or <code>1</code> must be clamped to <code>[ε, 1 - ε]</code> (for example, <code>ε = 10<sup>-4</sup></code>) before computing loss.
+      </div>
+
+      <div data-register="plain">
+        <p>SpanUQ trains localization and uncertainty jointly with three loss families:</p>
+        <ul>
+          <li><strong>Span localization loss:</strong> Boundary cross-entropy on start <code>b<sub>m</sub></code>, end <code>e<sub>m</sub></code>, and empty class <code>∅</code>, paired with span <strong>Intersection over Union (IoU)</strong> so predicted boundaries overlap tightly with ground-truth spans.</li>
+          <li><strong>Beta Negative Log-Likelihood (NLL):</strong> Minimizes <code>-ln p(u<sub>m</sub>* | z<sub>m</sub>)</code> on each matched span's clamped soft label, rewarding high density near the true verifier disagreement level.</li>
+          <li><strong>Contrastive ranking loss:</strong> Compares pairs of spans inside the same generated response so higher-uncertainty claims receive higher predicted uncertainty scores than lower-uncertainty claims.</li>
+        </ul>
+      </div>
+
+      <!-- INTERACTIVE WORKBENCH #2: DYNAMIC AUTO-SCALED MOB EXPLORER -->
+      <div class="lab-card" id="mob-lab">
+        <div class="lab-header">
+          <p class="lab-title">Interactive explorer: K = 2 Mixture of Beta uncertainty density</p>
+          <div class="btn-row" id="mob-presets">
+            <button type="button" data-preset="certain">Certain low</button>
+            <button type="button" data-preset="skewed">Skewed doubt</button>
+            <button type="button" data-preset="bimodal" class="active-btn">Interior bimodal</button>
+            <button type="button" data-preset="ushaped">True U-shaped</button>
+          </div>
+        </div>
+
+        <figure style="margin:8px 0 12px; padding:10px;">
+          <svg id="mob-svg" viewBox="0 0 680 230" role="img" aria-labelledby="fig3-t fig3-d">
+            <title id="fig3-t">Mixture of Beta density plot over open interval zero to one</title>
+            <desc id="fig3-d">Dynamic density curve plotting the weighted sum of two Beta components, dashed component curves, vertical line for the target soft label, and auto-scaled vertical axis ticks.</desc>
+            <g id="mob-grid"></g>
+            <path id="mob-comp1" fill="none" stroke="var(--fb-ok)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <path id="mob-comp2" fill="none" stroke="var(--fb-accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <path id="mob-mix" fill="none" stroke="var(--fb-fg)" stroke-width="2.6"/>
+            <line id="mob-target-line" x1="560" y1="20" x2="560" y2="188" stroke="var(--fb-warn)" stroke-width="2" stroke-dasharray="4 3"/>
+            <text x="340" y="218" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Uncertainty u ∈ (0, 1)</text>
+            <text id="mob-ymax-label" x="48" y="26" text-anchor="end" font-size="12" fill="var(--fb-muted)">4.0</text>
+            <text id="mob-ymid-label" x="48" y="108" text-anchor="end" font-size="12" fill="var(--fb-muted)">2.0</text>
+            <text x="48" y="190" text-anchor="end" font-size="12" fill="var(--fb-muted)">0.0</text>
+            <text x="58" y="205" text-anchor="middle" font-size="12" fill="var(--fb-muted)">0.0</text>
+            <text x="349" y="205" text-anchor="middle" font-size="12" fill="var(--fb-muted)">0.5</text>
+            <text x="640" y="205" text-anchor="middle" font-size="12" fill="var(--fb-muted)">1.0</text>
+            <g id="mob-target-badge" transform="translate(0, 0)">
+              <rect x="544" y="24" width="76" height="20" rx="3" fill="var(--fb-warn)"/>
+              <text id="mob-target-text" x="582" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-warn)">u* = 0.90</text>
+            </g>
+          </svg>
+          <figcaption id="mob-caption">Solid curve shows the full mixture p(u | z<sub>m</sub>). Dashed curves show weighted components 1 and 2. The vertical dashed line marks target soft label u*. The vertical axis rescales automatically to keep the peak visible with 12% headroom.</figcaption>
+        </figure>
+
+        <div class="readout-grid">
+          <div class="readout-item">Mixture mean E[u]<span class="readout-val" id="mob-mean-val">0.50</span></div>
+          <div class="readout-item">Density p(u*)<span class="readout-val" id="mob-dens-val">1.65</span></div>
+          <div class="readout-item">Beta NLL = -ln p(u*)<span class="readout-val" id="mob-nll-val">-0.50</span></div>
+          <div class="readout-item">Profile shape<span class="readout-val" id="mob-shape-val">Interior bimodal</span></div>
+        </div>
+
+        <div class="slider-grid">
+          <div class="slider-row">
+            <label for="sl-pi1"><span>Weight &pi;<sub>1</sub> (&pi;<sub>2</sub> = 1 - &pi;<sub>1</sub>)</span><span id="val-pi1">0.50</span></label>
+            <input type="range" id="sl-pi1" min="0.05" max="0.95" step="0.05" value="0.50">
+          </div>
+          <div class="slider-row">
+            <label for="sl-target"><span>Target soft label u*</span><span id="val-target">0.90</span></label>
+            <input type="range" id="sl-target" min="0.02" max="0.98" step="0.02" value="0.90">
+          </div>
+          <div class="slider-row">
+            <label for="sl-a1"><span>Component 1 &alpha;<sub>1</sub></span><span id="val-a1">4.0</span></label>
+            <input type="range" id="sl-a1" min="0.4" max="12.0" step="0.2" value="4.0">
+          </div>
+          <div class="slider-row">
+            <label for="sl-b1"><span>Component 1 &beta;<sub>1</sub></span><span id="val-b1">16.0</span></label>
+            <input type="range" id="sl-b1" min="0.4" max="16.0" step="0.2" value="16.0">
+          </div>
+          <div class="slider-row">
+            <label for="sl-a2"><span>Component 2 &alpha;<sub>2</sub></span><span id="val-a2">16.0</span></label>
+            <input type="range" id="sl-a2" min="0.4" max="16.0" step="0.2" value="16.0">
+          </div>
+          <div class="slider-row">
+            <label for="sl-b2"><span>Component 2 &beta;<sub>2</sub></span><span id="val-b2">4.0</span></label>
+            <input type="range" id="sl-b2" min="0.4" max="12.0" step="0.2" value="4.0">
+          </div>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="q-prompt">Check 2: A mixture combines two Beta components with <code>α<sub>1</sub> = 4, β<sub>1</sub> = 16</code> and <code>α<sub>2</sub> = 16, β<sub>2</sub> = 4</code> at equal weights <code>π<sub>1</sub> = π<sub>2</sub> = 0.5</code>. Which statement describes this density accurately?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Boundary U-shapes require shape parameters strictly less than one.">It forms a boundary U-shape that climbs toward infinity at zero and one.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Equal weights on opposite interior modes create two peaks, not one peak at 0.5.">It collapses into a single unimodal peak centered directly at u = 0.50.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Every Beta component has zero probability mass outside the open interval (0, 1).">It assigns positive density below zero and above one whenever weights tie.</button>
+        <button type="button" data-option="d" data-correct="true" data-feedback="Correct. Because both alpha and beta exceed one, it produces two distinct peaks strictly inside (0, 1).">It is interior-mode bimodal with two peaks strictly inside zero and one.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: WORKED EXAMPLE -->
+    <section id="worked-trace">
+      <h2>5. Hand-tracing the Ada Lovelace output exercises every loss term</h2>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <p>Using our 18-token answer with <code>M = 4</code> query slots and <code>K = 2</code> Beta components, we trace all three calculations that train SpanUQ on a single example.</p>
+
+        <h3>Step A: Span IoU after Hungarian matching</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Matched Slot</th>
+                <th>Predicted Span</th>
+                <th>Target Span</th>
+                <th>Intersection / Union</th>
+                <th>IoU Score</th>
+                <th>Target u*</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Slot 1</td>
+                <td><code>[1, 6]</code></td>
+                <td><code>[1, 6]</code></td>
+                <td>6 / 6 tokens</td>
+                <td><code>1.00</code></td>
+                <td><code>0.05</code></td>
+              </tr>
+              <tr>
+                <td>Slot 2</td>
+                <td><code>[8, 12]</code></td>
+                <td><code>[8, 12]</code></td>
+                <td>5 / 5 tokens</td>
+                <td><code>1.00</code></td>
+                <td><code>0.25</code></td>
+              </tr>
+              <tr>
+                <td>Slot 3</td>
+                <td><code>[14, 17]</code></td>
+                <td><code>[15, 17]</code></td>
+                <td>3 / 4 tokens</td>
+                <td><code>0.75</code></td>
+                <td><code>0.90</code></td>
+              </tr>
+              <tr>
+                <td>Slot 4</td>
+                <td><code>∅</code></td>
+                <td><code>∅</code></td>
+                <td>No span</td>
+                <td>n/a</td>
+                <td>n/a</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Notice Slot 3 includes token 14 (<code>"and"</code>) before <code>"published in 1852"</code>. Its span IoU is <code>3 / 4 = 0.75</code>, so the IoU loss <code>1 - 0.75 = 0.25</code> nudges start index <code>b<sub>3</sub></code> forward from token 14 to token 15.</p>
+
+        <h3>Step B: Beta NLL for Slot 3 ("published in 1852")</h3>
+        <p>Suppose Slot 3 predicts <code>π<sub>1</sub> = 0.15, (α<sub>1</sub>, β<sub>1</sub>) = (2, 10)</code> and <code>π<sub>2</sub> = 0.85, (α<sub>2</sub>, β<sub>2</sub>) = (9, 1.5)</code>. Evaluating both Beta densities at target <code>u<sub>3</sub>* = 0.90</code> gives:</p>
+        <ul>
+          <li>Component 1 density at 0.90: <code>Beta(0.90; 2, 10) ≈ 0.000</code> (negligible weight on the low-uncertainty component).</li>
+          <li>Component 2 density at 0.90: <code>Beta(0.90; 9, 1.5) ≈ 4.317</code>.</li>
+          <li>Weighted mixture density: <code>p(0.90 | z<sub>3</sub>) = 0.15 × 0.000 + 0.85 × 4.317 ≈ 3.670</code>.</li>
+          <li>Beta NLL loss: <code>-ln(3.670) ≈ -1.300</code>. (Continuous NLL can be negative when density exceeds 1.0 inside a narrow peak.)</li>
+        </ul>
+        <p><strong>Boundary case (<code>u* = 1.00</code>):</strong> If every verifier unanimously contradicts a claim so <code>u* = 1.00</code>, raw <code>(1 - u*)<sup>β-1</sup></code> evaluates <code>0<sup>0.5</sup></code> or diverges when <code>β &lt; 1</code>. Clamping <code>u*</code> to <code>1 - ε = 0.9999</code> prevents <code>NaN</code> gradients.</p>
+
+        <h3>Step C: Contrastive ranking across spans</h3>
+        <p>Mean predicted uncertainties for the three matched spans are <code>E[u<sub>1</sub>] = 0.08</code>, <code>E[u<sub>2</sub>] = 0.27</code>, and <code>E[u<sub>3</sub>] = 0.82</code>. Because the target ordering is <code>u<sub>3</sub>* (0.90) &gt; u<sub>2</sub>* (0.25) &gt; u<sub>1</sub>* (0.05)</code>, the predicted ranking matches all three pairs and incurs minimal ranking loss.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p class="q-prompt">Check 3: During training, a batch contains a hallucinated claim with raw verifier score <code>u* = 1.00</code> and a Beta component with <code>β = 0.6</code>. What happens if you skip <code>ε</code>-clamping before Beta NLL?</p>
+        <button type="button" data-option="a" data-correct="true" data-feedback="Correct. When u equals 1.0 and beta is below 1.0, log(1 - u) diverges and creates infinite or NaN loss.">The log(1 - u) term diverges and produces infinite or NaN gradients.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Hungarian matching uses boundary and IoU costs, not raw Beta log-density clamping.">Hungarian bipartite matching assigns every slot to the empty no-span class.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Clamping prevents numerical divergence; it does not change query count M.">The decoder automatically doubles the number of learnable span queries M.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Frozen LLM weights do not change during probe training.">The frozen LLM backbone silently updates its final vocabulary projection.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="q-prompt">Recall 1: In one or two short sentences, explain why a Mixture of Beta head represents uncertain claims better than single-scalar MSE regression.</p>
+        <textarea id="recall-1" placeholder="Type your answer before revealing..."></textarea>
+        <button type="button" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>A Beta mixture stays strictly inside zero and one and models skewed or bimodal verifier disagreement. Single-scalar MSE regression collapses polarized uncertainty into an uninformative midpoint.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: LIMITS AND SAFE PRODUCTION DEPLOYMENT CHECKLIST -->
+    <section id="deployment">
+      <h2>6. Verify calibration and known limits with this six-step deployment checklist</h2>
+
+      <div data-register="plain">
+        <p>SpanUQ outperforms token-entropy heuristics, sequence-level semantic entropy, and sliding-window probes on SpanUQ-Bench localization F1, Area Under the Receiver Operating Characteristic curve (AUROC), and Expected Calibration Error (ECE) while running 10x to 20x faster. Before relying on it in production, account for three hard failure boundaries:</p>
+        <ul>
+          <li><strong>Domain shift:</strong> Calibration degrades when production prompts move far from the probe's training distribution.</li>
+          <li><strong>Capacity and nesting:</strong> Answers with more claims than query capacity <code>M</code> or nested conflicting sub-clauses require post-hoc span deduplication.</li>
+          <li><strong>Unknown unknowns:</strong> A probe reads only internal hidden states. If the frozen LLM commits a confident memorization error with zero internal doubt signal, single-pass probing cannot detect it.</li>
+        </ul>
+      </div>
+
+      <div class="warning-box" data-register="ste" data-ste-type="warning">
+        <p><span class="warning-label">CAUTION:</span> Before you route live traffic through a new probe, measure calibration error on target-domain samples. Domain shift causes silent overconfidence on hallucinated spans.</p>
+      </div>
+
+      <div class="ste-proc" data-register="ste" data-ste-type="procedure">
+        <ol>
+          <li>Before you load probe weights, record the frozen LLM backbone identifier and layer indices.</li>
+          <li>Before you compute Beta NLL, clamp every evaluation soft label to [0.0001, 0.9999].</li>
+          <li>Measure ECE on a labeled sample from your target production domain.</li>
+          <li>If ECE exceeds your release threshold, stop deployment and recalibrate the probe on target-domain spans.</li>
+          <li>Check whether generated answers contain more claims than query capacity M and enable post-hoc deduplication.</li>
+          <li>Route high-stakes claims with confident memorization risk to external retrieval or human verification.</li>
+        </ol>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p class="q-prompt">Recall 2: Suppose your production probe passes ECE checks on your target domain, yet a user still receives a wrong date with a low predicted uncertainty score. What is the single-pass limit that explains this miss?</p>
+        <textarea id="recall-2" placeholder="Type your answer before revealing..."></textarea>
+        <button type="button" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>The probe detects only signals present in the frozen LLM hidden states. Confident memorization errors carry no internal uncertainty signal, so external verification is required.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // 1. Dynamic reading time estimate
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.max(1, Math.ceil(words / 180 + 0.75 * figs)) + ' min read';
+
+      // 2. Scroll progress bar & scroll-spy TOC
+      const progressFill = document.getElementById('progress-fill');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+      const sections = tocLinks
+        .map((a) => document.querySelector(a.getAttribute('href')))
+        .filter(Boolean);
+
+      const syncNav = () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        if (progressFill && docH > 0) {
+          progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+        }
+        let cur = sections[0] ? sections[0].id : '';
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 130) cur = s.id;
+        }
+        tocLinks.forEach((a) => {
+          a.classList.toggle('active', a.getAttribute('href') === '#' + cur);
+        });
+      };
+      window.addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      // 3. POE prediction echo wiring
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // 4. MC quiz handlers
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const buttons = box.querySelectorAll('[data-option]');
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('picked-correct', 'picked-wrong'));
+            const ok = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(ok ? 'picked-correct' : 'picked-wrong');
+            if (fb) {
+              fb.textContent = btn.getAttribute('data-feedback') || '';
+              fb.classList.add('visible');
+            }
+          });
+        });
+      });
+
+      // 5. Recall reveal buttons
+      document.querySelectorAll('[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) target.classList.toggle('visible');
+        });
+      });
+
+      // 6. Interactive Workbench #1: DETR Span-Query & Hungarian Matching Stepper (Step 1 boot)
+      const detrSteps = [
+        {
+          label: 'Step 1 / 4',
+          cost: 'Not matched',
+          desc: 'Raw query predictions: all 4 learnable slots attend to H and emit candidate spans. Notice Slots 1 and 4 both crowd onto "born in 1815".',
+          rows: [
+            ['Slot 1', '[1, 6] born 1815', 'Unassigned', 'n/a', 'Pending'],
+            ['Slot 2', '[8, 12] Mary Somerville', 'Unassigned', 'n/a', 'Pending'],
+            ['Slot 3', '[14, 17] and published 1852', 'Unassigned', 'n/a', 'Pending'],
+            ['Slot 4', '[2, 6] Lovelace born 1815', 'Unassigned', 'n/a', 'Duplicate candidate']
+          ]
+        },
+        {
+          label: 'Step 2 / 4',
+          cost: 'Matrix ready',
+          desc: 'Pairwise cost matrix: for every (slot, target) pair, SpanUQ scores boundary distance plus 1 - IoU. Exact overlaps produce lower cost.',
+          rows: [
+            ['Slot 1', '[1, 6]', 'Best: [1, 6] (cost 0.05)', '1.00', 'Lowest cost for G1'],
+            ['Slot 2', '[8, 12]', 'Best: [8, 12] (cost 0.08)', '1.00', 'Lowest cost for G2'],
+            ['Slot 3', '[14, 17]', 'Best: [15, 17] (cost 0.34)', '0.75', 'Lowest cost for G3'],
+            ['Slot 4', '[2, 6]', '2nd: [1, 6] (cost 0.28)', '0.83', 'Loses G1 to Slot 1']
+          ]
+        },
+        {
+          label: 'Step 3 / 4',
+          cost: '0.47 (optimal)',
+          desc: 'One-to-one Hungarian matching: each ground-truth span gets exactly one slot. Slot 4 is left unmatched and trains toward the empty class (∅).',
+          rows: [
+            ['Slot 1', '[1, 6]', 'G1: [1, 6] (u* = 0.05)', '1.00', 'Matched'],
+            ['Slot 2', '[8, 12]', 'G2: [8, 12] (u* = 0.25)', '1.00', 'Matched'],
+            ['Slot 3', '[14, 17]', 'G3: [15, 17] (u* = 0.90)', '0.75', 'Matched'],
+            ['Slot 4', '[2, 6]', 'No-span (∅)', 'n/a', 'Train to predict ∅']
+          ]
+        },
+        {
+          label: 'Step 4 / 4',
+          cost: 'Loss computed',
+          desc: 'Gradient update: Slot 3 shifts start index b3 from 14 to 15 to raise IoU from 0.75 to 1.00, while Slot 4 suppresses duplicate confidence.',
+          rows: [
+            ['Slot 1', '[1, 6]', 'G1: [1, 6]', '1.00', 'Beta NLL + rank update'],
+            ['Slot 2', '[8, 12]', 'G2: [8, 12]', '1.00', 'Beta NLL + rank update'],
+            ['Slot 3', '[15, 17]', 'G3: [15, 17]', '1.00', 'Boundary shifted +1'],
+            ['Slot 4', '∅', 'No-span (∅)', 'n/a', 'Duplicate suppressed']
+          ]
+        }
+      ];
+
+      let detrIdx = 0;
+      const renderDetr = () => {
+        const s = detrSteps[detrIdx];
+        document.getElementById('detr-step-label').textContent = s.label;
+        document.getElementById('detr-cost-val').textContent = s.cost;
+        document.getElementById('detr-desc').textContent = s.desc;
+        const tbody = document.getElementById('detr-tbody');
+        tbody.innerHTML = '';
+        s.rows.forEach((r) => {
+          const tr = document.createElement('tr');
+          r.forEach((cell) => {
+            const td = document.createElement('td');
+            td.textContent = cell;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      };
+
+      document.getElementById('step-prev').addEventListener('click', () => {
+        detrIdx = Math.max(0, detrIdx - 1);
+        renderDetr();
+      });
+      document.getElementById('step-next').addEventListener('click', () => {
+        detrIdx = Math.min(detrSteps.length - 1, detrIdx + 1);
+        renderDetr();
+      });
+      renderDetr();
+
+      // 7. Interactive Workbench #2: Dynamic Auto-Scaled Mixture of Beta Explorer
+      const logGamma = (z) => {
+        const g = 7;
+        const p = [
+          0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+          771.32342877765313, -176.61502916214059, 12.507343278686905,
+          -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+        ];
+        if (z < 0.5) {
+          return Math.log(Math.PI) - Math.log(Math.sin(Math.PI * z)) - logGamma(1 - z);
+        }
+        z -= 1;
+        let x = p[0];
+        for (let i = 1; i < g + 2; i++) x += p[i] / (z + i);
+        const t = z + g + 0.5;
+        return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+      };
+
+      const betaPdf = (u, a, b) => {
+        const uc = Math.min(1 - 1e-4, Math.max(1e-4, u));
+        const lnB = logGamma(a) + logGamma(b) - logGamma(a + b);
+        return Math.exp((a - 1) * Math.log(uc) + (b - 1) * Math.log(1 - uc) - lnB);
+      };
+
+      const niceMax = (v) => {
+        const raw = Math.max(0.5, v * 1.12);
+        const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        const norm = raw / mag;
+        if (norm <= 1.2) return 1.2 * mag;
+        if (norm <= 2) return 2 * mag;
+        if (norm <= 3) return 3 * mag;
+        if (norm <= 5) return 5 * mag;
+        if (norm <= 8) return 8 * mag;
+        return 10 * mag;
+      };
+
+      const slPi1 = document.getElementById('sl-pi1');
+      const slTarget = document.getElementById('sl-target');
+      const slA1 = document.getElementById('sl-a1');
+      const slB1 = document.getElementById('sl-b1');
+      const slA2 = document.getElementById('sl-a2');
+      const slB2 = document.getElementById('sl-b2');
+
+      const presets = {
+        certain: { pi1: 0.90, a1: 2.0, b1: 16.0, a2: 4.0, b2: 4.0, target: 0.06 },
+        skewed: { pi1: 0.70, a1: 2.2, b1: 6.0, a2: 5.0, b2: 4.0, target: 0.30 },
+        bimodal: { pi1: 0.50, a1: 4.0, b1: 16.0, a2: 16.0, b2: 4.0, target: 0.90 },
+        ushaped: { pi1: 0.50, a1: 0.6, b1: 0.6, a2: 0.6, b2: 0.6, target: 0.92 }
+      };
+
+      const renderMob = () => {
+        const pi1 = parseFloat(slPi1.value);
+        const pi2 = 1 - pi1;
+        const a1 = parseFloat(slA1.value);
+        const b1 = parseFloat(slB1.value);
+        const a2 = parseFloat(slA2.value);
+        const b2 = parseFloat(slB2.value);
+        const uStar = parseFloat(slTarget.value);
+
+        document.getElementById('val-pi1').textContent = pi1.toFixed(2);
+        document.getElementById('val-target').textContent = uStar.toFixed(2);
+        document.getElementById('val-a1').textContent = a1.toFixed(1);
+        document.getElementById('val-b1').textContent = b1.toFixed(1);
+        document.getElementById('val-a2').textContent = a2.toFixed(1);
+        document.getElementById('val-b2').textContent = b2.toFixed(1);
+
+        const N = 120;
+        const xs = [];
+        const c1 = [];
+        const c2 = [];
+        const mix = [];
+        let peak = 0;
+
+        for (let i = 0; i <= N; i++) {
+          const u = 0.01 + (0.98 * i) / N;
+          const y1 = pi1 * betaPdf(u, a1, b1);
+          const y2 = pi2 * betaPdf(u, a2, b2);
+          const ym = y1 + y2;
+          xs.push(u);
+          c1.push(y1);
+          c2.push(y2);
+          mix.push(ym);
+          if (ym > peak) peak = ym;
+        }
+
+        const yMax = niceMax(peak);
+        const x0 = 58, x1 = 640, yTop = 20, yBot = 188;
+        const mapX = (u) => x0 + u * (x1 - x0);
+        const mapY = (y) => yBot - (Math.min(y, yMax) / yMax) * (yBot - yTop);
+
+        const toPath = (arr) =>
+          arr.map((y, i) => (i === 0 ? 'M ' : 'L ') + mapX(xs[i]).toFixed(1) + ' ' + mapY(y).toFixed(1)).join(' ');
+
+        document.getElementById('mob-comp1').setAttribute('d', toPath(c1));
+        document.getElementById('mob-comp2').setAttribute('d', toPath(c2));
+        document.getElementById('mob-mix').setAttribute('d', toPath(mix));
+
+        // Grid & Y labels
+        const grid = document.getElementById('mob-grid');
+        grid.innerHTML =
+          '<line x1="58" y1="188" x2="640" y2="188" stroke="var(--fb-border)" stroke-width="1"/>' +
+          '<line x1="58" y1="104" x2="640" y2="104" stroke="var(--fb-border)" stroke-dasharray="3 3" stroke-width="1"/>' +
+          '<line x1="58" y1="20" x2="640" y2="20" stroke="var(--fb-border)" stroke-dasharray="3 3" stroke-width="1"/>' +
+          '<line x1="58" y1="20" x2="58" y2="188" stroke="var(--fb-border)" stroke-width="1"/>';
+        document.getElementById('mob-ymax-label').textContent = yMax.toFixed(1);
+        document.getElementById('mob-ymid-label').textContent = (yMax / 2).toFixed(1);
+
+        // Target line + grouped badge
+        const tx = mapX(uStar);
+        const tLine = document.getElementById('mob-target-line');
+        tLine.setAttribute('x1', tx.toFixed(1));
+        tLine.setAttribute('x2', tx.toFixed(1));
+        const badgeCenter = Math.max(98, Math.min(600, tx));
+        document.getElementById('mob-target-badge').setAttribute('transform', 'translate(' + (badgeCenter - 582).toFixed(1) + ', 0)');
+        document.getElementById('mob-target-text').textContent = 'u* = ' + uStar.toFixed(2);
+
+        // Readouts
+        const mean = pi1 * (a1 / (a1 + b1)) + pi2 * (a2 / (a2 + b2));
+        const dens = pi1 * betaPdf(uStar, a1, b1) + pi2 * betaPdf(uStar, a2, b2);
+        const nll = -Math.log(Math.max(1e-8, dens));
+        let shape = 'Unimodal / skewed';
+        if (a1 < 1 && b1 < 1 && a2 < 1 && b2 < 1) shape = 'True U-shaped';
+        else if (a1 > 1 && b1 > 1 && a2 > 1 && b2 > 1) {
+          const m1 = (a1 - 1) / (a1 + b1 - 2);
+          const m2 = (a2 - 1) / (a2 + b2 - 2);
+          if (Math.abs(m1 - m2) > 0.25 && pi1 >= 0.15 && pi2 >= 0.15) {
+            shape = 'Interior bimodal';
+          }
+        }
+
+        document.getElementById('mob-mean-val').textContent = mean.toFixed(2);
+        document.getElementById('mob-dens-val').textContent = dens.toFixed(2);
+        document.getElementById('mob-nll-val').textContent = nll.toFixed(2);
+        document.getElementById('mob-shape-val').textContent = shape;
+      };
+
+      [slPi1, slTarget, slA1, slB1, slA2, slB2].forEach((el) => {
+        el.addEventListener('input', renderMob);
+      });
+
+      const presetBtns = document.querySelectorAll('#mob-presets button');
+      presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          presetBtns.forEach((b) => b.classList.remove('active-btn'));
+          btn.classList.add('active-btn');
+          const p = presets[btn.getAttribute('data-preset')];
+          slPi1.value = p.pi1;
+          slA1.value = p.a1;
+          slB1.value = p.b1;
+          slA2.value = p.a2;
+          slB2.value = p.b2;
+          slTarget.value = p.target;
+          renderMob();
+        });
+      });
+
+      renderMob();
+    })();
+  </script>
+</body>
+</html>

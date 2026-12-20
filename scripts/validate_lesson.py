@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Deterministic validator v6 for standalone interactive HTML lessons.
+"""Deterministic validator v7 for standalone interactive HTML lessons.
 
 Completely decoupled from personal wizard templates: validates Distill.pub /
 Ciechanowski navigable standalone HTML lessons across three depth levels
 (`low`, `medium`, `high`) with bounded source-centered prerequisite gap bridging,
 WCAG 2.2 sRGB light/dark contrast (>= 4.5:1), static-first accessible SVGs with
-5-layer painter's order (circle/rect-covered arrows & text, raw LaTeX checks),
-HiDPI canvas DPR scaling, wired scroll-spy TOC, Haladyna 4-option MC balance,
-overt recall inputs, unspoiled POE echoes, ISO 24495-1 plain language, strict
-ASD-STE100 single-action finite-verb rules, first-use acronym expansion & order,
-and JS syntax (`node --check`). Uses Python standard library only.
+5-layer painter's order (circle/rect-covered arrows & text, edge-pill node
+overlaps, pre-seeded path/polyline coordinates, raw LaTeX checks), HiDPI canvas
+DPR scaling, wired scroll-spy TOC, Haladyna 4-option MC balance, overt recall
+inputs, unspoiled POE echoes, ISO 24495-1 plain language, strict ASD-STE100
+single-action finite-verb procedures & complete-sentence definitions, document-order
+acronym expansion (including SVGs), and JS syntax (`node --check`). Uses Python
+standard library only.
 """
 
 from __future__ import annotations
@@ -179,7 +181,47 @@ ACRONYM_EXPANSIONS = {
     "RPO": r"reverse\s+post[\s-]*order",
     "DAG": r"directed\s+acyclic\s+graph",
     "BOS": r"beginning\s+of\s+sequence",
+    "SIREAD": r"snapshot\s+isolation\s+read",
+    "QK": r"query[\s-]+key",
+    "OV": r"(?:output[\s-]+value|value[\s-]+output)",
 }
+
+FINITE_DEF_VERB_SG_RE = re.compile(
+    r"\b(?:is|was|has|can|will|must|does|"
+    r"acts|adds|allows|applies|assigns|binds|blocks|bounds|builds|"
+    r"calculates|captures|causes|checks|combines|compares|computes|connects|"
+    r"contains|controls|converts|copies|counts|creates|defines|describes|"
+    r"detects|determines|divides|dominates|enables|encodes|enforces|ensures|"
+    r"equals|estimates|evaluates|executes|exists|extends|factors|finds|fixes|"
+    r"forces|forms|generates|gives|groups|grows|guards|holds|identifies|"
+    r"implements|includes|increases|indicates|inserts|keeps|labels|lies|limits|"
+    r"links|lists|locates|locks|makes|maps|marks|matches|measures|merges|"
+    r"models|modifies|moves|multiplies|occurs|operates|orders|outputs|"
+    r"overrides|pairs|passes|performs|places|points|predicts|prevents|produces|"
+    r"projects|proves|provides|pulls|pushes|raises|ranks|reaches|reads|records|"
+    r"reduces|references|reflects|rejects|relates|removes|renames|replaces|"
+    r"represents|requires|resolves|restricts|returns|routes|runs|satisfies|"
+    r"scales|scans|scores|selects|separates|sets|shifts|shows|signals|solves|"
+    r"sorts|splits|starts|states|stays|stops|stores|sums|supplies|"
+    r"supports|switches|takes|tests|tracks|transforms|translates|triggers|"
+    r"turns|updates|uses|validates|verifies|writes|yields)\b",
+    re.IGNORECASE,
+)
+
+FINITE_DEF_VERB_PL_RE = re.compile(
+    r"\b(?:are|were|have|can|will|must|do|act|add|allow|apply|assign|bind|block|"
+    r"build|calculate|capture|cause|combine|compare|compute|connect|contain|control|"
+    r"convert|copy|create|define|describe|detect|determine|divide|dominate|enable|"
+    r"encode|enforce|ensure|equal|estimate|evaluate|execute|exist|extend|factor|"
+    r"find|fix|force|form|generate|give|grow|hold|identify|implement|include|"
+    r"increase|indicate|insert|keep|lie|locate|make|measure|merge|model|modify|"
+    r"multiply|occur|operate|output|override|perform|predict|prevent|produce|"
+    r"project|prove|provide|raise|reach|reduce|reference|reflect|reject|relate|"
+    r"remove|rename|replace|represent|require|resolve|restrict|return|satisfy|"
+    r"select|separate|show|solve|stay|supply|support|take|transform|translate|"
+    r"trigger|validate|verify|yield)\b",
+    re.IGNORECASE,
+)
 
 COMPOUND_STE_ACTION_RE = re.compile(
     r"(?:,\s*or|\band)\s+"
@@ -325,6 +367,7 @@ class SvgInfo:
     title_text: str = ""
     desc_text: str = ""
     draw_counter: int = 0
+    empty_paths: int = 0
     arrow_endpoints: list[tuple[float, float, int]] = field(default_factory=list)
     circles: list[tuple[float, float, float, int, bool]] = field(default_factory=list)
     rects: list[tuple[float, float, float, float, int, bool]] = field(default_factory=list)
@@ -354,6 +397,7 @@ class LessonHTMLParser(HTMLParser):
         self.canvas_count: int = 0
         self.quizzes: list[QuizInfo] = []
         self.body_text_parts: list[str] = []
+        self.visible_with_svg_parts: list[str] = []
         self.inline_small_fonts: list[str] = []
         self.declared_depth: str = ""
         self.toc_anchor_links: list[str] = []
@@ -376,6 +420,7 @@ class LessonHTMLParser(HTMLParser):
         self._in_p = False
         self._p_buf: list[str] = []
         self._in_svg = False
+        self._in_svg_defs = False
         self._cur_svg: SvgInfo | None = None
         self._in_svg_title = False
         self._in_svg_desc = False
@@ -582,6 +627,8 @@ class LessonHTMLParser(HTMLParser):
             elif t == "desc":
                 self._cur_svg.has_desc = True
                 self._in_svg_desc = True
+            elif t == "defs":
+                self._in_svg_defs = True
             elif t == "marker":
                 self._cur_svg.has_marker_or_arrow = True
             elif t == "polygon":
@@ -621,6 +668,11 @@ class LessonHTMLParser(HTMLParser):
             elif t in ("line", "polyline", "path"):
                 self._cur_svg.draw_counter += 1
                 didx = self._cur_svg.draw_counter
+                if not self._in_svg_defs:
+                    if t == "path" and not ad.get("d", "").strip():
+                        self._cur_svg.empty_paths += 1
+                    elif t == "polyline" and not ad.get("points", "").strip():
+                        self._cur_svg.empty_paths += 1
                 if ad.get("marker-end") or ad.get("marker-start"):
                     self._cur_svg.has_marker_or_arrow = True
                 if t == "line" and ad.get("marker-end"):
@@ -700,9 +752,12 @@ class LessonHTMLParser(HTMLParser):
             self._in_ol_depth -= 1
         elif t == "svg":
             self._in_svg = False
+            self._in_svg_defs = False
             self._cur_svg = None
             self._in_svg_text = False
             self._cur_svg_text = None
+        elif t == "defs" and self._in_svg:
+            self._in_svg_defs = False
         elif t == "text" and self._in_svg and self._in_svg_text:
             if self._cur_svg is not None and self._cur_svg_text is not None:
                 self._cur_svg_text["text"] = clean_ws(self._cur_svg_text["text"])
@@ -759,11 +814,13 @@ class LessonHTMLParser(HTMLParser):
             return
         if self._in_svg_text and self._cur_svg_text is not None:
             self._cur_svg_text["text"] += data
+            self.visible_with_svg_parts.append(data)
             return
         if self._in_svg:
             return
 
         self.body_text_parts.append(data)
+        self.visible_with_svg_parts.append(data)
         if self._in_heading:
             self._heading_buf.append(data)
         if self._in_p:
@@ -800,6 +857,7 @@ def check_ste_sentences(
     atomic_li: bool = False,
     check_gerund_opener: bool = False,
     check_compound_cmd: bool = False,
+    check_finite_def: bool = False,
 ) -> tuple[int, list[dict[str, Any]]]:
     total_sentences = 0
     violations: list[dict[str, Any]] = []
@@ -822,6 +880,15 @@ def check_ste_sentences(
                 issues.append(f"word_count={wc} (max {max_words})")
             if is_passive(sent):
                 issues.append("passive_voice")
+            if check_finite_def:
+                m_def = re.match(r"^[^:]{1,70}:\s*(.+)$", sent.strip())
+                body_def = m_def.group(1).strip() if m_def else sent.strip()
+                if re.match(r"^(?:A|An|The|One|Two|Three|Any|All)\b", body_def):
+                    main_clause = re.split(r"\b(?:that|which|where|when|who|whose)\b", body_def, maxsplit=1, flags=re.IGNORECASE)[0]
+                    is_plural_start = bool(re.match(r"^(?:Two|Three|All)\b", body_def))
+                    has_verb = bool(FINITE_DEF_VERB_PL_RE.search(main_clause) or FINITE_DEF_VERB_SG_RE.search(main_clause)) if is_plural_start else bool(FINITE_DEF_VERB_SG_RE.search(main_clause))
+                    if not has_verb:
+                        issues.append("verbless_definition_fragment (use complete finite-verb sentence)")
             if check_trailing_cond:
                 tc = has_trailing_condition(sent)
                 if tc:
@@ -856,6 +923,8 @@ def check_ste_sentences(
 
 def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
     errs: list[str] = []
+    if svg.empty_paths > 0:
+        errs.append(f"SVG#{idx}: {svg.empty_paths} empty pre-JS <path>/<polyline> missing static d/points")
     for ax, ay, a_idx in svg.arrow_endpoints:
         for cx, cy, cr, _, _ in svg.circles:
             if math.hypot(cx - ax, cy - ay) <= cr * 0.7:
@@ -864,6 +933,22 @@ def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
         for rx, ry, rw, rh, r_idx, is_opaque in svg.rects:
             if is_opaque and r_idx > a_idx and (rx + 3.0 <= ax <= rx + rw - 3.0) and (ry + 3.0 <= ay <= ry + rh - 3.0):
                 errs.append(f"SVG#{idx}: later-painted <rect> at ({rx:.0f},{ry:.0f},{rw:.0f}x{rh:.0f}) covers arrow endpoint ({ax:.0f},{ay:.0f})")
+                break
+
+    # Detect Layer-4 edge-label pills (h <= 26px) partially overlapping Layer-3 node boxes (h >= 28px)
+    for rx1, ry1, rw1, rh1, idx1, op1 in svg.rects:
+        if not op1 or rh1 < 28.0:
+            continue
+        for rx2, ry2, rw2, rh2, idx2, op2 in svg.rects:
+            if not op2 or rh2 > 26.0 or idx2 <= idx1:
+                continue
+            contained = (rx2 >= rx1 - 1.0 and rx2 + rw2 <= rx1 + rw1 + 1.0 and ry2 >= ry1 - 1.0 and ry2 + rh2 <= ry1 + rh1 + 1.0)
+            if contained:
+                continue
+            ox = min(rx1 + rw1, rx2 + rw2) - max(rx1, rx2)
+            oy = min(ry1 + rh1, ry2 + rh2) - max(ry1, ry2)
+            if ox > 4.0 and oy > 2.0:
+                errs.append(f"SVG#{idx}: edge-label pill <rect> at ({rx2:.0f},{ry2:.0f}) overlaps node <rect> at ({rx1:.0f},{ry1:.0f})")
                 break
 
     boxes: list[tuple[float, float, float, float, str, int]] = []
@@ -944,6 +1029,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     css_text = "\n".join(parser.styles)
     js_text = "\n".join(parser.scripts)
     body_text = clean_ws(" ".join(parser.body_text_parts))
+    visible_with_svg = clean_ws(" ".join(parser.visible_with_svg_parts))
     total_words = count_words(body_text)
     depth = (expected_depth or parser.declared_depth or "medium").lower()
 
@@ -1048,12 +1134,12 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     premature_acronyms = []
     for acr, exp_pat in ACRONYM_EXPANSIONS.items():
         acr_re = r"\bP&L\b" if acr == "P&L" else rf"\b{re.escape(acr)}\b"
-        uses = len(re.findall(acr_re, body_text))
-        m_exp = re.search(exp_pat, body_text, re.IGNORECASE)
+        uses = len(re.findall(acr_re, visible_with_svg))
+        m_exp = re.search(exp_pat, visible_with_svg, re.IGNORECASE)
         if uses >= 2 and not m_exp:
             unexpanded_acronyms.append(acr)
         elif uses >= 1 and m_exp:
-            m_first = re.search(acr_re, body_text)
+            m_first = re.search(acr_re, visible_with_svg)
             if m_first and m_first.start() < m_exp.start() - 30:
                 premature_acronyms.append(acr)
 
@@ -1147,6 +1233,13 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
             tot, viols = check_ste_sentences(
                 items, max_words=20, procedural=False, label="ste:warning",
                 check_trailing_cond=True, check_gerund_opener=True, check_compound_cmd=True,
+            )
+            ste_desc_total += tot
+            ste_desc_violations.extend(viols)
+        elif b.ste_type == "definition":
+            tot, viols = check_ste_sentences(
+                items, max_words=25, procedural=False, label="ste:definition",
+                check_finite_def=True,
             )
             ste_desc_total += tot
             ste_desc_violations.extend(viols)
@@ -1373,7 +1466,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
 
     return {
         "file": str(path),
-        "validator_version": 6,
+        "validator_version": 7,
         "declared_depth": parser.declared_depth,
         "evaluated_depth": depth,
         "total_score": total_score,
@@ -1531,33 +1624,39 @@ def _self_test() -> None:
         assert rh["passed"] and rh["total_score"] == 100.0, f"High fixture failed: {rh['issues']} {rh['ste_violations_sample']}"
         assert rl["passed"] and rl["total_score"] == 100.0, f"Low fixture failed: {rl['issues']} {rl['ste_violations_sample']}"
 
-        # Negative fixture testing all 6 new v6 checks: rect-covered arrow, circle-covered text,
-        # raw LaTeX in SVG, dead .active CSS, canvas without DPR, premature acronym before expansion.
-        bad_v6_html = good_low_html.replace(
+        # Negative fixture testing all v6 + v7 checks: rect-covered arrow, circle-covered text,
+        # edge-pill overlapping node rect, empty pre-JS path, raw LaTeX in SVG, dead .active CSS,
+        # canvas without DPR, premature acronym (in SVG), and verbless STE definition fragment.
+        bad_v7_html = good_low_html.replace(
             "</style>",
             ".toc-bar a.active { color: var(--fb-accent); }</style>",
         ).replace(
             "<nav>",
             "<nav class='toc-bar'><a href='#p1'>DFS intro</a>",
         ).replace(
+            "The Riemann zeta function sums reciprocal powers of all positive integers.",
+            "Zeta function: A complex function that sums reciprocal powers of positive integers.",
+        ).replace(
             "You can state the problem clearly.",
-            "Depth-First Search (DFS) runs here. <canvas id='c1'></canvas>",
+            "Depth-First Search (DFS) and Span-Level Uncertainty Estimation (SLUE) run here. <canvas id='c1'></canvas>",
         ).replace(
             '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="30" y="50" font-size="14">Primes</text><text x="210" y="50" font-size="14">Zeta</text>',
-            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="120" y="75" font-size="14">H in R^{T x d}</text><rect x="180" y="50" width="60" height="40" fill="var(--fb-surface)"/><circle cx="140" cy="70" r="22" fill="var(--fb-surface)"/>',
+            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><path id="empty-curve" fill="none"/><text x="120" y="75" font-size="14">SLUE R^{T x d}</text><rect x="180" y="50" width="60" height="40" fill="var(--fb-surface)"/><rect x="220" y="60" width="60" height="20" fill="var(--fb-surface)"/><circle cx="140" cy="70" r="22" fill="var(--fb-surface)"/>',
         )
-        p_bad = Path(td) / "bad_v6.html"
-        p_bad.write_text(bad_v6_html, encoding="utf-8")
+        p_bad = Path(td) / "bad_v7.html"
+        p_bad.write_text(bad_v7_html, encoding="utf-8")
         rb = validate_file(p_bad, expected_depth="low")
         assert rb["metrics"]["dead_toc_active_css"], "Failed to catch dead .active TOC CSS"
         assert rb["metrics"]["canvas_missing_dpr"], "Failed to catch canvas missing devicePixelRatio"
         assert "DFS" in rb["metrics"]["premature_acronyms"], f"Failed to catch premature DFS: {rb['metrics']}"
-        assert rb["metrics"]["svg_geom_error_count"] >= 3, f"Failed to catch rect-arrow + circle-text + raw LaTeX: {rb['issues']}"
-    print("validate_lesson.py v6 self-test passed (high + low + 6 v6 regression traps).")
+        assert "SLUE" in rb["metrics"]["premature_acronyms"], f"Failed to catch premature SVG SLUE: {rb['metrics']}"
+        assert rb["metrics"]["svg_geom_error_count"] >= 5, f"Failed to catch all 5 SVG v6/v7 errors: {rb['issues']}"
+        assert any("verbless_definition_fragment" in str(v["issues"]) for v in rb["ste_violations_sample"]), f"Failed to catch verbless definition: {rb['ste_violations_sample']}"
+    print("validate_lesson.py v7 self-test passed (high + low + 10 v6/v7 regression traps).")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v6, decoupled 3-depth).")
+    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v7, decoupled 3-depth).")
     ap.add_argument("files", nargs="*", help="HTML files to validate")
     ap.add_argument("--depth", choices=["low", "medium", "high"], help="Expected depth level")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")

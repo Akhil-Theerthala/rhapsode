@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Converting a Control-Flow Graph to Static Single Assignment Form</title>
+  <style>
+    body {
+      /* Compilers / Systems Architecture WCAG-verified palette (body only) */
+      --fb-bg: #faf8f5;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f2efe9;
+      --fb-fg: #1b1d22;
+      --fb-muted: #4f5662;
+      --fb-border: #d5d0c8;
+      --fb-accent: #1d4e89;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9a3412;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #166534;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #12151a;
+        --fb-surface: #1a1f26;
+        --fb-surface-alt: #222832;
+        --fb-fg: #e8edf4;
+        --fb-muted: #9aa6b4;
+        --fb-border: #2f3844;
+        --fb-accent: #7cb2f4;
+        --fb-on-accent: #091424;
+        --fb-warn: #f59b6d;
+        --fb-on-warn: #240d04;
+        --fb-ok: #6fd896;
+        --fb-on-ok: #081c10;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    h1, h2, h3 {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.28;
+      letter-spacing: -0.02em;
+      color: var(--foreground, var(--fb-fg));
+    }
+    h1 { font-size: clamp(1.55rem, 3.2vw, 2.2rem); margin: 8px 0 14px; }
+    h2 { font-size: clamp(1.2rem, 2.2vw, 1.48rem); margin: 0 0 14px; }
+    h3 { font-size: 1.02rem; margin: 22px 0 8px; }
+    code, pre, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    code {
+      background: var(--fb-surface-alt);
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-border);
+    }
+    pre {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      line-height: 1.5;
+      margin: 14px 0;
+    }
+    .progress-track {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      z-index: 40;
+      pointer-events: none;
+    }
+    .progress-fill { height: 100%; width: 0%; background: var(--fb-accent); }
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: center;
+      justify-content: center;
+    }
+    .toc-bar a {
+      color: var(--fb-muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding-bottom: 2px;
+      border-bottom: 2px solid transparent;
+    }
+    .toc-bar a:hover, .toc-bar a.active {
+      color: var(--fb-accent);
+      border-bottom-color: var(--fb-accent);
+    }
+    .lesson-article {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 20px 72px;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-bottom: 6px;
+    }
+    .depth-badge {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .lead {
+      font-size: 1.05rem;
+      color: var(--fb-muted);
+      margin: 0 0 8px;
+    }
+    section {
+      padding: 30px 0;
+      border-top: 1px solid var(--fb-border);
+    }
+    section:first-of-type {
+      border-top: none;
+      padding-top: 10px;
+    }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    .bridge-card {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-ok);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      border-radius: 0 4px 4px 0;
+      padding: 14px 18px;
+      margin: 18px 0;
+    }
+    .bridge-label {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fb-ok);
+      margin-bottom: 6px;
+    }
+    .def-box {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-accent);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+    .def-box p:last-child { margin-bottom: 0; }
+    .warning-box {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-warn);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+    .warning-box strong { color: var(--fb-warn); }
+    .warning-box p:last-child { margin-bottom: 0; }
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 12px 16px;
+      margin: 16px 0;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 15px;
+      overflow-x: auto;
+    }
+    .eq-note {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin: -10px 0 16px;
+      padding-left: 4px;
+    }
+    .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+    .subgoal-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    .subgoal-title {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin: 10px 0 4px;
+    }
+    .subgoal-title:first-child { margin-top: 0; }
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+    .poe-echo p:last-child { margin-bottom: 0; }
+    .worked-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 14px 18px;
+      margin: 18px 0;
+    }
+    .worked-box h3 { margin-top: 0; color: var(--fb-accent); }
+    figure {
+      margin: 20px 0;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    figcaption {
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 14px;
+      background: var(--fb-surface);
+    }
+    .table-wrap { overflow-x: auto; }
+    th, td {
+      border: 1px solid var(--fb-border);
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--fb-surface-alt);
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+    }
+    .lab-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-top: 3px solid var(--fb-accent);
+      border-radius: 5px;
+      padding: 16px;
+      margin: 20px 0;
+    }
+    .lab-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .lab-title {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--fb-accent);
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface-alt);
+      color: var(--foreground, var(--fb-fg));
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--fb-accent); }
+    button.is-active, button.primary-btn {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+    button.warn-active {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+    button.ok-active {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .lab-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+    @media (max-width: 680px) {
+      .lab-grid { grid-template-columns: 1fr; }
+    }
+    .readout-card {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    .readout-card .kv {
+      margin: 4px 0;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .pill-ok { background: var(--fb-ok); color: var(--fb-on-ok); }
+    .pill-warn { background: var(--fb-warn); color: var(--fb-on-warn); }
+    .pill-accent { background: var(--fb-accent); color: var(--fb-on-accent); }
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 16px;
+      margin: 22px 0;
+    }
+    .checkpoint > p:first-child { font-weight: 600; margin-bottom: 10px; }
+    .checkpoint textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+      margin-bottom: 8px;
+    }
+    .checkpoint [data-option] {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin: 6px 0;
+      padding: 8px 12px;
+      font-weight: 400;
+      font-size: 14px;
+    }
+    .checkpoint [data-option].opt-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+      font-weight: 600;
+    }
+    .checkpoint [data-option].opt-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+    .feedback-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      font-size: 14px;
+      display: none;
+    }
+    .feedback-box.is-visible { display: block; }
+    .feedback-box p { margin: 0; }
+    .ste-proc {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      padding: 14px 18px;
+      margin: 14px 0;
+    }
+    .ste-proc ol { margin-bottom: 0; }
+    .ste-proc li { margin-bottom: 8px; }
+    details {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 8px 14px;
+      margin: 14px 0;
+    }
+    summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+    .stack-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      min-height: 30px;
+    }
+    .stack-cell {
+      padding: 2px 8px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-accent);
+      background: var(--fb-surface);
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fb-accent);
+    }
+    .stack-cell.top {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+    }
+    .code-line {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+    .code-line.active-block {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-depth="high">
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. The problem</a>
+    <a href="#foundations">2. Graph foundations</a>
+    <a href="#dominance">3. Dominance</a>
+    <a href="#frontiers">4. Frontiers</a>
+    <a href="#placement">5. Minimal placement</a>
+    <a href="#renaming">6. Renaming</a>
+    <a href="#verification">7. Verification</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header>
+      <div class="meta-row">
+        <span class="depth-badge">High depth</span>
+        <span id="read-time">18 min read</span>
+        <span>Compiler Design · Cytron et al. (1991)</span>
+      </div>
+      <h1>How Cytron's algorithm builds minimal Static Single Assignment form</h1>
+      <p class="lead">From mutable variables in a Control-Flow Graph to dominator trees, dominance frontiers, minimal merge placement, renaming, and compiler-pass verification.</p>
+    </header>
+
+    <!-- SECTION 1 -->
+    <section id="problem">
+      <h2>1. Reassigning variables hides which value reaches each use</h2>
+      <div data-register="plain">
+        <p>Inside an optimizing compiler, program instructions live in a Control-Flow Graph (CFG): straight-line chunks of code called basic blocks connected by directed jump edges. In an ordinary Intermediate Representation (IR), a single variable name such as <code>x</code> can be overwritten in multiple blocks along branches and loops.</p>
+        <p>When a compiler runs constant propagation or dead-code elimination, it must know which assignment produced the value read by each instruction. Without extra structure, a compiler must trace many paths through the CFG to link every assignment to every use.</p>
+        <p>Static Single Assignment (SSA) form solves this problem by giving every static assignment its own unique name, such as <code>x₁</code>, <code>x₂</code>, and <code>x₃</code>. Each version is defined exactly once in the program text, so every use points straight back to its single defining instruction.</p>
+        <p>A new problem appears wherever two control paths merge. Suppose block <code>B0</code> sets <code>x₁ = 0</code>, while block <code>B3</code> inside an <code>if</code> branch sets <code>x₃ = x₂ + 1</code>. When execution reaches a later block where both branches meet, the compiler needs a pseudo-instruction called a phi-function (<code>φ</code>) to select the version arriving along the edge actually taken.</p>
+        <p>The naive fix inserts a <code>φ</code>-function for every variable at every merge block in the CFG. On a large program with hundreds of variables and branches, that naive strategy creates huge numbers of useless <code>φ</code>-functions that never merge distinct values. Cytron's algorithm places only the minimal set of <code>φ</code>-functions required by the CFG shape.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 740 310" role="img" aria-labelledby="cfg-t cfg-d">
+          <title id="cfg-t">Running eight-block Control-Flow Graph with nested branch inside a loop</title>
+          <desc id="cfg-d">Directed graph from entry block B0 through loop header B1, branch B2, arms B3 and B4, inner merge B5, latch B6, and exit B7. Edges connect B6 back to B1 and exit to B7.</desc>
+          <defs>
+            <marker id="cfg-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-muted)"/>
+            </marker>
+            <marker id="cfg-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: subtle loop frame -->
+          <rect x="135" y="18" width="465" height="274" rx="8" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-dasharray="5 4"/>
+          <text x="150" y="38" font-size="12" fill="var(--fb-muted)">Loop body (B1–B6)</text>
+
+          <!-- Layer 2: edges terminating at node outer perimeters -->
+          <!-- B0 -> B1 -->
+          <line x1="106" y1="155" x2="152" y2="155" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B1 -> B2 -->
+          <line x1="234" y1="155" x2="274" y2="155" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B1 -> B7 (top bypass) -->
+          <path d="M 193 128 L 193 52 L 664 52 L 664 128" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B2 -> B3 -->
+          <path d="M 352 140 L 386 105" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B2 -> B4 -->
+          <path d="M 352 170 L 386 205" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B3 -> B5 -->
+          <path d="M 466 105 L 494 140" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B4 -> B5 -->
+          <path d="M 466 205 L 494 170" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B5 -> B6 -->
+          <line x1="534" y1="182" x2="534" y2="218" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+          <!-- B6 -> B1 (back-edge) -->
+          <path d="M 494 248 L 193 248 L 193 182" fill="none" stroke="var(--fb-warn)" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#cfg-arr-warn)"/>
+          <!-- B6 -> B7 -->
+          <path d="M 574 246 L 664 246 L 664 182" fill="none" stroke="var(--fb-muted)" stroke-width="2" marker-end="url(#cfg-arr)"/>
+
+          <!-- Layer 3: node rectangles -->
+          <rect x="26" y="128" width="80" height="54" rx="5" fill="var(--fb-accent)"/>
+          <rect x="152" y="128" width="82" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <rect x="274" y="128" width="78" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="386" y="74" width="80" height="54" rx="5" fill="var(--fb-ok)"/>
+          <rect x="386" y="182" width="80" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="494" y="128" width="80" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <rect x="494" y="218" width="80" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="624" y="128" width="80" height="54" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+
+          <!-- Layer 4: edge label pills -->
+          <rect x="392" y="42" width="78" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="431" y="56" text-anchor="middle" font-size="12" fill="var(--fb-muted)">loop exit</text>
+          <rect x="282" y="238" width="90" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-warn)"/>
+          <text x="327" y="252" text-anchor="middle" font-size="12" fill="var(--fb-warn)">back-edge</text>
+
+          <!-- Layer 5: node text -->
+          <text x="66" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-accent)">B0</text>
+          <text x="66" y="168" text-anchor="middle" font-size="12" fill="var(--fb-on-accent)">x = 0</text>
+          <text x="193" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B1</text>
+          <text x="193" y="168" text-anchor="middle" font-size="12" fill="var(--fb-muted)">header</text>
+          <text x="313" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B2</text>
+          <text x="313" y="168" text-anchor="middle" font-size="12" fill="var(--fb-muted)">if c2</text>
+          <text x="426" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-ok)">B3</text>
+          <text x="426" y="114" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">x = x + 1</text>
+          <text x="426" y="204" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B4</text>
+          <text x="426" y="222" text-anchor="middle" font-size="12" fill="var(--fb-muted)">use(x)</text>
+          <text x="534" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B5</text>
+          <text x="534" y="168" text-anchor="middle" font-size="12" fill="var(--fb-muted)">print(x)</text>
+          <text x="534" y="240" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B6</text>
+          <text x="534" y="258" text-anchor="middle" font-size="12" fill="var(--fb-muted)">latch</text>
+          <text x="664" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B7</text>
+          <text x="664" y="168" text-anchor="middle" font-size="12" fill="var(--fb-muted)">return x</text>
+        </svg>
+        <figcaption>Figure 1. Anchor CFG used throughout this lesson. Variable <code>x</code> is assigned only in <code>B0</code> (entry) and <code>B3</code> (one branch inside the loop). Blocks <code>B1</code>, <code>B5</code>, and <code>B7</code> have two incoming edges.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <p>Predict before continuing: In Figure 1, <code>x</code> is defined only in <code>B0</code> and <code>B3</code>. Once we place a merge selector <code>φ</code> at the inner merge block <code>B5</code>, are we done, or do any other merge blocks (<code>B1</code> or <code>B7</code>) also need a <code>φ</code>-function for <code>x</code>? State your reason in one sentence.</p>
+        <textarea id="pred-input" placeholder="Write your prediction here..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="foundations">
+      <h2>2. Three graph building blocks unlock Cytron's algorithm</h2>
+      <div data-register="plain">
+        <p>Before computing dominance or placing <code>φ</code>-functions, we need three compact graph ideas. Each bridge below exists because a specific step in Cytron's algorithm fails without it.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Dominator fixed-point equation and join-node frontier traversal" data-register="plain">
+        <div class="bridge-label">Prerequisite bridge 1 · Unlocks: dominator fixed-point &amp; join-node traversal</div>
+        <p>A CFG has a unique entry node <code>B0</code> with no incoming edges. A node <code>n</code> is reachable if there exists a directed path from <code>B0</code> to <code>n</code>. Dead blocks with no path from <code>B0</code> break fixed-point intersections, so compilers prune unreachable blocks first.</p>
+        <p>A node <code>j</code> is a join node if it has two or more incoming edges (<code>|pred(j)| ≥ 2</code>). In Figure 1, the join nodes are <code>B1</code> (from <code>B0</code>, <code>B6</code>), <code>B5</code> (from <code>B3</code>, <code>B4</code>), and <code>B7</code> (from <code>B1</code>, <code>B6</code>). Only join nodes can ever require a <code>φ</code>-function.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Immediate dominator idom(n) and the dominator tree" data-register="plain">
+        <div class="bridge-label">Prerequisite bridge 2 · Unlocks: immediate dominator &amp; dominator tree</div>
+        <p>Suppose every path from <code>B0</code> to <code>n</code> passes through both <code>a</code> and <code>b</code>. Because no path can bypass either node, one of them must always come before the other on every path from <code>B0</code> to <code>n</code>.</p>
+        <p>That ordering property means every reachable node except <code>B0</code> has one unique closest ancestor among the nodes forced before it. Linking each node to that unique parent turns a cyclic CFG into a loop-free tree.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Dominator-tree variable renaming with Stack[v]" data-register="plain">
+        <div class="bridge-label">Prerequisite bridge 3 · Unlocks: dominator-tree variable renaming</div>
+        <p>A Depth-First Search (DFS) preorder walk visits a tree node first, then explores each child's entire subtree before moving to the next sibling. Pairing that walk with a last-in, first-out stack lets us push state when entering a node and pop it on exit.</p>
+        <p>Because siblings never overlap in active time on the stack, a definition created inside one branch automatically disappears before the walk enters the sibling branch.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Basic block:</strong> A maximal straight-line sequence of instructions with one entry point at the start and one exit branch at the end.</p>
+        <p><strong>Join node:</strong> A basic block in a CFG that has two or more distinct predecessor edges.</p>
+        <p><strong>Phi-function (φ):</strong> A merge instruction at block entry that selects one variable version based on the predecessor edge executed.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="dominance">
+      <h2>3. The dominator tree records which blocks must execute first</h2>
+      <div data-register="plain">
+        <p>To know whether a variable version written in block <code>d</code> is guaranteed to exist when execution enters block <code>n</code>, we ask a path question: can any path from <code>B0</code> reach <code>n</code> while skipping <code>d</code>? If every path from <code>B0</code> to <code>n</code> passes through <code>d</code>, then <code>d</code> dominates <code>n</code>.</p>
+        <p>Every node dominates itself, so <code>n ∈ Dom(n)</code>. Strict dominance removes self-containment: <code>d</code> strictly dominates <code>n</code> when <code>d ∈ Dom(n)</code> and <code>d ≠ n</code>. Among all strict dominators of <code>n</code>, the unique one closest to <code>n</code> is its immediate dominator, written <code>idom(n)</code>.</p>
+        <p><strong>Design rationale (what breaks if you remove it):</strong> Without the dominator tree, finding merge boundaries requires testing all node pairs repeatedly, and renaming cannot visit every definition before its uses in one linear pass.</p>
+      </div>
+
+      <div class="eq-box">
+        <span class="eq-token-accent">Dom(B0)</span> = {B0} &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="eq-token-accent">Dom(n)</span> = {n} ∪ ⋂<sub>p ∈ pred(n)</sub> <span class="eq-token-ok">Dom(p)</span>
+      </div>
+      <p class="eq-note" data-register="plain">Scope guard: This fixed-point equation assumes all nodes in the graph are reachable from <code>B0</code> and uses the universal set <code>V</code> as the initial guess for every <code>n ≠ B0</code>. For unreachable nodes, the intersection stays undefined or vacuously equals <code>V</code>.</p>
+
+      <div class="subgoal-box" data-register="plain">
+        <div class="subgoal-title">Subgoal 1: Initialize dominator sets</div>
+        <p>Set <code>Dom(B0) = {B0}</code>. Set <code>Dom(n) = V</code> (all blocks) for every other reachable block <code>n</code>.</p>
+        <div class="subgoal-title">Subgoal 2: Iterate intersection to a fixed point</div>
+        <p>Repeat until no set changes: for each <code>n ≠ B0</code>, compute the intersection of <code>Dom(p)</code> over all predecessors <code>p ∈ pred(n)</code>, then add <code>n</code> itself. Processing blocks in reverse postorder converges quickly on loops.</p>
+        <div class="subgoal-title">Subgoal 3: Extract immediate dominators</div>
+        <p>For each <code>n ≠ B0</code>, pick the unique node <code>d ∈ Dom(n) \ {n}</code> that is dominated by every other strict dominator of <code>n</code>. That node is <code>idom(n)</code>, and edge <code>idom(n) → n</code> forms the dominator tree.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 700 260" role="img" aria-labelledby="dom-t dom-d">
+          <title id="dom-t">Dominator tree derived from the eight-block CFG</title>
+          <desc id="dom-d">Root B0 links to B1. B1 links to B2 and B7. B2 links to B3, B4, and B5. B5 links to B6.</desc>
+          <defs>
+            <marker id="dom-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <!-- Layer 2: tree edges terminating at box outer edges -->
+          <line x1="120" y1="62" x2="210" y2="62" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B1 -> B2 -->
+          <path d="M 290 62 L 368 62" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B1 -> B7 -->
+          <path d="M 250 86 L 250 184 L 288 184" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B2 -> B3 -->
+          <path d="M 448 52 L 502 42" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B2 -> B4 -->
+          <path d="M 448 68 L 502 110" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B2 -> B5 -->
+          <path d="M 412 86 L 412 184 L 502 184" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+          <!-- B5 -> B6 -->
+          <line x1="582" y1="184" x2="614" y2="184" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#dom-arr)"/>
+
+          <!-- Layer 3: node boxes -->
+          <rect x="40" y="38" width="80" height="48" rx="5" fill="var(--fb-accent)"/>
+          <rect x="210" y="38" width="80" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <rect x="368" y="38" width="80" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="288" y="160" width="80" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="502" y="18" width="80" height="48" rx="5" fill="var(--fb-ok)"/>
+          <rect x="502" y="86" width="80" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="502" y="160" width="80" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <rect x="614" y="160" width="72" height="48" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+
+          <!-- Layer 5: labels -->
+          <text x="80" y="67" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-accent)">B0</text>
+          <text x="250" y="67" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B1</text>
+          <text x="408" y="67" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B2</text>
+          <text x="328" y="189" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B7</text>
+          <text x="542" y="47" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-ok)">B3</text>
+          <text x="542" y="115" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B4</text>
+          <text x="542" y="189" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B5</text>
+          <text x="650" y="189" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B6</text>
+
+          <text x="40" y="242" font-size="12" fill="var(--fb-muted)">Notice that B5 is a child of B2 (not B3 or B4), because paths enter B5 via either B3 or B4.</text>
+        </svg>
+        <figcaption>Figure 2. Dominator tree for the anchor CFG. Every edge points from <code>idom(n)</code> to <code>n</code>. Notice that <code>B5</code> hangs directly from <code>B2</code>, while <code>B7</code> hangs directly from <code>B1</code>.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>Consider a diamond CFG where <code>A</code> branches to <code>B</code> and <code>C</code>, both merge at <code>D</code>, and <code>D</code> jumps to <code>E</code>. Which node is <code>idom(D)</code>?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Node B only dominates paths taking the left branch into D.">Node B, the left predecessor of merge block D</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Node C only dominates paths taking the right branch into D.">Node C, the right predecessor of merge block D</button>
+        <button type="button" data-option="c" data-correct="true" data-feedback="Correct. Every path to D passes through A, while B and C can each be bypassed.">Node A, the unique closest dominator of both paths</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Node E comes after D and cannot dominate an earlier block.">Node E, the immediate successor leaving merge block D</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="frontiers">
+      <h2>4. Dominance frontiers pinpoint where control stops guaranteeing a definition</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Adding a <code>φ</code>-function at <code>B5</code> is not enough. Because <code>B5</code> sits inside the loop and can reach both the loop header <code>B1</code> and the exit <code>B7</code>, both <code>B1</code> and <code>B7</code> also need a <code>φ</code>-function for <code>x</code>.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>Suppose block <code>X</code> assigns a new value to <code>x</code>. Anywhere <code>X</code> strictly dominates, that assignment is guaranteed to have run. Where is the very first block where <code>X</code> no longer has that guarantee? It is a block <code>Y</code> that can be reached from <code>X</code> in one step (or from a block dominated by <code>X</code>), while another path into <code>Y</code> bypasses <code>X</code>.</p>
+        <p>That boundary set is the dominance frontier <code>DF(X)</code>. Every node <code>Y ∈ DF(X)</code> is the exact place where a value defined in <code>X</code> meets a competing value from another path, so <code>Y</code> needs a <code>φ</code>-function.</p>
+        <p><strong>Design rationale (what breaks if you remove it):</strong> Without <code>DF(X)</code>, a compiler must either place <code>φ</code>-functions at every join node (bloating the IR) or risk missing a merge point where a branch escapes into a loop or exit block.</p>
+      </div>
+
+      <div class="eq-box">
+        <span class="eq-token-warn">DF(X)</span> = { Y ∈ V &nbsp;|&nbsp; ∃p ∈ pred(Y) such that
+        <span class="eq-token-ok">X dom p</span> &nbsp;and&nbsp; ¬(<span class="eq-token-accent">X sdom Y</span>) }
+      </div>
+      <p class="eq-note" data-register="plain">Scope guard: Note the strict dominance symbol <code>sdom</code> (<code>X dom Y</code> and <code>X ≠ Y</code>). Allowing <code>X = Y</code> prevents a loop header such as <code>B1</code> from appearing in its own frontier <code>DF(B1)</code>, which would miss loop-carried <code>φ</code>-functions.</p>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Dominance frontier DF(X):</strong> The set of all blocks <code>Y</code> such that <code>X</code> dominates a predecessor of <code>Y</code> but does not strictly dominate <code>Y</code>.</p>
+      </div>
+
+      <div class="subgoal-box" data-register="plain">
+        <div class="subgoal-title">Subgoal 1: Visit only join nodes</div>
+        <p>Loop over every CFG block <code>j</code> with <code>|pred(j)| ≥ 2</code>. Non-join nodes have only one predecessor, so they never belong to any dominance frontier.</p>
+        <div class="subgoal-title">Subgoal 2: Walk upward from each predecessor</div>
+        <p>For each predecessor <code>p ∈ pred(j)</code>, initialize <code>runner = p</code>. While <code>runner ≠ idom(j)</code>, add <code>j</code> to <code>DF(runner)</code>.</p>
+        <div class="subgoal-title">Subgoal 3: Advance along the dominator tree</div>
+        <p>Update <code>runner = idom(runner)</code> and repeat until <code>runner</code> hits <code>idom(j)</code>. Stopping at <code>idom(j)</code> excludes every strict dominator of <code>j</code>.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 740 245" role="img" aria-labelledby="df-t df-d">
+          <title id="df-t">Dominance frontier arcs from B3 and B5 in the anchor CFG</title>
+          <desc id="df-d">Solid dominator tree backbone from B0 to B7 with dashed warning-colored frontier arcs showing B3 to B5, and B5 to B1 and B7.</desc>
+          <defs>
+            <marker id="df-arr-dom" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="df-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Layer 2: Dominator edges -->
+          <line x1="90" y1="125" x2="150" y2="125" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <line x1="218" y1="125" x2="278" y2="125" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <path d="M 184 148 L 184 198 L 620 198 L 620 148" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <path d="M 346 112 L 392 80" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <path d="M 346 138 L 392 162" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <line x1="346" y1="125" x2="492" y2="125" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#df-arr-dom)"/>
+          <!-- Layer 2b: Dominance frontier arcs -->
+          <path d="M 460 80 L 492 108" fill="none" stroke="var(--fb-warn)" stroke-width="2.2" stroke-dasharray="6 3" marker-end="url(#df-arr-warn)"/>
+          <path d="M 526 102 C 526 24, 184 24, 184 102" fill="none" stroke="var(--fb-warn)" stroke-width="2.2" stroke-dasharray="6 3" marker-end="url(#df-arr-warn)"/>
+          <path d="M 560 125 L 586 125" fill="none" stroke="var(--fb-warn)" stroke-width="2.2" stroke-dasharray="6 3" marker-end="url(#df-arr-warn)"/>
+
+          <!-- Layer 3: nodes -->
+          <rect x="22" y="102" width="68" height="46" rx="5" fill="var(--fb-accent)"/>
+          <rect x="150" y="102" width="68" height="46" rx="5" fill="var(--fb-surface)" stroke="var(--fb-warn)" stroke-width="2.5"/>
+          <rect x="278" y="102" width="68" height="46" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="392" y="54" width="68" height="44" rx="5" fill="var(--fb-ok)"/>
+          <rect x="392" y="144" width="68" height="42" rx="5" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="2"/>
+          <rect x="492" y="102" width="68" height="46" rx="5" fill="var(--fb-surface)" stroke="var(--fb-warn)" stroke-width="2.5"/>
+          <rect x="586" y="102" width="68" height="46" rx="5" fill="var(--fb-surface)" stroke="var(--fb-warn)" stroke-width="2.5"/>
+
+          <!-- Layer 4: edge pill labels -->
+          <rect x="295" y="28" width="136" height="22" rx="3" fill="var(--fb-surface)" stroke="var(--fb-warn)"/>
+          <text x="363" y="43" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-warn)">B1 ∈ DF(B5)</text>
+          <rect x="438" y="64" width="90" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-warn)"/>
+          <text x="483" y="78" text-anchor="middle" font-size="12" fill="var(--fb-warn)">DF(B3)</text>
+
+          <!-- Layer 5: node labels -->
+          <text x="56" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-accent)">B0</text>
+          <text x="184" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B1 (φ)</text>
+          <text x="312" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B2</text>
+          <text x="426" y="81" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-ok)">B3</text>
+          <text x="426" y="170" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B4</text>
+          <text x="526" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B5 (φ)</text>
+          <text x="620" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">B7 (φ)</text>
+        </svg>
+        <figcaption>Figure 3. Solid edges show immediate dominators (<code>idom</code>); dashed arcs show how <code>DF(B3) = {B5}</code> triggers a second hop through <code>DF(B5) = {B1, B7}</code>. Block <code>B6</code> is omitted for clarity.</figcaption>
+      </figure>
+
+      <div class="lab-panel" id="lab-dom">
+        <div class="lab-header">
+          <span class="lab-title">Micro-lab 1 · Dominance &amp; Frontier Inspector (Figure 1)</span>
+          <span class="mono" style="font-size:12px;color:var(--fb-muted)">Select any block to inspect its sets</span>
+        </div>
+        <div class="btn-row" id="dom-btn-row"></div>
+        <div class="lab-grid">
+          <div class="readout-card">
+            <div class="kv"><strong>Selected block:</strong> <span id="dom-sel">B0</span></div>
+            <div class="kv"><strong>Dom(n):</strong> <span id="dom-set"></span></div>
+            <div class="kv"><strong>idom(n):</strong> <span id="dom-idom"></span></div>
+            <div class="kv"><strong>Tree children:</strong> <span id="dom-children"></span></div>
+          </div>
+          <div class="readout-card">
+            <div class="kv"><strong>Join-node preds:</strong> <span id="dom-preds"></span></div>
+            <div class="kv"><strong>DF(n):</strong> <span id="dom-df" class="eq-token-warn"></span></div>
+            <p id="dom-why" style="font-size:13px;margin:8px 0 0;color:var(--fb-muted);"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Block n</th><th>pred(n)</th><th>Dom(n)</th><th>idom(n)</th><th>DF(n)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>B0</code></td><td>∅</td><td>{B0}</td><td>none</td><td>∅</td></tr>
+            <tr><td><code>B1</code></td><td>{B0, B6}</td><td>{B0, B1}</td><td>B0</td><td>{B1}</td></tr>
+            <tr><td><code>B2</code></td><td>{B1}</td><td>{B0, B1, B2}</td><td>B1</td><td>{B1, B7}</td></tr>
+            <tr><td><code>B3</code></td><td>{B2}</td><td>{B0, B1, B2, B3}</td><td>B2</td><td>{B5}</td></tr>
+            <tr><td><code>B4</code></td><td>{B2}</td><td>{B0, B1, B2, B4}</td><td>B2</td><td>{B5}</td></tr>
+            <tr><td><code>B5</code></td><td>{B3, B4}</td><td>{B0, B1, B2, B5}</td><td>B2</td><td>{B1, B7}</td></tr>
+            <tr><td><code>B6</code></td><td>{B5}</td><td>{B0, B1, B2, B5, B6}</td><td>B5</td><td>{B1, B7}</td></tr>
+            <tr><td><code>B7</code></td><td>{B1, B6}</td><td>{B0, B1, B7}</td><td>B1</td><td>∅</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>In Figure 1, why is loop header <code>B1</code> inside its own dominance frontier <code>DF(B1)</code>?</p>
+        <button type="button" data-option="a" data-correct="true" data-feedback="Correct. B1 dominates predecessor B6 and does not strictly dominate itself, so B1 belongs to DF(B1).">B1 dominates predecessor B6 but does not strictly dominate B1</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. B0 is the entry node, not a loop back-edge predecessor dominated by B1.">Entry node B0 dominates B1 and executes before every loop</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Join nodes are included because of predecessor dominance, not because they branch out.">B1 has two outgoing edges to blocks B2 and B7</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. B1 dominates B2 and B7, which is why B2 and B7 are not in DF(B1).">B1 fails to dominate its own immediate successor block B2</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="placement">
+      <h2>5. Iterated dominance frontiers catch chained merges caused by new φ-functions</h2>
+      <div data-register="plain">
+        <p>Inserting a <code>φ</code>-function for variable <code>x</code> at block <code>B5</code> creates a brand-new assignment to <code>x</code> inside <code>B5</code>. That new assignment can itself flow to downstream join nodes where other paths bypass <code>B5</code>.</p>
+        <p>Therefore, stopping after a single pass of <code>DF(S)</code> misses required <code>φ</code>-functions. Cytron's algorithm takes the iterated dominance frontier <code>DF⁺(S)</code>, repeating the frontier union until no new block appears.</p>
+      </div>
+
+      <div class="eq-box">
+        <span class="eq-token-accent">DF₁(S)</span> = DF(S) &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="eq-token-ok">DFᵢ₊₁(S)</span> = DF(S ∪ DFᵢ(S)) &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="eq-token-warn">DF⁺(S)</span> = lim<sub>i→∞</sub> DFᵢ(S)
+      </div>
+      <p class="eq-note" data-register="plain">Scope guard: Cytron's <code>DF⁺(Defs(v))</code> yields <strong>minimal SSA</strong> (every placed <code>φ</code> is needed on at least one path even if <code>v</code> is later dead). Adding a liveness test drops dead <code>φ</code>-functions to produce <strong>pruned SSA</strong>. In our anchor CFG, <code>return x</code> in <code>B7</code> keeps <code>x</code> live at <code>B1</code>, <code>B5</code>, and <code>B7</code>.</p>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <h3>Worked worklist trace: S = Defs(x) = {B0, B3}</h3>
+        <p>Initialize <code>Worklist = [B0, B3]</code>, <code>HasPhi = ∅</code>, <code>InWork = {B0, B3}</code>. Notice how each popped block uses the exact <code>DF(n)</code> table from Section 4:</p>
+        <ol>
+          <li>Pop <code>B0</code>. <code>DF(B0) = ∅</code>. Nothing added.</li>
+          <li>Pop <code>B3</code>. <code>DF(B3) = {B5}</code>. Place <code>φ</code> in <code>B5</code> (<code>HasPhi = {B5}</code>). Because <code>B5 ∉ InWork</code>, push <code>B5</code> to <code>Worklist</code>.</li>
+          <li>Pop <code>B5</code>. <code>DF(B5) = {B1, B7}</code>. Place <code>φ</code> in <code>B1</code> and <code>B7</code> (<code>HasPhi = {B1, B5, B7}</code>). Push <code>B1</code> and <code>B7</code> to <code>Worklist</code>.</li>
+          <li>Pop <code>B1</code>. <code>DF(B1) = {B1}</code>. <code>B1</code> is already in <code>HasPhi</code>, so skip.</li>
+          <li>Pop <code>B7</code>. <code>DF(B7) = ∅</code>. Worklist is empty; stop.</li>
+        </ol>
+        <p>Result: <code>DF⁺({B0, B3}) = {B1, B5, B7}</code>. Every <code>φ</code>-function is added exactly once in linear time with respect to the frontier size.</p>
+      </div>
+
+      <div class="lab-panel" id="lab-ablation">
+        <div class="lab-header">
+          <span class="lab-title">Micro-lab 2 · Iterated DF⁺ &amp; Bug-Injection Ablation Lab</span>
+          <span id="abl-status" class="status-pill pill-ok">Exact minimal SSA</span>
+        </div>
+        <div data-register="plain" style="font-size:13px;color:var(--fb-muted);margin-bottom:6px;">
+          Toggle which blocks assign <code>x</code>, then switch placement modes to compare exact <code>DF⁺</code> against single-pass <code>DF</code> (buggy ablation) and naive all-joins placement.
+        </div>
+        <div class="btn-row" id="abl-def-row"></div>
+        <div class="btn-row">
+          <button type="button" id="mode-dfplus" class="ok-active">Exact: Cytron DF⁺(S)</button>
+          <button type="button" id="mode-single">Ablation: Single-pass DF(S) only</button>
+          <button type="button" id="mode-alljoins">Naive: All join nodes</button>
+        </div>
+        <div class="lab-grid">
+          <div class="readout-card">
+            <div class="kv"><strong>Defs(x) = S:</strong> <span id="abl-defs"></span></div>
+            <div class="kv"><strong>Required DF⁺(S):</strong> <span id="abl-exact"></span></div>
+            <div class="kv"><strong>Placed φ blocks:</strong> <span id="abl-placed"></span></div>
+          </div>
+          <div class="readout-card">
+            <div class="kv"><strong>φ count:</strong> <span id="abl-count"></span></div>
+            <div class="kv"><strong>Missing φ (bug!):</strong> <span id="abl-missing" class="eq-token-warn"></span></div>
+            <div class="kv"><strong>Redundant φ:</strong> <span id="abl-extra"></span></div>
+          </div>
+        </div>
+        <p id="abl-explain" style="font-size:13px;margin:10px 0 0;color:var(--fb-muted);"></p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>Why must Cytron's worklist push a block <code>Y</code> onto the queue when it inserts a new <code>φ</code>-function inside <code>Y</code>?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Dominator trees never change when a φ-function is inserted into a block.">Inserting a φ-function alters the dominator tree edges below Y</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. A worklist only adds blocks that receive a new definition of the variable.">Every join node must be visited even when no variable changes</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Pushed blocks are processed once per definition variable, not for renaming.">Renaming runs inside the same loop while building dominator sets</button>
+        <button type="button" data-option="d" data-correct="true" data-feedback="Correct. The φ-function in Y is a new definition, so nodes in DF(Y) may also need a φ.">The new φ-function defines a version whose frontier may merge</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p>In one or two sentences, explain why stopping after a single pass of <code>DF(S)</code> fails on <code>S = {B0, B3}</code> in Figure 1.</p>
+        <textarea id="recall-1" placeholder="Write your explanation before revealing..."></textarea>
+        <button type="button" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>Single-pass <code>DF({B0, B3})</code> finds only <code>B5</code> and ignores the new definition created there. As a result, loop header <code>B1</code> and exit <code>B7</code> miss required <code>φ</code>-functions.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="renaming">
+      <h2>6. One preorder walk over the dominator tree renames every variable and fills φ-arguments</h2>
+      <div data-register="plain">
+        <p>After placing <code>φ</code>-functions at <code>B1</code>, <code>B5</code>, and <code>B7</code>, every assignment still reads and writes the plain name <code>x</code>. Now we assign unique subscripts (<code>x₁</code>, <code>x₂</code>, ...) so every static definition has its own name and every use reads the closest dominating definition.</p>
+        <p>A DFS preorder walk over the <strong>dominator tree</strong> (not raw CFG edges) guarantees that every dominating definition is visited before any block it dominates. We keep a monotonic counter <code>C[x]</code> and a stack <code>Stack[x]</code> whose top element is always the active version of <code>x</code> for the current block.</p>
+        <p><strong>Design rationale (what breaks if you remove the stack pop):</strong> If you forget to pop newly pushed versions when returning from a dominator-tree child, sibling branch <code>B4</code> mistakenly reads <code>x₃</code> defined inside <code>B3</code> even though <code>B3</code> does not dominate <code>B4</code>.</p>
+      </div>
+
+      <div class="subgoal-box" data-register="plain">
+        <div class="subgoal-title">Subgoal 1: Mint fresh names for definitions in block B</div>
+        <p>For each <code>φ</code>-function and each ordinary assignment <code>x = ...</code> in <code>B</code>, increment <code>C[x]</code>, rename the left-hand side to <code>x<sub>C[x]</sub></code>, and push the new version onto <code>Stack[x]</code>. For ordinary assignments, rewrite right-hand-side uses with <code>top(Stack[v])</code> first.</p>
+        <div class="subgoal-title">Subgoal 2: Fill φ-arguments on CFG successors</div>
+        <p>For each outgoing CFG edge <code>B → S</code>, if <code>S</code> contains a <code>φ</code>-function for <code>x</code>, set the operand slot corresponding to predecessor <code>B</code> to <code>top(Stack[x])</code>. Notice this step uses <strong>CFG successors</strong>, not dominator-tree children.</p>
+        <div class="subgoal-title">Subgoal 3: Recurse on dominator-tree children, then pop</div>
+        <p>Recursively call <code>Rename(child)</code> for every child of <code>B</code> in the dominator tree. After all children return, pop from <code>Stack[x]</code> once for every version that <code>B</code> pushed.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 720 190" role="img" aria-labelledby="ren-t ren-d">
+          <title id="ren-t">Snapshot of Stack[x] when renaming visits B3 and fills B5</title>
+          <desc id="ren-d">Diagram showing Stack[x] holding x1, x2, and x3 on the left, B3 executing x3 = x2 + 1 in the center, and filling B5 phi-argument slot for predecessor B3 with x3 on the right.</desc>
+          <defs>
+            <marker id="ren-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+          <!-- Layer 2: connector arrows -->
+          <line x1="186" y1="92" x2="250" y2="92" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#ren-arr)"/>
+          <line x1="422" y1="92" x2="492" y2="92" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#ren-arr)"/>
+
+          <!-- Layer 3: stack box, B3 box, B5 box -->
+          <rect x="26" y="28" width="160" height="128" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="44" y="48" width="124" height="28" rx="3" fill="var(--fb-accent)"/>
+          <rect x="44" y="82" width="124" height="28" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <rect x="44" y="116" width="124" height="28" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+
+          <rect x="250" y="54" width="172" height="76" rx="5" fill="var(--fb-ok)"/>
+          <rect x="492" y="54" width="202" height="76" rx="5" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+
+          <!-- Layer 4: edge pill -->
+          <rect x="430" y="64" width="54" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-ok)"/>
+          <text x="457" y="78" text-anchor="middle" font-size="12" fill="var(--fb-ok)">CFG</text>
+
+          <!-- Layer 5: labels -->
+          <text x="106" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-muted)">Stack[x] in B3</text>
+          <text x="106" y="67" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-accent)">x<tspan baseline-shift="sub" font-size="75%">3</tspan> (top)</text>
+          <text x="106" y="101" text-anchor="middle" font-size="13" fill="var(--fb-fg)">x<tspan baseline-shift="sub" font-size="75%">2</tspan> (B1)</text>
+          <text x="106" y="135" text-anchor="middle" font-size="13" fill="var(--fb-fg)">x<tspan baseline-shift="sub" font-size="75%">1</tspan> (B0)</text>
+
+          <text x="336" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-ok)">Block B3</text>
+          <text x="336" y="106" text-anchor="middle" font-size="13" fill="var(--fb-on-ok)">x<tspan baseline-shift="sub" font-size="75%">3</tspan> = x<tspan baseline-shift="sub" font-size="75%">2</tspan> + 1</text>
+
+          <text x="593" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">Successor B5</text>
+          <text x="593" y="106" text-anchor="middle" font-size="13" fill="var(--fb-accent)">φ(B3: x<tspan baseline-shift="sub" font-size="75%">3</tspan>, B4: ?)</text>
+          <text x="360" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">When B3 returns to B2, x₃ is popped so sibling B4 reads x₂ instead of x₃.</text>
+        </svg>
+        <figcaption>Figure 4. Snapshot inside <code>Rename(B3)</code>. Right-hand-side use reads previous top <code>x₂</code>, pushes <code>x₃</code>, fills <code>B5</code>'s <code>B3</code> slot, and pops <code>x₃</code> on exit.</figcaption>
+      </figure>
+
+      <div class="lab-panel" id="lab-rename">
+        <div class="lab-header">
+          <span class="lab-title">Micro-lab 3 · Dominator-Tree Renaming Stepper</span>
+          <span class="mono" style="font-size:13px;" id="ren-step-label">Step 1 of 10</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="ren-prev">← Previous</button>
+          <button type="button" id="ren-next" class="primary-btn">Next step →</button>
+          <button type="button" id="ren-reset">Reset</button>
+        </div>
+        <div class="lab-grid">
+          <div class="readout-card">
+            <div class="kv"><strong>Event:</strong> <span id="ren-event"></span></div>
+            <div class="kv" style="margin-top:8px;"><strong>Counter C[x]:</strong> <span id="ren-counter"></span></div>
+            <div class="kv" style="margin-top:8px;"><strong>Stack[x]:</strong></div>
+            <div class="stack-strip" id="ren-stack"></div>
+            <p id="ren-note" style="font-size:13px;margin:10px 0 0;color:var(--fb-muted);"></p>
+          </div>
+          <div class="readout-card" id="ren-code-box"></div>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>What bug occurs if the renaming pass forgets to pop <code>x₃</code> from <code>Stack[x]</code> after exiting block <code>B3</code>?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Counter C[x] still increments normally even if the stack is not popped.">Counter C[x] resets to zero and reuses version name x1</button>
+        <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Sibling B4 would read x3 from B3 even though B3 does not dominate B4.">Sibling branch B4 wrongly reads x3 instead of dominating x2</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Missing a pop leaves too many versions on the stack, not an empty stack.">Entry block B0 loses its initial x1 assignment during setup</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. DF(B3) was already computed before renaming began and does not change.">Dominance frontier DF(B3) shrinks and removes B5 from the graph</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="verification">
+      <h2>7. Verify your SSA compiler pass with a two-phase checklist</h2>
+      <div data-register="plain">
+        <p>A subtle bug in dominance, frontier placement, or renaming can silently compile wrong code without crashing the optimizer. Run the diagnostic checklist below right after your SSA construction pass finishes.</p>
+      </div>
+
+      <div class="warning-box" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you run downstream optimizations on new SSA output, dump the renamed IR. Silent dominance bugs miscompile loops.</p>
+      </div>
+
+      <h3>Phase 1: Check structural invariants (five steps)</h3>
+      <div class="ste-proc" data-register="ste" data-ste-type="procedure">
+        <ol>
+          <li>Record the CFG entry block and reachable block list.</li>
+          <li>Verify that every static variable version has exactly one defining instruction.</li>
+          <li>Check that every <code>φ</code>-function appears before all non-<code>φ</code> instructions in its block.</li>
+          <li>Check that each <code>φ</code>-function lists exactly one operand for every incoming CFG predecessor edge.</li>
+          <li>If a block has duplicate predecessor edges, verify that each edge maps to a separate <code>φ</code> slot.</li>
+        </ol>
+      </div>
+
+      <h3>Phase 2: Check dominance and edge semantics (five steps)</h3>
+      <div class="ste-proc" data-register="ste" data-ste-type="procedure">
+        <ol>
+          <li>Compute <code>Dom(n)</code> on the reachable subgraph from the recorded entry block.</li>
+          <li>Identify the defining block <code>D</code> of every operand in each non-<code>φ</code> instruction.</li>
+          <li>If <code>D</code> differs from the use block <code>U</code>, verify that <code>D</code> strictly dominates <code>U</code>.</li>
+          <li>If <code>D</code> equals <code>U</code>, verify that the definition precedes the use inside <code>U</code>.</li>
+          <li>Verify that the defining block of each <code>φ</code> operand dominates predecessor <code>P</code>.</li>
+        </ol>
+      </div>
+
+      <div data-register="plain" style="font-size:14px;color:var(--fb-muted);margin-top:10px;">
+        <p><strong>Boundary audit check on Figure 1:</strong> Look at <code>B1: x₂ = φ(B0: x₁, B6: x₄)</code>. Version <code>x₄</code> is defined in <code>B5</code>. Does <code>B5</code> dominate <code>B1</code>? No! Does <code>B5</code> dominate predecessor <code>B6</code>? Yes (<code>idom(B6) = B5</code>). Checking Step 5 against <code>P</code> instead of the <code>φ</code> block prevents a false compiler-verifier error.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p>In one or two sentences, state why Step 5 checks whether the defining block of a <code>φ</code> operand dominates predecessor <code>P</code> rather than the <code>φ</code> block <code>Y</code>.</p>
+        <textarea id="recall-2" placeholder="Write your answer before revealing..."></textarea>
+        <button type="button" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>The <code>φ</code> operand executes along incoming edge <code>P → Y</code>, not at block <code>Y</code> entry. Checking dominance of <code>Y</code> falsely rejects valid loop and branch definitions like <code>x₄</code> in <code>B5</code>.</p>
+        </div>
+      </div>
+
+      <details>
+        <summary>Quick summary: exact SSA output for Figure 1</summary>
+        <pre>B0: x1 = 0              ; goto B1
+B1: x2 = φ(B0: x1, B6: x4)
+    if (c1) goto B2 else goto B7
+B2: if (c2) goto B3 else goto B4
+B3: x3 = x2 + 1         ; goto B5
+B4: use(x2)             ; goto B5
+B5: x4 = φ(B3: x3, B4: x2)
+    print(x4)           ; goto B6
+B6: if (c3) goto B1 else goto B7
+B7: x5 = φ(B1: x2, B6: x4)
+    return x5</pre>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      /* Reading time from text content + figure count */
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.ceil(words / 200 + 0.75 * figs) + ' min read';
+
+      /* Scroll-spy & progress bar */
+      const progressFill = document.getElementById('progress-fill');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+      const sections = tocLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const syncNav = () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        if (progressFill && docH > 0) progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+        let cur = sections[0] ? sections[0].id : '';
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 130) cur = s.id;
+        }
+        tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+      };
+      window.addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      /* POE verbatim echo */
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      /* MC quiz handlers */
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const buttons = Array.from(box.querySelectorAll('button[data-option]'));
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('opt-correct', 'opt-wrong'));
+            const ok = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(ok ? 'opt-correct' : 'opt-wrong');
+            if (fb) {
+              fb.innerHTML = '<p>' + btn.getAttribute('data-feedback') + '</p>';
+              fb.classList.add('is-visible');
+            }
+          });
+        });
+      });
+
+      /* Recall reveal handlers */
+      document.querySelectorAll('button[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) target.classList.toggle('is-visible');
+        });
+      });
+
+      /* Shared graph data for Figure 1 */
+      const CFG = {
+        B0: { preds: [], dom: ['B0'], idom: 'none', children: ['B1'], df: [], why: 'Entry block B0 dominates the entire graph, so it never sits on a frontier.' },
+        B1: { preds: ['B0', 'B6'], dom: ['B0', 'B1'], idom: 'B0', children: ['B2', 'B7'], df: ['B1'], why: 'B1 dominates back-edge predecessor B6, but does not strictly dominate itself.' },
+        B2: { preds: ['B1'], dom: ['B0', 'B1', 'B2'], idom: 'B1', children: ['B3', 'B4', 'B5'], df: ['B1', 'B7'], why: 'B2 dominates B6 (a pred of B1 and B7) without strictly dominating B1 or B7.' },
+        B3: { preds: ['B2'], dom: ['B0', 'B1', 'B2', 'B3'], idom: 'B2', children: [], df: ['B5'], why: 'B3 dominates itself (a pred of B5), while B4 bypasses B3 into B5.' },
+        B4: { preds: ['B2'], dom: ['B0', 'B1', 'B2', 'B4'], idom: 'B2', children: [], df: ['B5'], why: 'B4 dominates itself (a pred of B5), while B3 bypasses B4 into B5.' },
+        B5: { preds: ['B3', 'B4'], dom: ['B0', 'B1', 'B2', 'B5'], idom: 'B2', children: ['B6'], df: ['B1', 'B7'], why: 'B5 dominates latch B6, which jumps to B1 and B7 where B5 does not strictly dominate.' },
+        B6: { preds: ['B5'], dom: ['B0', 'B1', 'B2', 'B5', 'B6'], idom: 'B5', children: [], df: ['B1', 'B7'], why: 'B6 feeds directly into join nodes B1 and B7 without dominating either one.' },
+        B7: { preds: ['B1', 'B6'], dom: ['B0', 'B1', 'B7'], idom: 'B1', children: [], df: [], why: 'Exit block B7 has no outgoing edges, so its dominance frontier is empty.' }
+      };
+      const nodes = Object.keys(CFG);
+      const joinNodes = nodes.filter((n) => CFG[n].preds.length >= 2);
+
+      /* Micro-lab 1: Dominance & Frontier Inspector */
+      const domBtnRow = document.getElementById('dom-btn-row');
+      function selectDomNode(id) {
+        const d = CFG[id];
+        document.getElementById('dom-sel').textContent = id;
+        document.getElementById('dom-set').textContent = '{' + d.dom.join(', ') + '}';
+        document.getElementById('dom-idom').textContent = d.idom;
+        document.getElementById('dom-children').textContent = d.children.length ? '[' + d.children.join(', ') + ']' : '[]';
+        document.getElementById('dom-preds').textContent = d.preds.length ? '{' + d.preds.join(', ') + '}' : '∅';
+        document.getElementById('dom-df').textContent = d.df.length ? '{' + d.df.join(', ') + '}' : '∅';
+        document.getElementById('dom-why').textContent = d.why;
+        Array.from(domBtnRow.children).forEach((b) => b.classList.toggle('is-active', b.dataset.node === id));
+      }
+      nodes.forEach((n) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.node = n;
+        b.textContent = n;
+        b.addEventListener('click', () => selectDomNode(n));
+        domBtnRow.appendChild(b);
+      });
+      selectDomNode('B5');
+
+      /* Micro-lab 2: Iterated DF+ & Ablation Lab */
+      const defState = new Set(['B0', 'B3']);
+      let ablMode = 'dfplus';
+      const ablDefRow = document.getElementById('abl-def-row');
+
+      function computeSingleDF(defs) {
+        const out = new Set();
+        defs.forEach((n) => CFG[n].df.forEach((f) => out.add(f)));
+        return out;
+      }
+      function computeDFPlus(defs) {
+        const phi = new Set();
+        const work = Array.from(defs);
+        const queued = new Set(defs);
+        while (work.length > 0) {
+          const n = work.shift();
+          CFG[n].df.forEach((y) => {
+            if (!phi.has(y)) {
+              phi.add(y);
+              if (!queued.has(y)) {
+                queued.add(y);
+                work.push(y);
+              }
+            }
+          });
+        }
+        return phi;
+      }
+      function fmtSet(s) {
+        const arr = nodes.filter((n) => s.has(n));
+        return arr.length ? '{' + arr.join(', ') + '}' : '∅';
+      }
+      function renderAblation() {
+        const exact = computeDFPlus(defState);
+        let placed;
+        if (ablMode === 'dfplus') placed = exact;
+        else if (ablMode === 'single') placed = computeSingleDF(defState);
+        else placed = new Set(joinNodes);
+
+        const missing = new Set(Array.from(exact).filter((x) => !placed.has(x)));
+        const extra = new Set(Array.from(placed).filter((x) => !exact.has(x)));
+
+        document.getElementById('abl-defs').textContent = fmtSet(defState);
+        document.getElementById('abl-exact').textContent = fmtSet(exact);
+        document.getElementById('abl-placed').textContent = fmtSet(placed);
+        document.getElementById('abl-count').textContent = String(placed.size);
+        document.getElementById('abl-missing').textContent = fmtSet(missing);
+        document.getElementById('abl-extra').textContent = fmtSet(extra);
+
+        const pill = document.getElementById('abl-status');
+        const exp = document.getElementById('abl-explain');
+        if (missing.size > 0) {
+          pill.textContent = 'BUG: Missing φ-function';
+          pill.className = 'status-pill pill-warn';
+          exp.textContent = 'Stopping after one pass missed ' + fmtSet(missing) + '. Values flowing out of the inner merge reach downstream joins with no selector.';
+        } else if (extra.size > 0) {
+          pill.textContent = 'Over-placed (non-minimal)';
+          pill.className = 'status-pill pill-accent';
+          exp.textContent = 'Naive placement puts φ-functions at every join node, adding ' + extra.size + ' unnecessary merge instruction(s): ' + fmtSet(extra) + '.';
+        } else {
+          pill.textContent = 'Exact minimal SSA';
+          pill.className = 'status-pill pill-ok';
+          exp.textContent = 'Exact iterated DF⁺ places all required φ-functions with zero missing merges and zero redundant joins.';
+        }
+
+        document.getElementById('mode-dfplus').className = ablMode === 'dfplus' ? 'ok-active' : '';
+        document.getElementById('mode-single').className = ablMode === 'single' ? 'warn-active' : '';
+        document.getElementById('mode-alljoins').className = ablMode === 'alljoins' ? 'is-active' : '';
+        Array.from(ablDefRow.children).forEach((b) => {
+          const n = b.dataset.def;
+          b.classList.toggle('is-active', defState.has(n));
+          b.textContent = (defState.has(n) ? '✓ def ' : '+ def ') + n;
+        });
+      }
+
+      ['B0', 'B2', 'B3', 'B4', 'B6'].forEach((n) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.def = n;
+        b.addEventListener('click', () => {
+          if (n === 'B0') return; /* keep B0 defining x so initial entry exists */
+          if (defState.has(n)) defState.delete(n);
+          else defState.add(n);
+          renderAblation();
+        });
+        if (n === 'B0') b.title = 'Entry definition kept active';
+        ablDefRow.appendChild(b);
+      });
+      document.getElementById('mode-dfplus').addEventListener('click', () => { ablMode = 'dfplus'; renderAblation(); });
+      document.getElementById('mode-single').addEventListener('click', () => { ablMode = 'single'; renderAblation(); });
+      document.getElementById('mode-alljoins').addEventListener('click', () => { ablMode = 'alljoins'; renderAblation(); });
+      renderAblation();
+
+      /* Micro-lab 3: Dominator-Tree Renaming Stepper (boots strictly at Step 1) */
+      const renameSteps = [
+        { block: 'B0', event: 'Enter B0 (entry)', c: 1, stack: ['x1'], note: 'Assign x₁ = 0 and push x₁. Fill successor B1 φ-slot for B0 with x₁.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2? = φ(B0: x1, B6: ?)', B3: 'B3: x = x + 1', B4: 'B4: use(x)', B5: 'B5: φ(B3: ?, B4: ?)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: ?, B6: ?)' } },
+        { block: 'B1', event: 'Enter B1 (dom child of B0)', c: 2, stack: ['x1', 'x2'], note: 'Rename B1 φ target to x₂ and push x₂. Fill CFG successor B7 φ-slot for B1 with x₂.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x = x + 1', B4: 'B4: use(x)', B5: 'B5: φ(B3: ?, B4: ?)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B2', event: 'Enter B2 (dom child of B1)', c: 2, stack: ['x1', 'x2'], note: 'B2 has no assignment to x and no φ-bearing CFG successor. Recurse into dom children B3, B4, B5.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x = x + 1', B4: 'B4: use(x)', B5: 'B5: φ(B3: ?, B4: ?)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B3', event: 'Enter B3 (dom child of B2)', c: 3, stack: ['x1', 'x2', 'x3'], note: 'Rewrite use to top(Stack)=x₂. Mint x₃, push x₃. Fill CFG successor B5 φ-slot for B3 with x₃.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x)', B5: 'B5: φ(B3: x3, B4: ?)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B3', event: 'Exit B3 → pop x3', c: 3, stack: ['x1', 'x2'], note: 'Pop x₃ before returning to B2 so sibling B4 cannot see B3’s local version.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x)', B5: 'B5: φ(B3: x3, B4: ?)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B4', event: 'Enter B4 (dom child of B2)', c: 3, stack: ['x1', 'x2'], note: 'Rewrite use(x) to active top x₂. Fill CFG successor B5 φ-slot for B4 with x₂.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x2)', B5: 'B5: φ(B3: x3, B4: x2)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B5', event: 'Enter B5 (dom child of B2)', c: 4, stack: ['x1', 'x2', 'x4'], note: 'Rename B5 φ target to x₄ and push x₄. Rewrite print(x) to print(x₄).', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: ?)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x2)', B5: 'B5: x4 = φ(B3: x3, B4: x2)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: ?)' } },
+        { block: 'B6', event: 'Enter B6 (dom child of B5)', c: 4, stack: ['x1', 'x2', 'x4'], note: 'No new def in B6. Fill CFG successors B1 (slot B6) and B7 (slot B6) with active top x₄.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: x4)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x2)', B5: 'B5: x4 = φ(B3: x3, B4: x2)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: x4)' } },
+        { block: 'B5', event: 'Exit B5 → pop x4', c: 4, stack: ['x1', 'x2'], note: 'Return through B2 to B1. Pop x₄ so exit block B7 sees x₂ as the active dominating version.', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: x4)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x2)', B5: 'B5: x4 = φ(B3: x3, B4: x2)', B6: 'B6: latch -> B1, B7', B7: 'B7: φ(B1: x2, B6: x4)' } },
+        { block: 'B7', event: 'Enter B7 (dom child of B1)', c: 5, stack: ['x1', 'x2', 'x5'], note: 'Rename B7 φ target to x₅, push x₅, rewrite return x₅. Renaming complete!', code: { B0: 'B0: x1 = 0', B1: 'B1: x2 = φ(B0: x1, B6: x4)', B3: 'B3: x3 = x2 + 1', B4: 'B4: use(x2)', B5: 'B5: x4 = φ(B3: x3, B4: x2)', B6: 'B6: latch -> B1, B7', B7: 'B7: x5 = φ(B1: x2, B6: x4); return x5' } }
+      ];
+      let stepIdx = 0;
+      const codeKeys = ['B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B7'];
+      function renderRenameStep() {
+        const s = renameSteps[stepIdx];
+        document.getElementById('ren-step-label').textContent = 'Step ' + (stepIdx + 1) + ' of ' + renameSteps.length;
+        document.getElementById('ren-event').textContent = s.event;
+        document.getElementById('ren-counter').textContent = String(s.c);
+        document.getElementById('ren-note').textContent = s.note;
+        const st = document.getElementById('ren-stack');
+        st.innerHTML = '';
+        s.stack.forEach((v, i) => {
+          const span = document.createElement('span');
+          span.className = 'stack-cell' + (i === s.stack.length - 1 ? ' top' : '');
+          span.textContent = v + (i === s.stack.length - 1 ? ' (top)' : '');
+          st.appendChild(span);
+        });
+        const cb = document.getElementById('ren-code-box');
+        cb.innerHTML = '';
+        codeKeys.forEach((k) => {
+          const div = document.createElement('div');
+          div.className = 'code-line' + (k === s.block ? ' active-block' : '');
+          div.textContent = s.code[k];
+          cb.appendChild(div);
+        });
+        document.getElementById('ren-prev').disabled = stepIdx === 0;
+        document.getElementById('ren-next').disabled = stepIdx === renameSteps.length - 1;
+      }
+      document.getElementById('ren-prev').addEventListener('click', () => { if (stepIdx > 0) { stepIdx--; renderRenameStep(); } });
+      document.getElementById('ren-next').addEventListener('click', () => { if (stepIdx < renameSteps.length - 1) { stepIdx++; renderRenameStep(); } });
+      document.getElementById('ren-reset').addEventListener('click', () => { stepIdx = 0; renderRenameStep(); });
+      renderRenameStep();
+    })();
+  </script>
+</body>
+</html>

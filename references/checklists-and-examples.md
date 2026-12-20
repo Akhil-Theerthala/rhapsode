@@ -1,4 +1,4 @@
-# Anti-anchoring Distill-style navigable HTML v6 skeleton and Stage 7 checklist
+# Anti-anchoring Distill-style navigable HTML v7 skeleton and Stage 7 checklist
 
 ## 1. Placeholder-token standalone HTML skeleton
 
@@ -101,10 +101,6 @@ Replace EVERY `#PICK_DOMAIN_*` placeholder below with the WCAG-verified light an
       <div data-register="plain">
         <p>Explain what the actual problem is and why the naive approach breaks. Expand acronyms on first use.</p>
       </div>
-      <div class="checkpoint" data-quiz="prediction">
-        <p>Predict before reading Section 3: [unspoiled core-concept prediction].</p>
-        <textarea id="pred-input" placeholder="Write one short sentence..."></textarea>
-      </div>
     </section>
 
     <!-- SECTION 2: BOUNDED PREREQUISITE GAP BRIDGE (MEDIUM/HIGH DEPTH) -->
@@ -114,8 +110,14 @@ Replace EVERY `#PICK_DOMAIN_*` placeholder below with the WCAG-verified light an
         <p><strong>Unlocks:</strong> [Exact symbol, equation, or architecture component in the target source].</p>
         <p>Explain only the exact upstream mechanism needed here on a small concrete example.</p>
       </div>
+      <!-- Complete finite-verb STE definition: Subject + active finite main verb (never a verbless fragment) -->
       <div data-register="ste" data-ste-type="definition">
-        <p><strong>Formal term:</strong> Concise active-voice definition in <= 25 words.</p>
+        <p><strong>Formal term:</strong> A formal term performs one specific causal operation inside the target system.</p>
+      </div>
+      <!-- Place POE right after prerequisites and immediately before its resolution section so no bridge spoils it -->
+      <div class="checkpoint" data-quiz="prediction">
+        <p>Predict before reading the next section: [unspoiled prediction using only already-defined terms].</p>
+        <textarea id="pred-input" placeholder="Write one short sentence..."></textarea>
       </div>
     </section>
 
@@ -224,8 +226,8 @@ Replace EVERY `#PICK_DOMAIN_*` placeholder below with the WCAG-verified light an
 ## 2. Pre-validation defect checklist (Stage 7 audit)
 
 1. **Decoupled navigable layout, scroll-spy & depth match:** Scrollable Distill-style layout with sticky `<nav>` TOC (`>= 3` `#section` plain-word links) + wired scroll-spy JS + progress bar; `data-depth="low|medium|high"` matches requested depth; `low` stays intuitive and concise; `high` includes subgoal-labeled derivations + explicit `data-block="prereq-bridge" data-bridge-unlocks="..."` bridges with zero off-target rabbit holes.
-2. **Problem demystification, zero lies of commission & adversarial SME audit:** Section 1 states what the problem is and why naive solutions fail; every major formula/module explains what breaks if removed; zero source leaks; no tighter bound attached to a coarser approximation; every hidden enabling assumption stated; every STE verifier/checklist rule verified against both a normal case and a boundary case from your own worked trace.
+2. **Problem demystification, executable Python parity & adversarial SME audit:** Section 1 states what the problem is and why naive solutions fail; every major formula/module explains what breaks if removed; zero source leaks; run a short Python check verifying worked-example numbers, simulator boundary inputs (`weight = 0`, `min/max`, symmetry/disjointness), and live caption claims on the plotted domain; verify every STE checklist rule on both a normal case and a boundary case; include a **Scope & Failure Boundaries** table at `medium`/`high` depth.
 3. **Domain palette & WCAG >= 4.5:1:** Selected discipline palette on `body` only (never `:root`, zero placeholders, zero hardcoded `#ffffff` on accent/warn fills), matching color-coded formula tokens to SVGs.
-4. **Zero forward references anywhere & acronym expansion:** Every term, symbol, and domain acronym expanded BEFORE its first visible use (including `<nav>` TOC, bridge headers/prose, POE prompts, SVGs, and recall/MC checks). Every MC and recall prompt tests ONLY already-taught sections.
-5. **Micro-explorables, Haladyna MC balance & overt retrieval:** Depth-calibrated static-first interactive labs (`low`: 1, `medium`: 2 or dual-view exposing all active parameters, `high`: 2–3 with ablation toggle; steppers boot at Step 1); 4 balanced options per MC rotating keys evenly with varied starting key across lessons; `<textarea>` on every recall prompt; unspoiled POE using only defined terms, echoed on the first resolution section.
-6. **5-layer SVG painter's order, dynamic scaling & atomic finite-verb STE:** Edges terminate at outer perimeters of `<rect>`/`<circle>` (never hidden behind later-painted shapes); no shape painted over `<text>`; moving labels + backing `<rect>` grouped in `<g transform>`; marker colors match strokes; Unicode + `<tspan>` math (zero raw `^{` / `_{`); dynamic Y-axis auto-scaling (no flat-top clipping or `< 15%` squashing) and `devicePixelRatio` HiDPI on any `<canvas>`; every procedural `<li>` and `WARNING`/`CAUTION` `<= 20` words, single atomic action, finite verb (`Before you ...`); one defined term per `<p>` (`<= 25w`/sentence).
+4. **Zero forward references anywhere & acronym expansion:** Every term, symbol, error code, and domain acronym expanded BEFORE its first visible use (including `<nav>` TOC, bridge prose, SVG `<text>`, comparison tables, POE prompts, and recall/MC checks). Every MC and recall prompt tests ONLY already-taught sections.
+5. **Micro-explorables, adjacent POE, Haladyna MC balance & overt retrieval:** Depth-calibrated static-first interactive labs (`low`: 1, `medium`: 2 or dual-view exposing all active parameters, `high`: 2–3 with ablation toggle; steppers boot at Step 1 with Step-1 HTML content); 4 balanced options per MC rotating keys evenly with varied starting key across lessons; `<textarea>` on every recall prompt; unspoiled POE placed immediately before its resolution section using only defined terms.
+6. **5-layer SVG painter's order, pre-seeded paths & complete-sentence STE:** Pre-seed non-empty `d`/`points` on every `<path>`/`<polyline>`; edges stop at outer perimeters of `<rect>`/`<circle>`; no shape painted over `<text>`; Layer-4 edge-label pills sit `>= 8px` clear of Layer-3 node boxes; moving labels + backing `<rect>` grouped in `<g transform>`; marker colors match strokes; Unicode + `<tspan>` math (zero raw `^{`/`_{`); dynamic Y-axis auto-scaling and `devicePixelRatio` HiDPI on any `<canvas>`; every procedural `<li>` and `WARNING`/`CAUTION` `<= 20` words, atomic single action, finite verb (`Before you ...`); every `definition` `<p>` is a complete finite-verb sentence (`Subject + active verb`, `<= 25w`, never verbless fragments).

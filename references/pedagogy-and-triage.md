@@ -5,8 +5,8 @@ Use this reference during Stages 1 to 4, Stage 6, and Stage 7 of `SKILL.md`.
 ## 1. Problem Demystification & Design Rationale (Before Any Solution)
 
 Learners fail on hard research papers, deep mathematics, and complex software design for two upstream reasons before the first equation even appears:
-1. **They do not know what the problem itself is** (e.g., why counting prime numbers relates to zeros of a complex function; why token-level entropy fails to flag hallucinations; why Snapshot Isolation is not already Serializable).
-2. **They do not know why each element exists in the source** (e.g., why a paper factors one attention matrix into QK and OV circuits, uses a DETR decoder instead of sliding windows, or computes Dominance Frontiers instead of inserting $\phi$-nodes at every merge block).
+1. **They do not know what the problem itself is** (why the naive solution fails and what exact quantity or invariant the formalism protects).
+2. **They do not know why each element exists in the source** (why each factorization, constraint, data structure, or loss term is present).
 
 **Mandatory Opening Rule:** Section 1 MUST explain the concrete problem statement and show why the obvious/naive approach fails *before* introducing the source's main formalism. Throughout the lesson, every major symbol, layer, or algorithm step MUST state its **design rationale**: *"What breaks if you delete this piece?"*
 
@@ -34,8 +34,8 @@ Sort every candidate fact into three buckets:
 
 **Dependency Rules:**
 - Cap new domain terms at **3–4 per section**; split dense formalisms across focused sections.
-- **Zero forward references (`used_section >= introduced_section`):** Audit `<nav>` TOC labels, prose, bridge bodies, POE prompts, tables, SVG labels, simulator banners, and quiz/recall checks. Keep `<nav>` TOC labels in plain words; use `data-bridge-unlocks` metadata to name the target formula while keeping bridge prose self-contained.
-- **Expand every domain acronym** before its first visible use anywhere in the document (`Large Language Model (LLM)`, `DEtection TRansformer (DETR)`, `Depth-First Search (DFS)`, `Negative Log-Likelihood (NLL)`, `Intersection over Union (IoU)`, `Control-Flow Graph (CFG)`, `Static Single Assignment (SSA)`, `Serializable Snapshot Isolation (SSI)`, `Random Access Memory (RAM)`, `Central Processing Unit (CPU)`).
+- **Zero forward references (`used_section >= introduced_section`):** Audit `<nav>` TOC labels, prose, bridge bodies, POE prompts, comparison tables, SVG `<text>`, simulator banners, and quiz/recall checks. Keep `<nav>` TOC labels in plain words; use `data-bridge-unlocks` metadata to name the target formula while keeping bridge prose self-contained. Never list an untaught term in an earlier comparison table or write `"covered in Section N"`.
+- **Expand every domain acronym** before its first visible use anywhere in the document (TOC, headings, bridges, SVGs, prose) using `Full Name (ACRONYM)`.
 
 **Subgoal-Labeled Derivations (`high` depth — Catrambone, 1998):**
 - Never jump across a non-obvious algebraic transition (such as transpose reversal `(AB)^T = B^T A^T`, matrix-to-vector Kronecker flattening `vec(X)`, or recursive fixed-point steps) and never dump 12 ungrouped lines of math or pseudocode.
@@ -49,12 +49,14 @@ Sort every candidate fact into three buckets:
    - **Rotate correct keys evenly across `a`, `b`, `c`, and `d`** (`<= 50%` on any single letter) and vary the starting key across lessons instead of reusing one fixed permutation.
    - Use fresh transfer inputs rather than re-asking the exact worked-example numbers right above.
 3. **Roediger & Karpicke overt recall:** Every `[data-quiz="recall"]` MUST contain a `<textarea>` commit box above its reveal button.
-4. **White & Gunstone POE prerequisite readiness:** Learners cannot make reasoned predictions about undefined symbols. Either phrase a Section 1 `data-quiz="prediction"` strictly in plain observable terms already grounded in Section 1, OR place the POE right after the section that defines its symbols and immediately before the paradox resolution section. Never spoil the answer right above the prompt; echo learner text verbatim in `[data-prediction-echo="true"]` on the **very first** resolution section.
-5. **Inline reference tables:** Whenever a worked trace or STE procedure references lookup values, include a compact inline table in the lesson.
+4. **White & Gunstone adjacent POE readiness:** Learners cannot make reasoned predictions about undefined symbols. Phrase `data-quiz="prediction"` strictly using terms already defined before it and place it immediately before the resolution section (never put an intervening prerequisite bridge that spoils the answer between the POE and `[data-prediction-echo="true"]`).
+5. **Inline tables & failure boundaries:** Include a compact inline lookup table whenever a worked trace or procedure needs reference values, plus a **Scope & Failure Boundaries** table at `medium`/`high` depth contrasting idealizations against real-world production limits.
 
-## 5. Universal SME Technical Accuracy Audit (Zero Lies of Commission)
+## 5. Universal SME Technical Accuracy & Executable Parity Audit
 
-1. **Lies of omission, never lies of commission (Cohen & Stewart):** At `low` and `medium` depth, omit formal proofs and secondary corrections cleanly while framing the model as a bounded lens. NEVER attach an asymptotic bound, invariant, or formula to a coarser object when it holds only for a refined one, NEVER omit an enabling hidden assumption (such as positional information for relative-offset attention or reachability for dominance fixed points), and NEVER mislabel distributional/geometric shapes (for example, calling interior-mode bimodal curves with `α, β >= 1` `"U-shaped"`).
-2. **Explicit scope/parameter guards under every formula:** State simplifying assumptions (`attention-only without MLP/LayerNorm`, `Re(s) > 1 before analytic continuation`, `open interval (0, 1) epsilon clamping`, `non-Byzantine crash recovery`) plus boundary guards (divergence, division by zero, false-positive aborts).
-3. **Two-case boundary audit on every STE checklist & verifier rule:** Test every operational checklist step against one normal case AND one edge/boundary case from your own worked trace (for example, verify that a dominance rule handles both non-`φ` uses with intra-block ordering and `φ`-operand predecessor dominance; verify that matrix composition scores normalize by Frobenius norms; verify exact system parameter names, thresholds, and error codes in recovery scripts).
+1. **Lies of omission, never lies of commission (Cohen & Stewart):** At `low` and `medium` depth, omit formal proofs cleanly while framing the model as a bounded lens. NEVER attach a tighter asymptotic bound or theorem to a coarser approximation, NEVER omit an enabling hidden assumption (such as positional inputs, graph reachability, or domain clamping), and NEVER mislabel distributional or geometric shapes relative to slider bounds.
+2. **Executable Python verification (worked traces & boundary inputs):** Before finalizing, run a short Python check verifying:
+   - Every worked-example number (means, matrix products, probabilities, bounds, set traces) matches the exact displayed equations.
+   - Every interactive widget obeys boundary inputs (`weight = 0`, slider `min`/`max`, symmetric/conservation pairs, non-colliding disjoint writes) and every live caption claim is numerically true on the plotted axis domain.
+3. **Two-case boundary audit on every STE checklist & verifier rule:** Test every operational checklist step against one normal case AND one edge/boundary case from your own worked trace (for example, checking non-zero rank-restricted eigenvalues, edge-specific operand dominance plus intra-block ordering, normalized scale-invariant metrics, and exact system config parameters, side-effect guards, and retryable error codes).
 4. **Exercise every displayed formula & close every causal proof:** Every formal equation shown at `medium` or `high` depth must appear in at least one concrete worked calculation or trace, and every diagram must match the exact semantics of the equations (distinguishing operators from data states and showing full causal paths).
