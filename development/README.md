@@ -1,6 +1,6 @@
 # Rhapsode development record
 
-The production skill is Rhapsode version 0.1 at the repository root. This directory preserves the work that produced it. The numbered snapshots are working iterations from development, not separate releases.
+The production skill is Rhapsode version 0.1 at `skills/rhapsode/`. This directory preserves the work that produced it. The numbered snapshots are working iterations from development, not separate releases.
 
 ## Contents
 

@@ -6,16 +6,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 def main():
     root = Path(__file__).resolve().parents[2]
+    skill = root / "skills" / "rhapsode"
     output = root / "dist" / "rhapsode.skill"
     files = [
-        root / "SKILL.md",
-        *sorted((root / "references").glob("*.md")),
-        root / "assets/lesson-plan.md",
+        skill / "SKILL.md",
+        *sorted((skill / "references").glob("*.md")),
+        skill / "assets/lesson-plan.md",
     ]
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
         for path in files:
-            archive.write(path, Path("rhapsode") / path.relative_to(root))
+            archive.write(path, Path("rhapsode") / path.relative_to(skill))
     print(output)
 
 

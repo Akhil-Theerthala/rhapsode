@@ -1,1 +1,1 @@
-../SKILL.md
+../skills/rhapsode/SKILL.md

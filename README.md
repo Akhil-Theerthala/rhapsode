@@ -27,7 +27,7 @@ It is designed for computer science, machine learning, statistics, systems, and 
 ./install.sh
 ```
 
-This installs Rhapsode to `~/.config/opencode/skills/rhapsode`. To choose another location:
+This installs Rhapsode to `~/.agents/skills/rhapsode`. To choose another location:
 
 ```sh
 ./install.sh /path/to/skills/rhapsode
@@ -37,10 +37,10 @@ The installed skill contains `SKILL.md`, its references, and the lesson-plan tem
 
 ## Use
 
-Point an agent at `SKILL.md` or invoke the installed skill. Give it the topic, learner background, and any source material.
+Install through the skills CLI with `npx skills add Akhil-Theerthala/rhapsode`, or point an agent at [`skills/rhapsode/SKILL.md`](skills/rhapsode/SKILL.md). Give it the topic, learner background, and any source material.
 
 > Turn these lecture notes into an interactive lesson on this concept. I know basic probability, but I am not sure what background the notes assume or how deep the topic should go.
 
 ## Repository
 
-The production skill lives at the repository root. Its development record — research, evaluation results, working snapshots, generated lessons, and historical tools — is in [`development/`](development/README.md).
+The production skill lives in [`skills/rhapsode/`](skills/rhapsode/SKILL.md). Its development record — research, evaluation results, working snapshots, generated lessons, and historical tools — is in [`development/`](development/README.md).
