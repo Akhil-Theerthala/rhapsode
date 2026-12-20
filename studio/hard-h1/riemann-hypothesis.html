@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What the Riemann Hypothesis Actually Is</title>
+  <style>
+    body {
+      /* Pure Mathematics / Cryptography palette (WCAG verified >= 6.7:1) */
+      --fb-bg: #fdfcf8;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f4f1ea;
+      --fb-fg: #181c24;
+      --fb-muted: #4b5260;
+      --fb-border: #d8d3c8;
+      --fb-accent: #1e3a5f;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #991b1b;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #14532d;
+      --fb-on-ok: #ffffff;
+
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.68;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #11151c;
+        --fb-surface: #181e28;
+        --fb-surface-alt: #202836;
+        --fb-fg: #e9edf2;
+        --fb-muted: #a1acbc;
+        --fb-border: #2c3646;
+        --fb-accent: #8ab4f8;
+        --fb-on-accent: #0b1526;
+        --fb-warn: #f58a8a;
+        --fb-on-warn: #290707;
+        --fb-ok: #6ed695;
+        --fb-on-ok: #071c0e;
+      }
+    }
+
+    html { scroll-behavior: smooth; }
+
+    h1, h2, h3 {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      line-height: 1.28;
+      color: var(--foreground, var(--fb-fg));
+      letter-spacing: -0.01em;
+    }
+
+    h1 { font-size: 2.05rem; margin: 10px 0 12px; }
+    h2 { font-size: 1.45rem; margin: 0 0 14px; }
+    h3 { font-size: 1.12rem; margin: 20px 0 8px; }
+
+    p { margin: 0 0 14px; }
+
+    code, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.94em;
+    }
+
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toc-bar a {
+      color: var(--fb-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 2px 0;
+      border-bottom: 2px solid transparent;
+    }
+
+    .toc-bar a:hover,
+    .toc-bar a:focus-visible,
+    .toc-bar a.active {
+      color: var(--fb-accent);
+      border-bottom-color: var(--fb-accent);
+      outline: none;
+    }
+
+    .lesson-article {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 28px 20px 68px;
+    }
+
+    header {
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--fb-border);
+      margin-bottom: 8px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fb-muted);
+    }
+
+    .depth-pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .subtitle {
+      font-size: 1.05rem;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    section {
+      padding: 30px 0;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    section:first-of-type {
+      border-top: none;
+      padding-top: 20px;
+    }
+
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      font-family: Georgia, "Iowan Old Style", serif;
+      font-size: 1.15rem;
+      text-align: center;
+      overflow-x: auto;
+    }
+
+    .eq-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-warn { color: var(--fb-warn); font-weight: 700; }
+
+    .scope-note {
+      font-size: 0.92rem;
+      color: var(--fb-muted);
+      background: var(--fb-surface-alt);
+      border-left: 3px solid var(--fb-border);
+      padding: 10px 14px;
+      margin: 10px 0 18px;
+    }
+
+    .def-box {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-accent);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+
+    .def-box p:last-child { margin-bottom: 0; }
+
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px;
+      margin: 0 0 18px;
+    }
+
+    .poe-echo p:last-child { margin-bottom: 0; }
+
+    figure {
+      margin: 22px 0;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+
+    figure svg, figure canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    figcaption {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      line-height: 1.5;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0 20px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      font-size: 14px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--fb-border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .interactive-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px;
+      margin: 22px 0;
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 18px;
+      margin-bottom: 12px;
+    }
+
+    .control-row label {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    .control-row input[type="range"] {
+      flex: 1 1 200px;
+      accent-color: var(--fb-accent);
+      cursor: pointer;
+    }
+
+    .readout-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .readout {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 9px 12px;
+      font-size: 13px;
+    }
+
+    .readout strong {
+      display: block;
+      font-size: 16px;
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      margin: 22px 0;
+    }
+
+    .checkpoint > p {
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .checkpoint button[data-option] {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 10px 14px;
+      margin: 8px 0;
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      background: var(--fb-surface-alt);
+      color: var(--foreground, var(--fb-fg));
+      font-size: 15px;
+      line-height: 1.45;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .checkpoint button[data-option]:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .checkpoint button[data-option].selected-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+
+    .checkpoint button[data-option].selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 68px;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      border: 1px solid var(--fb-border);
+      border-radius: 5px;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+      margin-bottom: 10px;
+      resize: vertical;
+    }
+
+    button[data-reveal] {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border: none;
+      border-radius: 5px;
+      padding: 9px 15px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .feedback-box {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 4px;
+      background: var(--fb-surface-alt);
+      border-left: 3px solid var(--fb-border);
+      font-size: 14px;
+      display: none;
+    }
+
+    .feedback-box.visible { display: block; }
+    .feedback-box.ok { border-left-color: var(--fb-ok); }
+    .feedback-box.warn { border-left-color: var(--fb-warn); }
+    .feedback-box p:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body data-depth="low">
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. Counting primes</a>
+    <a href="#zeta">2. The zeta machine</a>
+    <a href="#critical-line">3. The critical line</a>
+    <a href="#why-it-matters">4. Why it matters</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header>
+      <div class="meta-row">
+        <span class="depth-pill">Low depth</span>
+        <span id="read-time">10 min read</span>
+      </div>
+      <h1>What the Riemann Hypothesis actually claims about prime numbers</h1>
+      <p class="subtitle">A first-principles picture of the zeta function, the critical line Re(s) = 1/2, and why prime-counting errors depend on where zeros land.</p>
+    </header>
+
+    <!-- SECTION 1: DEMYSTIFY THE PROBLEM -->
+    <section id="problem">
+      <h2>1. Prime numbers look jagged up close, yet follow a smooth trend from far away</h2>
+      <div data-register="plain">
+        <p>Start with the actual problem before looking at any strange symbols. Prime numbers (2, 3, 5, 7, 11, 13, and so on) cannot be divided evenly by smaller numbers bigger than 1. Mathematicians want a reliable way to count how many primes appear up to any cutoff <span class="mono">x</span>. We call that exact count <span class="eq-ok">&pi;(x)</span>.</p>
+        <p>The obvious first attempt is to draw a smooth curve through the count instead of checking every number one by one. For any cutoff <span class="mono">x</span>, the fraction <span class="mono">x / ln(x)</span> (where <span class="mono">ln</span> is the natural logarithm) gives a surprisingly good rough total.</p>
+        <p>Yet the real count <span class="eq-ok">&pi;(x)</span> jumps up by 1 at every prime and stays flat between primes. That creates an unavoidable <span class="eq-warn">error gap</span> between the smooth guess and the exact count. The Riemann Hypothesis is not a formula that spits out the next prime. It is a conjecture about how big that error gap can ever grow.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cutoff <span class="mono">x</span></th>
+              <th>Real prime count <span class="eq-ok">&pi;(x)</span></th>
+              <th>Smooth guess <span class="mono">x / ln(x)</span></th>
+              <th>Error gap <span class="eq-warn">&pi;(x) &minus; x / ln(x)</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">10</td><td class="mono">4</td><td class="mono">4.3</td><td class="mono">&minus;0.3</td></tr>
+            <tr><td class="mono">25</td><td class="mono">9</td><td class="mono">7.8</td><td class="mono">+1.2</td></tr>
+            <tr><td class="mono">50</td><td class="mono">15</td><td class="mono">12.8</td><td class="mono">+2.2</td></tr>
+            <tr><td class="mono">100</td><td class="mono">25</td><td class="mono">21.7</td><td class="mono">+3.3</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 260" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Exact prime count staircase compared with the smooth estimate</title>
+          <desc id="fig1-d">Plot from x equals 2 to 50 showing the stepped exact prime count curve pi(x) in green and the smooth curve x divided by ln(x) in blue, with a shaded error gap arrow at x equals 50.</desc>
+          <defs>
+            <marker id="arr-fg-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+            </marker>
+            <marker id="arr-warn-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Subtle grid lines -->
+          <line x1="60" y1="167.2" x2="620" y2="167.2" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <line x1="60" y1="114.4" x2="620" y2="114.4" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <line x1="60" y1="61.7" x2="620" y2="61.7" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <!-- Axes -->
+          <line x1="60" y1="220" x2="636" y2="220" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arr-fg-1)"/>
+          <line x1="60" y1="220" x2="60" y2="28" stroke="var(--fb-fg)" stroke-width="1.5" marker-end="url(#arr-fg-1)"/>
+          <!-- Smooth curve x / ln(x): mapX(x)=60+(x/50)*560, mapY(y)=220-(y/18)*190 -->
+          <polyline fill="none" stroke="var(--fb-accent)" stroke-width="2.2"
+            points="82.4,189.5 116.0,187.2 172.0,174.2 228.0,161.5 284.0,149.5 340.0,138.0 396.0,126.9 452.0,116.1 508.0,105.5 564.0,95.2 620.0,85.1"/>
+          <!-- Exact prime staircase pi(x) from x=2 to 50 -->
+          <polyline fill="none" stroke="var(--fb-ok)" stroke-width="2.5"
+            points="82.4,220.0 82.4,209.4 93.6,209.4 93.6,198.9 116.0,198.9 116.0,188.3 138.4,188.3 138.4,177.8 183.2,177.8 183.2,167.2 205.6,167.2 205.6,156.7 250.4,156.7 250.4,146.1 272.8,146.1 272.8,135.6 317.6,135.6 317.6,125.0 384.8,125.0 384.8,114.4 407.2,114.4 407.2,103.9 474.4,103.9 474.4,93.3 519.2,93.3 519.2,82.8 541.6,82.8 541.6,72.2 586.4,72.2 586.4,61.7 620.0,61.7"/>
+          <!-- Gap marker at x=50: pi(50)=15 (y=61.7), smooth=12.78 (y=85.1) -->
+          <line x1="628" y1="63" x2="628" y2="84" stroke="var(--fb-warn)" stroke-width="2" marker-start="url(#arr-warn-1)" marker-end="url(#arr-warn-1)"/>
+          <text x="636" y="78" font-size="12" font-weight="600" fill="var(--fb-warn)">gap</text>
+          <!-- Axis labels -->
+          <text x="48" y="224" text-anchor="end" font-size="12" fill="var(--fb-muted)">0</text>
+          <text x="48" y="172" text-anchor="end" font-size="12" fill="var(--fb-muted)">5</text>
+          <text x="48" y="118" text-anchor="end" font-size="12" fill="var(--fb-muted)">10</text>
+          <text x="48" y="64" text-anchor="end" font-size="12" fill="var(--fb-muted)">15</text>
+          <text x="172" y="238" text-anchor="middle" font-size="12" fill="var(--fb-muted)">10</text>
+          <text x="284" y="238" text-anchor="middle" font-size="12" fill="var(--fb-muted)">20</text>
+          <text x="396" y="238" text-anchor="middle" font-size="12" fill="var(--fb-muted)">30</text>
+          <text x="508" y="238" text-anchor="middle" font-size="12" fill="var(--fb-muted)">40</text>
+          <text x="620" y="238" text-anchor="middle" font-size="12" fill="var(--fb-muted)">50</text>
+          <text x="340" y="255" text-anchor="middle" font-size="13" fill="var(--fb-fg)">Cutoff number x</text>
+          <!-- Legend -->
+          <rect x="82" y="26" width="212" height="52" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <line x1="94" y1="44" x2="120" y2="44" stroke="var(--fb-ok)" stroke-width="2.5"/>
+          <text x="128" y="48" font-size="12" fill="var(--fb-fg)">Exact count &pi;(x)</text>
+          <line x1="94" y1="64" x2="120" y2="64" stroke="var(--fb-accent)" stroke-width="2.2"/>
+          <text x="128" y="68" font-size="12" fill="var(--fb-fg)">Smooth estimate x / ln(x)</text>
+        </svg>
+        <figcaption>The smooth curve tracks the upward climb of prime numbers, while the exact staircase jumps unpredictably above and below it. Notice the small gap at the right edge; mathematicians want a strict ceiling on that gap for all <span class="mono">x</span>.</figcaption>
+      </figure>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <p>Predict before reading Section 3: Imagine mathematicians find a special "zero" of the zeta function sitting to the right of the line <span class="mono">Re(s) = 1/2</span> (say at <span class="mono">0.8</span>). What happens to the maximum error gap in our prime-counting estimate?</p>
+        <textarea id="pred-input" placeholder="Write one short sentence predicting whether the error shrinks, stays the same, or grows larger..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 2: THE ZETA FUNCTION -->
+    <section id="zeta">
+      <h2>2. The zeta function packs every prime number into one infinite sum</h2>
+      <div data-register="plain">
+        <p>To measure the wobble in prime counts, we need a tool that responds to every prime number at the same time. Start with a simple infinite sum built from the whole numbers 1, 2, 3, 4, and so on, where you pick a single exponent <span class="eq-accent">s</span>:</p>
+      </div>
+
+      <div class="eq-box" aria-label="Riemann zeta function series definition">
+        &zeta;(<span class="eq-accent">s</span>) = 1/1<sup><span class="eq-accent">s</span></sup> + 1/2<sup><span class="eq-accent">s</span></sup> + 1/3<sup><span class="eq-accent">s</span></sup> + 1/4<sup><span class="eq-accent">s</span></sup> + &hellip;
+      </div>
+
+      <div class="scope-note" data-register="plain">
+        <strong>Scope guard:</strong> This infinite sum only settles down to a finite number when <span class="eq-accent">s &gt; 1</span> (or for complex inputs, when <span class="eq-accent">Re(s) &gt; 1</span>). At <span class="mono">s = 1</span>, the terms <span class="mono">1 + 1/2 + 1/3 + 1/4 + &hellip;</span> grow without limit and never finish.
+      </div>
+
+      <div data-register="plain">
+        <p>Try two toy numbers to feel what it does. Plug in <span class="mono">s = 2</span> and the fractions shrink fast (<span class="mono">1 + 1/4 + 1/9 + 1/16 + &hellip;</span>), settling calmly near <span class="mono">1.645</span>. Plug in <span class="mono">s = 3</span> and they shrink even faster, landing near <span class="mono">1.202</span>.</p>
+        <p>Now comes the surprise that explains why we need this sum at all. In 1737, Leonhard Euler proved that the exact same sum equals an infinite product built strictly from prime numbers: multiplying terms made from 2, then 3, then 5, then 7, forever. If you delete the zeta function, you lose the single mathematical machine that links all primes together inside one smooth object.</p>
+      </div>
+
+      <div class="def-box" data-register="ste" data-ste-type="definition">
+        <p><strong>Riemann zeta function:</strong> The function &zeta;(s) sums reciprocals of positive integers to power s and extends across the complex plane except s = 1.</p>
+        <p><strong>Complex number:</strong> A two-part input s = &sigma; + it, where &sigma; = Re(s) is the real part and t = Im(s) is the imaginary part.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>What happens if you plug <span class="mono">s = 0.5</span> directly into the raw infinite sum <span class="mono">1/1<sup>s</sup> + 1/2<sup>s</sup> + 1/3<sup>s</sup> + &hellip;</span>?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. The sum fails to settle to zero because every added term stays positive.">It cancels out smoothly to exactly zero.</button>
+        <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Because s is below 1, the positive terms shrink too slowly and the sum explodes.">It grows to infinity without settling down.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Only real inputs strictly above 1 make the raw sum settle near 1.2.">It settles down near the value 1.202.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. The raw sum adds only positive real fractions, so it never turns negative.">It switches back and forth below zero.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: THE CRITICAL LINE -->
+    <section id="critical-line">
+      <h2>3. Extending the map reveals the critical line where zeros line up</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>What actually happens:</strong> A zero sitting to the right of <span class="eq-accent">Re(s) = 1/2</span> forces the prime-counting error gap to grow dramatically <em>larger</em> than the square-root bound. See the map and slider below to watch why.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>When you feed a real number bigger than 1 into the zeta sum, every term is positive, so the total can never hit zero. To discover the hidden zeros, Bernhard Riemann fed in <strong>complex numbers</strong> <span class="mono">s = &sigma; + it</span> and used a rule called analytic continuation. That rule uniquely extends a smooth function from the right half of the map (<span class="mono">&sigma; &gt; 1</span>) into the left side (<span class="mono">&sigma; &le; 1</span>), skipping only the spike at <span class="mono">s = 1</span>.</p>
+        <p>Each half of the input has a separate job. The real part <span class="eq-accent">&sigma; = Re(s)</span> controls how strongly terms shrink or grow. The imaginary part <span class="eq-ok">t = Im(s)</span> turns each fraction around in a circle so terms can cancel out to zero.</p>
+        <p>Once extended, <span class="mono">&zeta;(s) = 0</span> happens in two places. First, at negative even numbers (<span class="mono">&minus;2, &minus;4, &minus;6, &hellip;</span>), called <strong>trivial zeros</strong> because they are simple and already understood. Second, inside the vertical band between <span class="mono">0</span> and <span class="mono">1</span>, called the <strong>critical strip</strong>. Every single nontrivial zero ever calculated, billions of them, sits right on the center vertical line <span class="eq-accent">Re(s) = 1/2</span>.</p>
+        <p>The <strong>Riemann Hypothesis</strong> states: <em>every nontrivial zero of the Riemann zeta function lies on the critical line <span class="eq-accent">Re(s) = 1/2</span>.</em></p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 300" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">Complex plane map showing the critical strip, critical line, and zeros</title>
+          <desc id="fig2-d">Diagram of the complex plane from real part minus 5 to plus 2. The critical strip lies between Re(s) equals 0 and Re(s) equals 1, with the critical line at Re(s) equals 1/2 in blue holding green nontrivial zeros. Red marks show the pole at s equals 1 and a forbidden off-line zero pair at 0.8 and 0.2.</desc>
+          <defs>
+            <marker id="arr-fg-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+            </marker>
+          </defs>
+          <!-- mapX(sigma) = 440 + sigma * 80; mapY(t) = 150 - t * 4 -->
+          <!-- Wait: let's space clearly: sigma from -4.5 to +2.0 -> span 6.5. mapX(s) = 440 + s*80 -> s=-4.5 is 80, s=0 is 440, s=0.5 is 480, s=1 is 520, s=2 is 600 -->
+          <!-- Critical strip 0 < Re(s) < 1 -->
+          <rect x="440" y="28" width="80" height="236" fill="var(--fb-surface-alt)"/>
+          <!-- Critical line Re(s) = 1/2 -->
+          <line x1="480" y1="28" x2="480" y2="264" stroke="var(--fb-accent)" stroke-width="2.6"/>
+          <!-- Strip borders -->
+          <line x1="440" y1="28" x2="440" y2="264" stroke="var(--fb-border)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <line x1="520" y1="28" x2="520" y2="264" stroke="var(--fb-border)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <!-- Axes -->
+          <line x1="46" y1="150" x2="646" y2="150" stroke="var(--fb-fg)" stroke-width="1.4" marker-end="url(#arr-fg-2)"/>
+          <line x1="440" y1="268" x2="440" y2="24" stroke="var(--fb-fg)" stroke-width="1.4" marker-end="url(#arr-fg-2)"/>
+          <!-- Trivial zeros at s=-2 (280) and s=-4 (120) -->
+          <circle cx="280" cy="150" r="5" fill="var(--fb-muted)"/>
+          <circle cx="120" cy="150" r="5" fill="var(--fb-muted)"/>
+          <text x="280" y="172" text-anchor="middle" font-size="12" fill="var(--fb-muted)">&minus;2</text>
+          <text x="120" y="172" text-anchor="middle" font-size="12" fill="var(--fb-muted)">&minus;4</text>
+          <text x="200" y="132" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Trivial zeros</text>
+          <!-- Pole at s=1 (520) -->
+          <circle cx="520" cy="150" r="6" fill="var(--fb-surface)" stroke="var(--fb-warn)" stroke-width="2.5"/>
+          <text x="530" y="140" font-size="12" font-weight="600" fill="var(--fb-warn)">pole s = 1</text>
+          <!-- Nontrivial zeros on Re(s) = 1/2 (x=480) symmetrically -->
+          <circle cx="480" cy="94" r="5.5" fill="var(--fb-ok)"/>
+          <circle cx="480" cy="66" r="5.5" fill="var(--fb-ok)"/>
+          <circle cx="480" cy="50" r="5.5" fill="var(--fb-ok)"/>
+          <circle cx="480" cy="206" r="5.5" fill="var(--fb-ok)"/>
+          <circle cx="480" cy="234" r="5.5" fill="var(--fb-ok)"/>
+          <circle cx="480" cy="250" r="5.5" fill="var(--fb-ok)"/>
+          <!-- Hypothetical forbidden off-line zero pair at 0.2 (456) and 0.8 (504), t=+14 -->
+          <circle cx="456" cy="112" r="4.5" fill="none" stroke="var(--fb-warn)" stroke-width="2" stroke-dasharray="2 2"/>
+          <circle cx="504" cy="112" r="4.5" fill="none" stroke="var(--fb-warn)" stroke-width="2" stroke-dasharray="2 2"/>
+          <line x1="461" y1="112" x2="499" y2="112" stroke="var(--fb-warn)" stroke-width="1.2" stroke-dasharray="3 2"/>
+          <text x="530" y="116" font-size="12" fill="var(--fb-warn)">forbidden twin pair</text>
+          <!-- Labels -->
+          <text x="480" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">Critical line Re(s) = 1/2</text>
+          <text x="585" y="48" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Raw sum</text>
+          <text x="585" y="64" text-anchor="middle" font-size="12" fill="var(--fb-muted)">converges</text>
+          <text x="585" y="80" text-anchor="middle" font-size="12" fill="var(--fb-muted)">(Re(s) &gt; 1)</text>
+          <text x="646" y="170" text-anchor="end" font-size="12" fill="var(--fb-fg)">Re(s)</text>
+          <text x="428" y="34" text-anchor="end" font-size="12" fill="var(--fb-fg)">Im(s)</text>
+          <text x="480" y="286" text-anchor="middle" font-size="12" fill="var(--fb-muted)">0 &lt; Re(s) &lt; 1 (critical strip)</text>
+          <text x="366" y="72" text-anchor="end" font-size="12" fill="var(--fb-ok)">Known nontrivial</text>
+          <text x="366" y="88" text-anchor="end" font-size="12" fill="var(--fb-ok)">zeros (on line)</text>
+          <line x1="372" y1="74" x2="471" y2="92" stroke="var(--fb-ok)" stroke-width="1.3"/>
+        </svg>
+        <figcaption>The complex plane splits into the region where the raw sum works (<span class="mono">Re(s) &gt; 1</span>) and the extended side containing trivial zeros and the critical strip. Symmetry pairs any off-line zero horizontally across <span class="mono">Re(s) = 1/2</span>, pushing one twin toward <span class="mono">1</span>.</figcaption>
+      </figure>
+
+      <div class="interactive-card">
+        <div class="control-row">
+          <label for="sigma-slider">Test worst zero real part <span class="eq-accent">&sigma; = Re(s)</span>:</label>
+          <input id="sigma-slider" type="range" min="0.50" max="0.90" step="0.01" value="0.50">
+          <span class="mono" id="sigma-val">0.50</span>
+        </div>
+        <canvas id="error-canvas" width="720" height="220" aria-label="Interactive comparison of zero position and prime-counting error envelope"></canvas>
+        <div class="readout-grid">
+          <div class="readout">
+            Twin zero pair (symmetric)
+            <strong id="ro-twins">0.50 &amp; 0.50</strong>
+          </div>
+          <div class="readout">
+            Error scale at x = 1,000,000
+            <strong id="ro-error">1,000</strong>
+          </div>
+          <div class="readout">
+            Status vs. Riemann Hypothesis
+            <strong id="ro-status">On critical line</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>Because nontrivial zeros come in symmetric mirror pairs across <span class="mono">Re(s) = 1/2</span>, what happens if one zero sits at <span class="mono">Re(s) = 0.7</span>?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Mirror symmetry pairs 0.7 with 0.3, not with another zero at 1.0.">A matching zero appears on the pole line at 1.0.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. The larger real part 0.7 controls the error wave growth, making it larger.">The error shrinks because the twin at 0.3 cancels it.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Moving a zero off 1/2 leaves the trivial zeros at negative even integers unchanged.">All trivial zeros move into the critical strip.</button>
+        <button type="button" data-option="d" data-correct="true" data-feedback="Correct. Symmetry adds a twin at 0.3, and the 0.7 zero widens the error wave to x^0.7.">A twin sits at 0.3 and prime error grows like x<sup>0.7</sup>.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: WHY IT MATTERS -->
+    <section id="why-it-matters">
+      <h2>4. Each zero behaves like a wave that tunes the prime-counting estimate</h2>
+      <div data-register="plain">
+        <p>Why do mathematicians care so intensely about a line in the complex plane? Because Riemann showed how to rewrite the exact prime count <span class="eq-ok">&pi;(x)</span> as a smooth main curve (the Logarithmic Integral <span class="mono">Li(x)</span>) plus a sum of correction waves, one wave for each nontrivial zero.</p>
+        <p>Every zero <span class="mono">s = &sigma; + it</span> sets two dial readings on its wave. The real part <span class="eq-accent">&sigma;</span> controls how tall the wave grows as the cutoff <span class="mono">x</span> gets larger, scaling roughly like <span class="mono">x<sup>&sigma;</sup></span>. The imaginary part <span class="eq-ok">t</span> controls how fast that wave swings up and down. Adding more waves bends the smooth guess closer and closer to the real jagged prime staircase.</p>
+        <p>If every zero sits on <span class="eq-accent">Re(s) = 1/2</span>, then every single error wave grows only as fast as the square root <span class="mono">&radic;x = x<sup>0.5</sup></span>. That is the tightest possible balance mathematically allowed. Hundreds of theorems about prime gaps, fast number checks, and modern cryptography assume the Riemann Hypothesis is true so they can rely on that square-root guarantee. Without a proof, all of those results stay conditional.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Piece of the picture</th>
+              <th>What it controls</th>
+              <th>What breaks if you remove or violate it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="eq-accent">Zeta function &zeta;(s)</span></td>
+              <td>Combines all primes into one smooth formula</td>
+              <td>You lose the single link connecting prime gaps to zeros</td>
+            </tr>
+            <tr>
+              <td><span class="eq-accent">Real part &sigma; = Re(s)</span></td>
+              <td>How tall each prime-error wave grows (<span class="mono">x<sup>&sigma;</sup></span>)</td>
+              <td>If any &sigma; exceeds 1/2, the square-root error bound fails</td>
+            </tr>
+            <tr>
+              <td><span class="eq-ok">Imaginary part t = Im(s)</span></td>
+              <td>How fast each correction wave oscillates</td>
+              <td>You lose the alternating bumps that match local prime clusters</td>
+            </tr>
+            <tr>
+              <td><span class="eq-accent">Critical line Re(s) = 1/2</span></td>
+              <td>The exact vertical balance line inside the strip</td>
+              <td>Any zero off this line forces a wider error bound via its right twin</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <p>When mathematicians build a wave correction for <span class="mono">&pi;(x)</span> from a nontrivial zero <span class="mono">s = &sigma; + it</span>, what does the imaginary part <span class="mono">t</span> control?</p>
+        <button type="button" data-option="a" data-correct="true" data-feedback="Correct. The imaginary part t sets how quickly the correction wave swings up and down.">How fast the correction wave oscillates along x.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. The real part sigma sets the overall height scale x^sigma of the error wave.">How tall the error wave grows relative to x.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Trivial zeros live at negative even integers, completely separate from t.">Which negative even integer becomes a trivial zero.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. The pole stays fixed at s = 1 regardless of any zero value t.">Where the pole at s = 1 shifts horizontally.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p>In one or two sentences, state what the Riemann Hypothesis claims about the nontrivial zeros of the zeta function.</p>
+        <textarea id="recall-1" placeholder="Write your answer first before revealing the model answer..."></textarea>
+        <button type="button" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>The Riemann Hypothesis claims that every nontrivial zero of the zeta function has real part equal to 1/2. All nontrivial zeros lie on the critical line Re(s) = 1/2.</p>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <p>In one or two sentences, explain why finding even one zero off the critical line matters for counting prime numbers.</p>
+        <textarea id="recall-2" placeholder="Write your answer first before revealing the model answer..."></textarea>
+        <button type="button" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>Symmetry forces one zero of an off-line pair to sit above 1/2. That larger real part makes the prime-counting error wave grow faster than the square root of x.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Dynamic reading time estimate
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.max(4, Math.ceil(words / 180 + 0.6 * figs)) + ' min read';
+
+      // POE prediction echo
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = function () {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // Multiple-choice handlers
+      document.querySelectorAll('[data-quiz="mc"]').forEach(function (box) {
+        const buttons = box.querySelectorAll('button[data-option]');
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            buttons.forEach(function (b) {
+              b.classList.remove('selected-correct', 'selected-wrong');
+            });
+            const isCorrect = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+            if (fb) {
+              fb.textContent = btn.getAttribute('data-feedback') || '';
+              fb.classList.remove('ok', 'warn');
+              fb.classList.add('visible', isCorrect ? 'ok' : 'warn');
+            }
+          });
+        });
+      });
+
+      // Recall reveal handlers
+      document.querySelectorAll('button[data-reveal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) {
+            target.classList.add('visible', 'ok');
+          }
+        });
+      });
+
+      // Interactive canvas: zero position vs. error envelope
+      const slider = document.getElementById('sigma-slider');
+      const sigmaVal = document.getElementById('sigma-val');
+      const roTwins = document.getElementById('ro-twins');
+      const roError = document.getElementById('ro-error');
+      const roStatus = document.getElementById('ro-status');
+      const canvas = document.getElementById('error-canvas');
+
+      function drawExplorer() {
+        if (!canvas || !slider) return;
+        const ctx = canvas.getContext('2d');
+        const styles = getComputedStyle(document.body);
+        const bg = styles.getPropertyValue('--fb-surface').trim() || '#ffffff';
+        const fg = styles.getPropertyValue('--fb-fg').trim() || '#181c24';
+        const muted = styles.getPropertyValue('--fb-muted').trim() || '#4b5260';
+        const border = styles.getPropertyValue('--fb-border').trim() || '#d8d3c8';
+        const accent = styles.getPropertyValue('--fb-accent').trim() || '#1e3a5f';
+        const ok = styles.getPropertyValue('--fb-ok').trim() || '#14532d';
+        const warn = styles.getPropertyValue('--fb-warn').trim() || '#991b1b';
+
+        const sigma = parseFloat(slider.value);
+        const twin = 1 - sigma;
+        const onLine = Math.abs(sigma - 0.5) < 0.005;
+
+        if (sigmaVal) sigmaVal.textContent = sigma.toFixed(2);
+        if (roTwins) roTwins.textContent = twin.toFixed(2) + ' & ' + sigma.toFixed(2);
+        const errAtMillion = Math.round(Math.pow(1e6, sigma));
+        if (roError) roError.textContent = errAtMillion.toLocaleString('en-US');
+        if (roStatus) {
+          roStatus.textContent = onLine ? 'On critical line' : 'Violates hypothesis';
+          roStatus.style.color = onLine ? ok : warn;
+        }
+
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Left panel: Critical strip 0..1 (x from 40 to 240)
+        const sLeft = 40;
+        const sRight = 240;
+        const sTop = 34;
+        const sBot = 186;
+        const sMid = (sLeft + sRight) / 2;
+
+        ctx.fillStyle = muted;
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Critical strip (0 to 1)', sMid, 20);
+
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sLeft, sTop); ctx.lineTo(sLeft, sBot);
+        ctx.moveTo(sRight, sTop); ctx.lineTo(sRight, sBot);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(sMid, sTop); ctx.lineTo(sMid, sBot);
+        ctx.stroke();
+
+        const xTwin = sLeft + twin * (sRight - sLeft);
+        const xSigma = sLeft + sigma * (sRight - sLeft);
+        const yZero = 108;
+
+        if (!onLine) {
+          ctx.strokeStyle = warn;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(xTwin, yZero);
+          ctx.lineTo(xSigma, yZero);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.fillStyle = onLine ? ok : warn;
+        ctx.beginPath(); ctx.arc(xTwin, yZero, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(xSigma, yZero, 6, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = muted;
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.fillText('0', sLeft, sBot + 16);
+        ctx.fillText('0.5', sMid, sBot + 16);
+        ctx.fillText('1', sRight, sBot + 16);
+
+        // Right panel: Error envelope growth x^sigma vs x^0.5 (x from 300 to 690)
+        const pLeft = 308;
+        const pRight = 690;
+        const pTop = 34;
+        const pBot = 186;
+        const xMax = 10000;
+        const yMax = Math.pow(xMax, 0.90);
+
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Error envelope size from x = 1 to 10,000', (pLeft + pRight) / 2, 20);
+
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pLeft, pTop);
+        ctx.lineTo(pLeft, pBot);
+        ctx.lineTo(pRight, pBot);
+        ctx.stroke();
+
+        // Baseline sqrt(x) curve
+        ctx.strokeStyle = ok;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const x = 1 + (i / 80) * (xMax - 1);
+          const px = pLeft + (x / xMax) * (pRight - pLeft);
+          const py = pBot - (Math.pow(x, 0.5) / yMax) * (pBot - pTop);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Selected x^sigma curve
+        ctx.strokeStyle = onLine ? ok : warn;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const x = 1 + (i / 80) * (xMax - 1);
+          const px = pLeft + (x / xMax) * (pRight - pLeft);
+          const py = pBot - (Math.pow(x, sigma) / yMax) * (pBot - pTop);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = muted;
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('Baseline: √x (σ = 0.50)', pLeft + 10, pTop + 14);
+        ctx.fillStyle = onLine ? ok : warn;
+        ctx.fillText('Selected: x^' + sigma.toFixed(2), pLeft + 10, pTop + 32);
+
+        ctx.fillStyle = muted;
+        ctx.textAlign = 'right';
+        ctx.fillText('x = 10,000', pRight, pBot + 16);
+        ctx.textAlign = 'left';
+        ctx.fillText('x = 1', pLeft, pBot + 16);
+      }
+
+      if (slider) {
+        slider.addEventListener('input', drawExplorer);
+      }
+      if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawExplorer);
+      }
+      drawExplorer();
+    })();
+  </script>
+</body>
+</html>

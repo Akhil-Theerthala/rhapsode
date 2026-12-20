@@ -6,7 +6,7 @@ Do NOT trap learners inside a locked single-step `Back`/`Continue` wizard where 
 
 Build a **clean, scrollable, standalone interactive HTML article**:
 - **Header + Depth Badge:** Concrete title, explicit depth tag (`Low depth` / `Medium depth` / `High depth`), and estimated reading time computed from total `.textContent`.
-- **Sticky Section Table of Contents (`<nav aria-label="Lesson sections">`):** Horizontal sticky bar on top (or clean sidebar on wide screens collapsing to a top strip on mobile) with direct `#section-id` anchor links to every `<section id="...">` and subtle scroll progress indicator.
+- **Sticky Section Table of Contents (`<nav aria-label="Lesson sections">`):** Horizontal sticky bar on top (or clean sidebar on wide screens collapsing to a top strip on mobile) using plain-word labels (never unexpanded acronyms), direct `#section-id` anchor links to every `<section id="...">`, a scroll progress bar, and **wired scroll-spy JS** updating `.active` on scroll (never leave dead `.active` CSS without JS!).
 - **Fluid editorial column:** Centered reading column (`max-width: 760px–820px`, line length ~65–75ch) with clean hairline breaks, wide figure/simulator containers (`overflow-x: auto` for tables/SVGs), and optional `<details>` collapsible math/refresher notes inside sections.
 - **Color-coded equation anatomy (Distill / 3Blue1Brown style):** Assign consistent semantic CSS colors (`--fb-accent`, `--fb-ok`, `--fb-warn`) to matching roles across prose, displayed formula spans, and inline `<svg>` figures (for example, QK in `--fb-accent`, OV in `--fb-ok`, collision/bug in `--fb-warn`).
 
@@ -37,14 +37,23 @@ Delegate visual, typographic, and diagram craft to specialized skills instead of
 
 **Contrast rule:** Pair every filled accent with `var(--fb-on-accent)`, `var(--fb-on-warn)`, and `var(--fb-on-ok)` in CSS and SVG. Never hardcode `#ffffff` text on `var(--fb-accent)` or `var(--fb-warn)`, and refer to curves/paths by semantic role (`"the critical line"`), not a color name.
 
-## 4. Static-First `<svg>` Geometry & PhET Linked-Simulation Fidelity
+## 4. Micro-Explorables, Static-First `<svg>` Geometry & Dynamic Plot Integrity
 
-Every lesson MUST meet its static-first inline `<svg>` count (`>= 2` for `low`/`medium`, `>= 3` for `high`). Optional `<canvas>` widgets may supplement SVGs for high-density live plots (such as 25-zero zeta curves) if they read `getComputedStyle(document.body)` tokens dynamically for both light and dark mode.
+Every lesson MUST meet its static-first inline `<svg>` count (`>= 2` for `low`/`medium`, `>= 3` for `high`). Prefer static-first `<svg>` over `<canvas>` for curves and graphs under `5,000` points so plots stay crisp at every screen density and remain visible before JS runs.
 
-1. **Static-first SVG completeness:** Every `<svg>` carries `viewBox`, `role="img"`, `aria-labelledby`, `<title>`, `<desc>` matching drawn elements, `<defs><marker>` arrowheads on directional edges, and `>= 2` static `<text font-size=">=12">` labels visible before JS runs.
-2. **Coordinate continuity & single mapping function:** Snap connected edges to shared coordinates, stop arrows pointing to circular nodes at `endpoint - radius`, and compute static axis tick positions using the exact same `mapX()`/`mapY()` function that plots curves.
-3. **Zero collisions & clean captions:** Keep static `<text>` `>= 8px` inside `viewBox` and `>= 10px` from sibling labels/lines (use `<rect fill="var(--fb-surface)" opacity="0.92">` halos when crossing dashed guides). On stacked bars, place narrow-bar labels above/below the row—never horizontally onto an adjacent bar. Never leak pixel coordinates (`x = 410 > 404`) into captions.
-4. **PhET linked-representation fidelity:** Interactive controls MUST update *both* visual geometry and text readouts under one consistent mathematical/physical model, reproduce the lesson's anchor example, and omit dead/unreachable branches.
+1. **Depth-calibrated micro-explorables (Bret Victor / Distill.pub):**
+   - `low`: 1 high-impact visual interactive widget with direct manipulation (slider or scrubber).
+   - `medium`: 2 focused interactive widgets (or 1 dual-view workbench) covering an intermediate building block AND the climax mechanism, exposing EVERY active model parameter (never hide hardcoded secondary parameters that surprise the learner).
+   - `high`: 2–3 compact micro-labs covering key pipeline stages, including an **ablation / bug-injection toggle** so learners intentionally break the climax mechanism and inspect the failure live.
+   - **Step-1 stepper boot:** Multi-step interactive traces MUST initialize at **Step 1** (initial state, never jumping to Step N on page load and never spoiling later role badges like `pivot` on Step 1).
+2. **Dynamic plot auto-scaling & HiDPI `<canvas>`:**
+   - Never hardcode a fixed `yMax` ceiling that flat-clips sharp preset peaks OR squashes the default state below `15%` of plot height. Compute `yMax = niceMax(activePeak * 1.12)` dynamically and update Y-axis tick labels (or offer a linear/log scale toggle).
+   - Whenever `<canvas>` IS used, apply HiDPI scaling (`const dpr = window.devicePixelRatio || 1; canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; ctx.setTransform(dpr, 0, 0, dpr);`), read `getComputedStyle(document.body)` tokens dynamically for light/dark parity, and supply an `aria-label` + static fallback summary.
+3. **Strict 5-layer SVG painter's order & geometry hygiene:**
+   - Draw SVG children strictly back-to-front: **(1) background & grid -> (2) edges/paths stopping strictly at the outer perimeter of target `<rect>` and `<circle>` shapes (never ending inside a later-painted shape!) -> (3) node shapes -> (4) edge/arrow label backing pills + label text -> (5) node text**. Never paint a `<circle>` or opaque `<rect>` *after* a `<text>` label it touches.
+   - **Paired dynamic label movement:** Wrap any dynamically moved SVG label AND its backing `<rect>` inside one `<g transform="translate(x, y)">` so the backdrop never detaches and gets stranded.
+   - **Marker color parity & crisp SVG math:** Every colored arrow MUST reference a `<marker>` filled with its exact stroke CSS token. Render mathematical notation in SVG `<text>` using Unicode symbols (`ℝ`, `π`, `α`, `β`, `⊗`, `→`, `φ`) and `<tspan baseline-shift="super|sub" font-size="75%">`—NEVER raw ASCII LaTeX (`R^{T x d}`, `pi_k`, `x_0`). For HTML column vectors, use a true 1-column grid (`.mat-1`), never a 2-column matrix with empty placeholder cells.
+4. **Static-first completeness & PhET linked fidelity:** Every `<svg>` carries `viewBox`, `role="img"`, `aria-labelledby`, `<title>`, `<desc>` matching drawn elements, `<defs><marker>` arrowheads on directional edges, and `>= 2` static `<text font-size=">=12">` labels visible before JS runs. Keep static `<text>` `>= 8px` inside `viewBox` and `>= 10px` from sibling labels. Interactive controls MUST update *both* visual geometry and text readouts under one consistent model and never leak pixel coordinates into captions.
 
 ## 5. Standalone HTML Technical Contract
 

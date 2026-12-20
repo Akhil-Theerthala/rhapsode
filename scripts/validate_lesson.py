@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Deterministic validator v5 for standalone interactive HTML lessons.
+"""Deterministic validator v6 for standalone interactive HTML lessons.
 
 Completely decoupled from personal wizard templates: validates Distill.pub /
 Ciechanowski navigable standalone HTML lessons across three depth levels
 (`low`, `medium`, `high`) with bounded source-centered prerequisite gap bridging,
 WCAG 2.2 sRGB light/dark contrast (>= 4.5:1), static-first accessible SVGs with
-arrowheads and micro-geometry checks, Haladyna 4-option MC balance, overt recall
-inputs, unspoiled POE echoes, ISO 24495-1 plain language, strict ASD-STE100
-single-action finite-verb rules, acronym expansion, and JS syntax (`node --check`).
-Uses Python standard library only.
+5-layer painter's order (circle/rect-covered arrows & text, raw LaTeX checks),
+HiDPI canvas DPR scaling, wired scroll-spy TOC, Haladyna 4-option MC balance,
+overt recall inputs, unspoiled POE echoes, ISO 24495-1 plain language, strict
+ASD-STE100 single-action finite-verb rules, first-use acronym expansion & order,
+and JS syntax (`node --check`). Uses Python standard library only.
 """
 
 from __future__ import annotations
@@ -169,6 +170,15 @@ ACRONYM_EXPANSIONS = {
     "R1CS": r"rank[\s-]+1\s+constraint\s+system",
     "QAP": r"quadratic\s+arithmetic\s+program",
     "UQ": r"uncertainty\s+quantification",
+    "DFS": r"depth[\s-]+first\s+search",
+    "CPU": r"central\s+processing\s+unit",
+    "RAM": r"random[\s-]+access\s+memory",
+    "SLRU": r"simple\s+least\s+recently\s+used",
+    "OLTP": r"online\s+transaction\s+processing",
+    "GVN": r"global\s+value\s+numbering",
+    "RPO": r"reverse\s+post[\s-]*order",
+    "DAG": r"directed\s+acyclic\s+graph",
+    "BOS": r"beginning\s+of\s+sequence",
 }
 
 COMPOUND_STE_ACTION_RE = re.compile(
@@ -314,8 +324,10 @@ class SvgInfo:
     small_font_texts: list[str] = field(default_factory=list)
     title_text: str = ""
     desc_text: str = ""
-    arrow_endpoints: list[tuple[float, float]] = field(default_factory=list)
-    circles: list[tuple[float, float, float]] = field(default_factory=list)
+    draw_counter: int = 0
+    arrow_endpoints: list[tuple[float, float, int]] = field(default_factory=list)
+    circles: list[tuple[float, float, float, int, bool]] = field(default_factory=list)
+    rects: list[tuple[float, float, float, float, int, bool]] = field(default_factory=list)
     text_nodes: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -339,6 +351,7 @@ class LessonHTMLParser(HTMLParser):
         self.sections: list[dict[str, Any]] = []
         self.blocks: list[Block] = []
         self.svgs: list[SvgInfo] = []
+        self.canvas_count: int = 0
         self.quizzes: list[QuizInfo] = []
         self.body_text_parts: list[str] = []
         self.inline_small_fonts: list[str] = []
@@ -356,6 +369,7 @@ class LessonHTMLParser(HTMLParser):
         self._last_heading = ""
         self._in_style = False
         self._in_script = False
+        self._in_head_title = False
         self._in_nav = False
         self._in_heading: str | None = None
         self._heading_buf: list[str] = []
@@ -431,6 +445,8 @@ class LessonHTMLParser(HTMLParser):
             self._in_style = True
         elif t == "script":
             self._in_script = True
+        elif t == "title" and not self._in_svg:
+            self._in_head_title = True
         elif t == "nav":
             self._in_nav = True
             ctx["started_nav"] = True
@@ -454,6 +470,8 @@ class LessonHTMLParser(HTMLParser):
                         self.prediction_input_ids.append(ad["id"])
         elif t == "ol":
             self._in_ol_depth += 1
+        elif t == "canvas":
+            self.canvas_count += 1
         elif t == "li":
             self._in_li = True
             self._li_buf = []
@@ -569,6 +587,14 @@ class LessonHTMLParser(HTMLParser):
             elif t == "polygon":
                 self._cur_svg.shape_count += 1
             elif t in ("rect", "circle", "ellipse"):
+                self._cur_svg.draw_counter += 1
+                didx = self._cur_svg.draw_counter
+                fill_val = ad.get("fill", "").strip().lower()
+                try:
+                    op_val = float(ad.get("opacity", "1") or "1")
+                except ValueError:
+                    op_val = 1.0
+                is_opaque = (fill_val not in ("none", "transparent")) and op_val >= 0.5
                 if ad.get("width", "") not in ("100%",):
                     self._cur_svg.shape_count += 1
                 if t == "circle":
@@ -577,26 +603,42 @@ class LessonHTMLParser(HTMLParser):
                         cy = float(ad.get("cy", ""))
                         cr = float(ad.get("r", ""))
                         if cr >= 4.0:
-                            self._cur_svg.circles.append((cx, cy, cr))
+                            self._cur_svg.circles.append((cx, cy, cr, didx, is_opaque))
+                    except ValueError:
+                        pass
+                elif t == "rect":
+                    try:
+                        rx = float(ad.get("x", "0") or "0")
+                        ry = float(ad.get("y", "0") or "0")
+                        rw = float(ad.get("width", ""))
+                        rh = float(ad.get("height", ""))
+                        vb = self._cur_svg.viewbox
+                        is_bg = vb is not None and rw >= vb[2] * 0.85 and rh >= vb[3] * 0.85
+                        if rw > 0 and rh > 0 and not is_bg:
+                            self._cur_svg.rects.append((rx, ry, rw, rh, didx, is_opaque))
                     except ValueError:
                         pass
             elif t in ("line", "polyline", "path"):
+                self._cur_svg.draw_counter += 1
+                didx = self._cur_svg.draw_counter
                 if ad.get("marker-end") or ad.get("marker-start"):
                     self._cur_svg.has_marker_or_arrow = True
                 if t == "line" and ad.get("marker-end"):
                     try:
                         x2 = float(ad.get("x2", ""))
                         y2 = float(ad.get("y2", ""))
-                        self._cur_svg.arrow_endpoints.append((x2, y2))
+                        self._cur_svg.arrow_endpoints.append((x2, y2, didx))
                     except ValueError:
                         pass
                 elif t == "path" and ad.get("marker-end"):
                     d_str = ad.get("d", "")
-                    m_end = re.search(r"[ML]\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$", d_str.strip())
+                    m_end = re.search(r"[MLCQST]\s*(?:[-+]?\d+(?:\.\d+)?[,\s]+)*?(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$", d_str.strip())
                     if m_end:
-                        self._cur_svg.arrow_endpoints.append((float(m_end.group(1)), float(m_end.group(2))))
+                        self._cur_svg.arrow_endpoints.append((float(m_end.group(1)), float(m_end.group(2)), didx))
                 self._cur_svg.connector_count += 1
             elif t == "text":
+                self._cur_svg.draw_counter += 1
+                didx = self._cur_svg.draw_counter
                 self._cur_svg.text_count += 1
                 fill = ad.get("fill", "").strip().lower()
                 if fill in ("#fff", "#ffffff", "white", "#e6f2f2", "#eef", "#f8fafc"):
@@ -612,6 +654,7 @@ class LessonHTMLParser(HTMLParser):
                         "fs": tfs,
                         "anchor": ad.get("text-anchor", "start").strip().lower(),
                         "rotated": "rotate" in ad.get("transform", "").lower(),
+                        "draw_idx": didx,
                         "text": "",
                     }
                     self._in_svg_text = True
@@ -627,6 +670,8 @@ class LessonHTMLParser(HTMLParser):
             self._in_style = False
         elif t == "script":
             self._in_script = False
+        elif t == "title" and not self._in_svg:
+            self._in_head_title = False
         elif t == self._in_heading:
             htxt = clean_ws("".join(self._heading_buf))
             if htxt:
@@ -703,6 +748,8 @@ class LessonHTMLParser(HTMLParser):
             return
         if self._in_script:
             self.scripts.append(data)
+            return
+        if self._in_head_title:
             return
         if self._in_svg_title and self._cur_svg is not None:
             self._cur_svg.title_text += data
@@ -809,17 +856,23 @@ def check_ste_sentences(
 
 def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
     errs: list[str] = []
-    for ax, ay in svg.arrow_endpoints:
-        for cx, cy, cr in svg.circles:
+    for ax, ay, a_idx in svg.arrow_endpoints:
+        for cx, cy, cr, _, _ in svg.circles:
             if math.hypot(cx - ax, cy - ay) <= cr * 0.7:
                 errs.append(f"SVG#{idx}: <circle r={cr:.0f}> at ({cx:.0f},{cy:.0f}) covers arrow endpoint ({ax:.0f},{ay:.0f})")
                 break
+        for rx, ry, rw, rh, r_idx, is_opaque in svg.rects:
+            if is_opaque and r_idx > a_idx and (rx + 3.0 <= ax <= rx + rw - 3.0) and (ry + 3.0 <= ay <= ry + rh - 3.0):
+                errs.append(f"SVG#{idx}: later-painted <rect> at ({rx:.0f},{ry:.0f},{rw:.0f}x{rh:.0f}) covers arrow endpoint ({ax:.0f},{ay:.0f})")
+                break
 
-    boxes: list[tuple[float, float, float, float, str]] = []
+    boxes: list[tuple[float, float, float, float, str, int]] = []
     for tn in svg.text_nodes:
+        txt = tn["text"]
+        if re.search(r"[\^_]\{[^}]+\}", txt):
+            errs.append(f"SVG#{idx}: raw LaTeX '{txt[:26]}' in SVG <text> (use Unicode/<tspan>)")
         if tn["rotated"]:
             continue
-        txt = tn["text"]
         if len(txt) < 2:
             continue
         fs = tn["fs"]
@@ -838,12 +891,27 @@ def check_svg_geometry(svg: SvgInfo, idx: int) -> list[str]:
             vx, vy, vw, vh = svg.viewbox
             if left < vx - 6 or right > vx + vw + 6 or top < vy - 6 or bot > vy + vh + 6:
                 errs.append(f"SVG#{idx}: text '{txt[:24]}' clips viewBox {svg.viewbox}")
-        boxes.append((left, top, right, bot, txt))
+        t_idx = tn.get("draw_idx", 0)
+        for cx, cy, cr, c_idx, is_opaque in svg.circles:
+            if is_opaque and c_idx > t_idx:
+                qx = max(left, min(cx, right))
+                qy = max(top, min(cy, bot))
+                if math.hypot(cx - qx, cy - qy) <= cr - 3.0:
+                    errs.append(f"SVG#{idx}: later-painted <circle> covers text '{txt[:20]}'")
+                    break
+        for rx, ry, rw, rh, r_idx, is_opaque in svg.rects:
+            if is_opaque and r_idx > t_idx:
+                ox = min(right, rx + rw) - max(left, rx)
+                oy = min(bot, ry + rh) - max(top, ry)
+                if ox > 4.0 and oy > 4.0:
+                    errs.append(f"SVG#{idx}: later-painted <rect> covers text '{txt[:20]}'")
+                    break
+        boxes.append((left, top, right, bot, txt, t_idx))
 
     for i in range(len(boxes)):
-        l1, t1, r1, b1, s1 = boxes[i]
+        l1, t1, r1, b1, s1, _ = boxes[i]
         for j in range(i + 1, len(boxes)):
-            l2, t2, r2, b2, s2 = boxes[j]
+            l2, t2, r2, b2, s2, _ = boxes[j]
             ox = min(r1, r2) - max(l1, l2)
             oy = min(b1, b2) - max(t1, t2)
             if ox > 8.0 and oy > 5.0:
@@ -977,10 +1045,25 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     ]
 
     unexpanded_acronyms = []
+    premature_acronyms = []
     for acr, exp_pat in ACRONYM_EXPANSIONS.items():
-        uses = len(re.findall(r"\bP&L\b" if acr == "P&L" else rf"\b{re.escape(acr)}\b", body_text))
-        if uses >= 2 and not re.search(exp_pat, body_text, re.IGNORECASE):
+        acr_re = r"\bP&L\b" if acr == "P&L" else rf"\b{re.escape(acr)}\b"
+        uses = len(re.findall(acr_re, body_text))
+        m_exp = re.search(exp_pat, body_text, re.IGNORECASE)
+        if uses >= 2 and not m_exp:
             unexpanded_acronyms.append(acr)
+        elif uses >= 1 and m_exp:
+            m_first = re.search(acr_re, body_text)
+            if m_first and m_first.start() < m_exp.start() - 30:
+                premature_acronyms.append(acr)
+
+    has_active_toc_css = bool(re.search(r"(?:\.toc|nav)[^{]*\.active\b", css_text, re.IGNORECASE))
+    has_scrollspy_js = bool(re.search(
+        r"(?:classList\.(?:toggle|add)\s*\(\s*['\"]active['\"]|IntersectionObserver)",
+        js_no_comments,
+    ))
+    dead_toc_active_css = has_active_toc_css and not has_scrollspy_js
+    canvas_missing_dpr = parser.canvas_count > 0 and not bool(re.search(r"\bdevicePixelRatio\b", js_no_comments))
 
     # Fixed local heading-to-<ol> count check (only compares each block's own heading!)
     count_mismatches = []
@@ -1159,6 +1242,12 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     if unexpanded_acronyms:
         b -= min(4.0, 2.0 * len(unexpanded_acronyms))
         issues.append(f"Unexpanded domain acronym(s) on first use: {unexpanded_acronyms}")
+    if premature_acronyms:
+        b -= min(3.0, 1.5 * len(premature_acronyms))
+        issues.append(f"Premature forward acronym(s) used before first expansion (check TOC/bridges): {premature_acronyms}")
+    if dead_toc_active_css:
+        b -= 1.5
+        issues.append("Dead .active TOC CSS rule with no scroll-spy JS wiring (classList.toggle('active', ...) or IntersectionObserver)")
     if count_mismatches:
         b -= 3.0
         issues.append(f"Heading vs <ol> step-count mismatch: {count_mismatches}")
@@ -1189,6 +1278,9 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
         if svg_geom_errors:
             c -= min(4.0, 2.0 * len(svg_geom_errors))
             issues.append(f"SVG static geometry issue(s): {svg_geom_errors[:4]}")
+        if canvas_missing_dpr:
+            c -= 1.5
+            issues.append("<canvas> element present without window.devicePixelRatio HiDPI scaling in <script>")
         if pixel_leaks:
             c -= 1.5
             issues.append(f"Learner-facing prose/caption leaks SVG pixel coordinates: {pixel_leaks[:3]}")
@@ -1281,7 +1373,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
 
     return {
         "file": str(path),
-        "validator_version": 5,
+        "validator_version": 6,
         "declared_depth": parser.declared_depth,
         "evaluated_depth": depth,
         "total_score": total_score,
@@ -1318,6 +1410,9 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
             "substantive_feedback_count": len(substantive_feedbacks),
             "generic_heading_count": len(generic_headings),
             "unexpanded_acronyms": unexpanded_acronyms,
+            "premature_acronyms": premature_acronyms,
+            "dead_toc_active_css": dead_toc_active_css,
+            "canvas_missing_dpr": canvas_missing_dpr,
             "count_mismatches": count_mismatches,
             "source_leak_count": len(source_leaks),
             "slop_hit_count": len(slop_hits),
@@ -1435,11 +1530,34 @@ def _self_test() -> None:
         rl = validate_file(p_low, expected_depth="low")
         assert rh["passed"] and rh["total_score"] == 100.0, f"High fixture failed: {rh['issues']} {rh['ste_violations_sample']}"
         assert rl["passed"] and rl["total_score"] == 100.0, f"Low fixture failed: {rl['issues']} {rl['ste_violations_sample']}"
-    print("validate_lesson.py v5 self-test passed (high + low depth + multi-phase heading isolation).")
+
+        # Negative fixture testing all 6 new v6 checks: rect-covered arrow, circle-covered text,
+        # raw LaTeX in SVG, dead .active CSS, canvas without DPR, premature acronym before expansion.
+        bad_v6_html = good_low_html.replace(
+            "</style>",
+            ".toc-bar a.active { color: var(--fb-accent); }</style>",
+        ).replace(
+            "<nav>",
+            "<nav class='toc-bar'><a href='#p1'>DFS intro</a>",
+        ).replace(
+            "You can state the problem clearly.",
+            "Depth-First Search (DFS) runs here. <canvas id='c1'></canvas>",
+        ).replace(
+            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="30" y="50" font-size="14">Primes</text><text x="210" y="50" font-size="14">Zeta</text>',
+            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="120" y="75" font-size="14">H in R^{T x d}</text><rect x="180" y="50" width="60" height="40" fill="var(--fb-surface)"/><circle cx="140" cy="70" r="22" fill="var(--fb-surface)"/>',
+        )
+        p_bad = Path(td) / "bad_v6.html"
+        p_bad.write_text(bad_v6_html, encoding="utf-8")
+        rb = validate_file(p_bad, expected_depth="low")
+        assert rb["metrics"]["dead_toc_active_css"], "Failed to catch dead .active TOC CSS"
+        assert rb["metrics"]["canvas_missing_dpr"], "Failed to catch canvas missing devicePixelRatio"
+        assert "DFS" in rb["metrics"]["premature_acronyms"], f"Failed to catch premature DFS: {rb['metrics']}"
+        assert rb["metrics"]["svg_geom_error_count"] >= 3, f"Failed to catch rect-arrow + circle-text + raw LaTeX: {rb['issues']}"
+    print("validate_lesson.py v6 self-test passed (high + low + 6 v6 regression traps).")
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v5, decoupled 3-depth).")
+    ap = argparse.ArgumentParser(description="Validate standalone HTML lessons (v6, decoupled 3-depth).")
     ap.add_argument("files", nargs="*", help="HTML files to validate")
     ap.add_argument("--depth", choices=["low", "medium", "high"], help="Expected depth level")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")

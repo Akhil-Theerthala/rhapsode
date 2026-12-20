@@ -49,8 +49,8 @@ Read all user-provided sources first. Dense papers, slides, and posts almost alw
 
 Then run a private **Triage & Dependency Check**:
 - **Cut** speaker banter, historical detours, off-scope tangents, and external file references (`"the brief states"`, `"Slide 4"`).
-- **Zero forward references:** Introduce at most 3–4 new domain terms per section; never use a term, symbol, or banner before defining it.
-- **Expand every domain acronym** on its first visible use (`Large Language Model (LLM)`, `DEtection TRansformer (DETR)`, `Serializable Snapshot Isolation (SSI)`, `Static Single Assignment (SSA)`, `Control-Flow Graph (CFG)`).
+- **Zero forward references everywhere:** Introduce at most 3–4 new domain terms per section; never use an undefined term, symbol, or acronym in prose, `<nav>` TOC labels, bridge prose, POE prompts, or checks (`data-bridge-unlocks` holds forward target metadata; bridge body stays self-contained).
+- **Expand every domain acronym** before its first visible use anywhere in the page (TOC, headings, bridges, SVGs, prose) — e.g. `Large Language Model (LLM)`, `DEtection TRansformer (DETR)`, `Depth-First Search (DFS)`, `Serializable Snapshot Isolation (SSI)`, `Static Single Assignment (SSA)`, `Control-Flow Graph (CFG)`.
 
 ### 3. Build the causal narrative spine (ABT)
 
@@ -62,10 +62,10 @@ Replace flat "And, And, And" exposition with an **And, But, Therefore** causal a
 ### 4. Teach every section mechanism-first with color-coded math & visuals
 
 1. **Point-stating heading:** State the causal takeaway in sentence case (ISO 24495-1). Never use generic headings (`Introduction`, `Overview`, `Summary`).
-2. **Problem -> Cause -> Name -> Why it is here:** Show observable behavior on a small concrete example first, name the formal term/equation *after* the mechanism, state its simplifying assumptions/scope guards directly underneath, and explain *why* the source includes that element.
-3. **Color-coded equation anatomy (Distill/3Blue1Brown craft):** Match semantic CSS token colors across prose terms, displayed equation components, and SVG figure elements so the reader maps symbols to geometry at a glance.
+2. **Problem -> Cause -> Name -> Why it is here (Zero lies of commission):** Show observable behavior on a small concrete example first, name the formal term/equation *after* the mechanism, state its simplifying assumptions/scope guards directly underneath, and explain *why* the source includes that element. At `low`/`medium` depth, omit heavy proofs (*lies of omission*), never misattribute a tighter bound to a coarser approximation, and never hide a required enabling mechanism (such as positional input).
+3. **Color-coded math & subgoal-labeled derivations:** Match semantic CSS token colors across prose terms, displayed equations, and SVGs. At `high` depth, break non-obvious algebraic transitions and production algorithms into **3–4 action-oriented subgoals** (Catrambone subgoal labeling) instead of skipping derivation steps.
 4. **Zero-magic worked example (`data-block="worked-example"`):** At `medium` and `high` depth, trace the same anchor example numerically/step-by-step and exercise every displayed equation at least once. Inline any compact lookup table referenced by the text.
-5. **Verified static-first `<svg>` visuals:** Draw real domain geometry (matrix/subspace diagrams, attention heatmaps, probability curves, dependency graphs, CFG/dominator trees) with `<defs><marker>` arrowheads, shared `mapX`/`mapY` coordinate mapping, zero clipping/overlaps, and complete static pre-JS fallback markup. Never leak pixel coordinates into captions.
+5. **Verified static-first `<svg>` visuals & dynamic plots:** Follow strict 5-layer painter's order (`grid -> edges terminating at shape perimeters -> node shapes -> edge label pills -> node text`), group moving labels + backdrops in `<g transform>`, match `<marker>` colors to edge strokes, render math with Unicode + `<tspan>` (never raw `^{...}` / `_{...}`), auto-scale dynamic plot Y-axes with ~10% headroom (never flat-top clip or squash default curves `< 15%`), and scale `<canvas>` by `window.devicePixelRatio`. Never leak pixel coordinates into captions.
 
 ### 5. Enforce the dual language register
 
@@ -78,17 +78,21 @@ Separate narrative guidance from operational and definitional text using `data-r
 | Formal definitions, checkpoint feedback, recall model answers | **ASD-STE100 (Descriptive)** | `data-register="ste" data-ste-type="definition"` or `"feedback"` | **Max 25 words/sentence.** One defined term per `<p>`. Concise recall answers (1–2 short sentences). Active voice; noun clusters <= 3 nouns; one exact name per concept. |
 | Hazards and cautions before procedures | **ASD-STE100 (Warnings)** | `data-register="ste" data-ste-type="warning"` | Place immediately *before* the risky procedure. **Max 20 words/sentence, single atomic command, finite-verb condition FIRST.** State exact hazard. |
 
-### 6. Build retention mechanics and Distill-style navigable HTML
+### 6. Build micro-explorables, retention checks, and Distill-style navigable HTML
 
-- **Navigable standalone layout (never trap prior equations):** Use a scrollable Distill.pub / Ciechanowski essay layout with a **sticky `<nav>` Table of Contents** linking directly to every `<section id="...">` so learners can always scroll or jump back to prerequisite bridges, tables, and formulas.
-- **Unspoiled Predict-Observe-Explain (POE) loop:** When opening with a counterintuitive failure or paradox, place `<textarea id="pred-input">` (`data-quiz="prediction"`) before the answer and echo it verbatim in `[data-prediction-echo="true"]` on the **very first** resolution section (never spoil it in the paragraph right above).
-- **Haladyna-balanced checks & overt retrieval:** Include applied 4-option MC checks (`a/b/c/d` balanced within 5 words, rotating correct keys across `a`, `b`, `c`, `d`, using fresh transfer scenarios/numbers) with immediate STE feedback, plus overt free-recall prompts with `<textarea>` commit boxes above reveal buttons. Every question must trace strictly to taught mechanisms.
-- **Visual skill composition:** Read [references/visual-and-html.md](references/visual-and-html.md) for companion skill routing (`frontend-design`, `diagram-design`, `anatomy`, `canvas-design`, `generative_ui`), the **6-Domain WCAG-Verified Palette & Typography Matrix** (`>= 4.5:1` light & dark on `body` only), and PhET linked-simulation fidelity.
+- **Navigable standalone layout with wired scroll-spy:** Use a scrollable Distill.pub / Ciechanowski essay layout with a **sticky `<nav>` Table of Contents** (plain-word labels, never unexpanded acronyms), a scroll progress bar, and working scroll-spy JS that updates `.active` as the reader scrolls.
+- **Depth-calibrated micro-explorables (Bret Victor / Distill craft):** Anchor compact, static-first interactive widgets directly to prose claims, expose every active model parameter transparently, and boot steppers cleanly at **Step 1**:
+  - `low`: 1 high-impact visual interactive widget with direct manipulation.
+  - `medium`: 2 focused interactive widgets (or 1 dual-view workbench) covering both an intermediate building block and the climax mechanism.
+  - `high`: 2–3 micro-labs across key pipeline stages, including an **ablation / bug-injection toggle** so learners break the climax mechanism live.
+- **Unspoiled POE with prerequisite readiness (White & Gunstone):** Phrase `data-quiz="prediction"` (`<textarea id="pred-input">`) strictly using terms already defined before it—never forward-reference upcoming symbols—or place it right after symbol setup and before the resolution section. Echo it verbatim in `[data-prediction-echo="true"]` on the **very first** resolution section.
+- **Backward-only Haladyna checks & overt retrieval:** Every 4-option MC (`a/b/c/d` balanced within 5–8 words, varying starting key and rotating evenly across `a`, `b`, `c`, `d` on fresh transfer scenarios) and every overt `<textarea>` free-recall prompt MUST test ONLY mechanisms already taught in earlier sections (place procedural recalls *after* the procedure section).
+- **Visual skill composition:** Read [references/visual-and-html.md](references/visual-and-html.md) for companion skill routing (`frontend-design`, `diagram-design`, `anatomy`, `canvas-design`, `generative_ui`), the **6-Domain WCAG-Verified Palette & Typography Matrix** (`>= 4.5:1` light & dark on `body` only), and plot/SVG invariants.
 
-### 7. Run SME technical audit and deterministic verification
+### 7. Run adversarial SME audit and deterministic verification
 
-1. Audit mathematical/algorithmic/systems accuracy (conservation/equilibrium consistency, complete proof comparison rules, explicit scope guards, realistic human operator steps).
-2. Audit depth fidelity (`low` stays intuitive and concise; `medium` bridges top 2–3 gaps; `high` maps every upstream ramp bridge explicitly to a target formula/mechanism).
+1. **Adversarial SME & boundary-case audit:** Verify math/algorithm/systems accuracy, explicit hidden assumptions, and zero lies of commission. Test EVERY STE verifier or operational checklist rule against both one normal case AND one boundary case from your own worked trace (checking edge-specific operands, scale-normalized metrics, exact config parameter meanings, and production error codes).
+2. **Depth & dependency audit:** Confirm `low` stays intuitive and concise, `medium` bridges top 2–3 gaps, `high` includes subgoal-labeled derivations + explicit `Unlocks:` bridges, and zero forward references exist in TOC, bridges, POE, or checks.
 3. Run the deterministic validator matching the requested depth:
 
 ```bash
