@@ -1,0 +1,142 @@
+{
+  "tasks": [
+    {
+      "id": "raft-scope",
+      "title": "Raft from lecture notes",
+      "versions": [
+        {
+          "label": "v8.0",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.0/raft-scope/lesson.html"
+        },
+        {
+          "label": "v8.2",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.2/raft-scope/lesson.html",
+          "changeNotes": [
+            "The lesson adds a standalone scope section before the case, naming the study-group audience, the intended capability, and the crash-fault boundary.",
+            "The opening now defines a replicated log, state machine, and split-brain through the concrete five-node balance example, then explains why the old leader can append without committing.",
+            "The sequence is split into smaller conceptual stages, including explicit tracing of stale leader repair, the old-term commit rule, and recovery checks."
+          ]
+        },
+        {
+          "label": "v8.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.3/raft-scope/lesson.html",
+          "changeNotes": [
+            "The Raft lesson now states up front that it is for a study group and chooses high depth to let readers trace and diagnose commitment safety rather than only recall terms.",
+            "The worked traces add an old-term counterexample and a reachable election-and-repair sequence, with a recovery checklist beside the boundary cases."
+          ]
+        },
+        {
+          "label": "v8.4",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.4/raft-scope/lesson.html",
+          "changeNotes": []
+        },
+        {
+          "label": "v8.5",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.5/raft-scope/lesson.html",
+          "changeNotes": [
+            "The lesson keeps medium depth and derives its checks from a single reachable cluster simulation; it adds explicit no-script and print paths for explanations and model answers."
+          ]
+        },
+        {
+          "label": "v9.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v9.3/raft-scope/lesson.html",
+          "changeNotes": [
+            "v9.3 adds a concept and symbol ledger, an independently audited reference model shared with the page, model-generated practice states, and browser checks for desktop, phone, keyboard, print and no-script reading."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spanuq-scope",
+      "title": "SpanUQ from a paper brief",
+      "versions": [
+        {
+          "label": "v8.0",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.0/spanuq-scope/lesson.html"
+        },
+        {
+          "label": "v8.2",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.2/spanuq-scope/lesson.html",
+          "changeNotes": [
+            "A new opening scope-and-source section states the brief’s missing benchmark values, hyperparameters, equations, and endpoint policy, and names the three background sources used.",
+            "The motivation starts with a concrete three-sentence Ada Lovelace answer instead of an abstract description of token and sequence uncertainty.",
+            "The mechanism is organized into numbered stages with separate pages for soft labels, single-pass probing, span queries, Beta mixtures, metrics, and failure boundaries."
+          ]
+        },
+        {
+          "label": "v8.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.3/spanuq-scope/lesson.html",
+          "changeNotes": [
+            "The scope note keeps source gaps explicit and the lesson now walks through one Ada Lovelace answer as a consistent anchor example across all mechanism stages.",
+            "The practice section adds more checks and model answers, but the new interactive matching workbench introduces a mismatch between its displayed labels and outputs."
+          ]
+        },
+        {
+          "label": "v8.4",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.4/spanuq-scope/lesson.html",
+          "changeNotes": []
+        },
+        {
+          "label": "v8.5",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.5/spanuq-scope/lesson.html",
+          "changeNotes": [
+            "The lesson retains the medium-depth source audit and expands practice coverage; its static panels, option feedback, and model answers stay reachable without JavaScript and in print."
+          ]
+        },
+        {
+          "label": "v9.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v9.3/spanuq-scope/lesson.html",
+          "changeNotes": [
+            "v9.3 adds a source-audited reference model, exported values shared by widgets and worked traces, expanded browser state sweeps, and native answer disclosures that remain visible without JavaScript and in print."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transformer-circuits-scope",
+      "title": "Transformer circuits from notes",
+      "versions": [
+        {
+          "label": "v8.0",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.0/transformer-circuits-scope/lesson.html"
+        },
+        {
+          "label": "v8.2",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.2/transformer-circuits-scope/lesson.html",
+          "changeNotes": [
+            "A scope-and-starting-point section introduces the shared residual stream before notation, and defines QK and OV circuits as the two jobs inside a head.",
+            "The worked example moves from an invented prompt and token embeddings through one-layer logits to two-layer composition, with explicit small-number traces.",
+            "The closing material separates limits and assumptions from a hand diagnosis procedure, with training-free explanation throughout."
+          ]
+        },
+        {
+          "label": "v8.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.3/transformer-circuits-scope/lesson.html",
+          "changeNotes": [
+            "The lesson reorganizes the chain into numbered stages from the residual stream through QK/OV factorization to induction heads, with a scope statement that names omitted topics.",
+            "The worked examples and tensor-product workbench preserve explicit small-number traces, though one late cross-pairing caveat overstates what a single OV map can control."
+          ]
+        },
+        {
+          "label": "v8.4",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.4/transformer-circuits-scope/lesson.html",
+          "changeNotes": []
+        },
+        {
+          "label": "v8.5",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v8.5/transformer-circuits-scope/lesson.html",
+          "changeNotes": [
+            "The lesson keeps the residual-stream-to-induction sequence and adds independent small-number checks for each workbench; it adds no-script and print fallbacks for answers and recall responses."
+          ]
+        },
+        {
+          "label": "v9.3",
+          "lesson": "../../lesson-making-workspace/deepseek-trials/v9.3/transformer-circuits-scope/lesson.html",
+          "changeNotes": [
+            "v9.3 adds a source-audited reference model, shared model exports across live widgets, explicit scope and notation work, and browser verification of interactions on desktop and phone."
+          ]
+        }
+      ]
+    }
+  ]
+}

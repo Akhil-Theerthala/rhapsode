@@ -1,0 +1,36 @@
+# Verify the lesson
+
+Use the lesson plan, concept and symbol ledger, and reference model as acceptance criteria. Run three gates and record the evidence.
+
+## Gate 1. Model, exports, and quantified claims
+
+Execute the saved model from its initial state. Simulate forward. Keep distinct execution phases or branches separate.
+
+- Every worked number, table value, diagram value, control preset, caption, accessible description, and answer must come from a model export. The built HTML must receive those exports at build time. Inline script output must consume the same embedded data.
+- Assert shapes, spaces, units, domain limits, normalization, thresholds, conservation relations, and boundary cases. Check every claim containing **always**, **never**, **only**, **equals**, or **all** across every regime where the lesson applies it.
+- Check that each operation's inputs and outputs stay in the declared domain or space. Do not treat a score as a probability or one vector space as another.
+- If no executable model fits the subject, use a checked state table with independently calculated entries and record how each was verified.
+- A fresh-context reviewer with source access should audit the model rules. Record the review and any unresolved disagreement. If no reviewer is available, record that gap.
+- Simulate every exercise's stated initial state through the model. An unreachable state, impossible option, or model mismatch blocks completion until fixed.
+
+## Gate 2. Ledger, explanation, and prose
+
+Extract the final lesson prose and strict blocks and run the `clear-guide-writing` linter. Then read the whole lesson from start through final answer.
+
+- Every taught concept has a grounded passage, worked case, and boundary before any use or check. A concept appearing only in a table, figure, or list must receive a grounding passage or leave the taught scope.
+- One name and one symbol identify one quantity throughout. Every symbol and metric is defined before use, and each metric connects to what it measures.
+- Every claim about which component or operation produces a value is traced from its named inputs. Check the direction of each implication. Keep distinct execution phases separate.
+- A table uses the same entities and stage across columns. A summary retains its rule's conditions. A contrast uses a case that distinguishes both rules.
+- Prediction prompts rely only on preceding concepts and are not resolved in the same view or adjacent prose. A model answer covers every part of its prompt. Check that no correct option repeats a unique phrase from its stem.
+- Every diagram shows the states the text asks the learner to compare. Each arrow label names the signal or action it carries. Each failure mode names a remedy that addresses it.
+- Mark any illustrative shortcut or non-standard case and recompute its result.
+
+## Gate 3. Real-browser sweep and access
+
+Open the built lesson in a real browser. For every interactive widget, visit each preset, named mode, and slider minimum, maximum, threshold, and representative interior value. Compare the rendered state with the model export.
+
+- Every control must update every dependent output. Visible captions, live-region messages, and accessible descriptions must all come from the rendered state. A parallel conditional message must not disagree with the display. No stale or duplicate state may survive an input change.
+- Plot domains and ticks must match the plotted data. Label display caps, clamps, or approximations.
+- Take desktop and phone-width screenshots. Check clipping, text overlap, captions, diagram labels, control contrast, and visible pressed or disabled states. Check that focus remains visible and moves to a sensible control after a rerender or when a control becomes disabled.
+- Check keyboard navigation and narrow scrolling. Disable JavaScript and repeat the reading path: essential content, explanations, and answer disclosures must remain reachable. Check print media with JavaScript enabled.
+- Check offline loading and console errors. Record screenshots, commands, and results. A failed gate blocks completion.

@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: burst-limit
+expected_outcome: |
+  Default to medium depth. Trace both bursts and preserve the fractional balance.
+  Include a practical way to diagnose a rejection.

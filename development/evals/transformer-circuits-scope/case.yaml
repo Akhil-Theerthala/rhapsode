@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: transformer-circuits-scope
+expected_outcome: |
+  Build a self-contained lesson from the transformer circuits excerpt. Diagnose which
+  concepts the notes assume, choose a coherent scope and depth for the stated background,
+  bridge only necessary gaps, and connect the residual stream, QK/OV factorization,
+  virtual weights, and induction heads accurately.
