@@ -1,6 +1,6 @@
 # Rhapsode development record
 
-The production skill is Rhapsode version 0.1 at `skills/rhapsode/`. This directory preserves the work that produced it. The numbered snapshots are working iterations from development, not separate releases.
+The production skills are Rhapsode and Parable at `skills/rhapsode/` and `skills/parable/`. This directory preserves the work that produced Rhapsode. The numbered snapshots are working iterations from development, not separate releases.
 
 ## Contents
 
@@ -19,7 +19,7 @@ The production skill is Rhapsode version 0.1 at `skills/rhapsode/`. This directo
 - [v9.4 failure brief](reports/v9.4-failure-brief.md): the final fault analysis passed to Astra.
 - [Refinement results](reports/v8-refinement.md): independent scoring across the later working versions.
 - [Lesson content evolution](reports/lesson-evolution.html): paragraph-level rendered comparisons between generated lessons.
-- [Evaluation rubric](evals/rubric.md): ten dimensions used by critics.
+- [Evaluation rubric](evals/rubric.md): ten dimensions used by critics and copied into Parable for standalone review.
 
 ## Relative links in historical files
 

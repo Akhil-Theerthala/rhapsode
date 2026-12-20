@@ -2,13 +2,15 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")" && pwd)"
-target="${1:-${HOME}/.agents/skills/rhapsode}"
+root="${1:-${HOME}/.agents/skills}"
 
-mkdir -p "$(dirname "$target")"
-rm -rf "$target"
-mkdir -p "$target"
-cp "$repo/skills/rhapsode/SKILL.md" "$target/SKILL.md"
-cp -R "$repo/skills/rhapsode/references" "$target/references"
-cp -R "$repo/skills/rhapsode/assets" "$target/assets"
-
-printf 'Installed Rhapsode to %s\n' "$target"
+for skill in rhapsode parable; do
+  src="$repo/skills/$skill"
+  target="$root/$skill"
+  rm -rf "$target"
+  mkdir -p "$target"
+  cp "$src/SKILL.md" "$target/SKILL.md"
+  cp -R "$src/references" "$target/references"
+  cp -R "$src/assets" "$target/assets"
+  printf 'Installed %s to %s\n' "$skill" "$target"
+done
