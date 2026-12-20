@@ -23,4 +23,4 @@ The production skill is Rhapsode version 0.1 at `skills/rhapsode/`. This directo
 
 ## Relative links in historical files
 
-The historical reports were written when the current skill was at the repository root. Links such as `../references/` and `../SKILL.md` continue to work through symlinks in this directory. Development scripts moved here from `scripts/`; their paths were updated where needed.
+The historical reports were written when the current skill was at the repository root. Links such as `../references/` continue to work through symlinks in this directory. Development scripts moved here from `scripts/`; their paths were updated where needed.
