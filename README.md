@@ -1,55 +1,46 @@
 # Rhapsode
 
-**Skill version 0.1**
+Rhapsode is a skill for creating rigorous interactive lessons from papers, notes, transcripts, and partial source material. It plans the lesson around a verified concept model, then directs installed design skills to build the final presentation.
 
-A concept-first lesson planning skill for computer science, machine learning, statistics, systems, and adjacent technical fields. It turns supplied notes, papers, slides, or transcripts into a reviewed lesson plan and directs installed design skills to build the final artifact.
+**Version 0.1**
 
-The skill owns source analysis, the concept and symbol ledger, reference models, explanation design, practice, and verification. It routes page design, diagrams, writing rules, and other output formats to the installed skills listed in [references/design-routing.md](references/design-routing.md).
+## Why it is needed
+
+Most lesson generation starts before the material is understood. Source notes assume missing background, vary in depth, and may not cover the requested subject. Generated explanations can also state conclusions that the underlying calculation or source does not support.
+
+Rhapsode separates lesson truth from presentation. It audits source coverage, defines the concepts and their boundaries, produces executable examples and claims, and verifies the lesson before publication. Only then does it hand the plan to presentation skills.
+
+## What it does
+
+- Audits supplied material for what it teaches, assumes, omits, or contradicts.
+- Builds a concept and symbol ledger with worked cases and boundaries.
+- Creates an executable reference model for values, scenarios, and claims.
+- Plans explanations, predictions, and practice around the concept map.
+- Routes page design, diagrams, writing rules, and output formats to installed skills.
+- Verifies math, claim coverage, rendered state, accessibility, and offline use.
+
+It is designed for computer science, machine learning, statistics, systems, and adjacent technical fields.
 
 ## Install
-
-From the repository root:
 
 ```sh
 ./install.sh
 ```
 
-This copies the skill files to `~/.config/opencode/skills/rhapsode`. Pass another directory to install elsewhere:
+This installs Rhapsode to `~/.config/opencode/skills/rhapsode`. To choose another location:
 
 ```sh
 ./install.sh /path/to/skills/rhapsode
 ```
 
-The installed skill contains only:
+The installed skill contains `SKILL.md`, its references, and the lesson-plan template.
 
-- `SKILL.md`
-- `references/`
-- `assets/lesson-plan.md`
+## Use
 
-## Repository layout
+Point an agent at `SKILL.md` or invoke the installed skill. Give it the topic, learner background, and any source material.
 
-```text
-.
-├── SKILL.md
-├── assets/
-│   └── lesson-plan.md
-├── references/
-│   ├── assessment.md
-│   ├── depth.md
-│   ├── design-routing.md
-│   ├── pedagogy.md
-│   └── verification.md
-├── install.sh
-└── development/
-    ├── evals/
-    ├── reports/
-    ├── research/
-    ├── scripts/
-    ├── skill-history/
-    ├── studio/
-    └── decisions.tsv
-```
+> Turn these lecture notes into an interactive lesson on this concept. I know basic probability, but I am not sure what background the notes assume or how deep the topic should go.
 
-The root files are the production skill. Everything under `development/` records how the skill was developed, including working snapshots, research, evaluations, generated lessons, and reports. Those snapshots are development history, not separate releases. The current release is version 0.1.
+## Repository
 
-See [development/README.md](development/README.md) for the record of the development process.
+The production skill lives at the repository root. Its development record — research, evaluation results, working snapshots, generated lessons, and historical tools — is in [`development/`](development/README.md).
