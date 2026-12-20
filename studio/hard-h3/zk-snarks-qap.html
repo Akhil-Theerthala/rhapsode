@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How zk-SNARKs Turn Program Checks Into One Polynomial Test</title>
+  <style>
+    body {
+      /* Pure Mathematics / Cryptography WCAG-verified palette */
+      --fb-bg: #fdfcf8;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f4f2ec;
+      --fb-fg: #181c24;
+      --fb-muted: #4b5563;
+      --fb-border: #d5d1c7;
+      --fb-accent: #1e3a5f;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #991b1b;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #14532d;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #11151c;
+        --fb-surface: #181e28;
+        --fb-surface-alt: #1f2733;
+        --fb-fg: #e9edf2;
+        --fb-muted: #9aa6b4;
+        --fb-border: #2f3844;
+        --fb-accent: #8ab4f8;
+        --fb-on-accent: #0b1526;
+        --fb-warn: #f58a8a;
+        --fb-on-warn: #290707;
+        --fb-ok: #6ed695;
+        --fb-on-ok: #071c0e;
+      }
+    }
+    html { scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; }
+    h1, h2, h3 {
+      font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      color: var(--foreground, var(--fb-fg));
+    }
+    h1 { font-size: 2rem; margin: 10px 0 12px; }
+    h2 { font-size: 1.42rem; margin: 0 0 14px; }
+    h3 { font-size: 1.12rem; margin: 22px 0 10px; }
+    p { margin: 0 0 14px; }
+    code, pre, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.92em;
+    }
+    .progress-track {
+      position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 30; pointer-events: none;
+    }
+    .progress-fill {
+      height: 100%; width: 0%; background: var(--fb-accent); transition: width 0.08s linear;
+    }
+    .toc-bar {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 18px;
+      display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+      justify-content: center;
+    }
+    .toc-bar a {
+      color: var(--fb-muted); text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 2px 0; border-bottom: 2px solid transparent;
+    }
+    .toc-bar a:hover, .toc-bar a.active {
+      color: var(--fb-accent); border-bottom-color: var(--fb-accent);
+    }
+    .lesson-article {
+      max-width: 800px; margin: 0 auto; padding: 28px 20px 68px;
+    }
+    .meta-row {
+      display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+      font-size: 13px; color: var(--fb-muted); margin-bottom: 6px;
+    }
+    .depth-tag {
+      background: var(--fb-accent); color: var(--fb-on-accent);
+      padding: 2px 9px; border-radius: 3px; font-weight: 600; font-size: 12px;
+    }
+    .lead-summary {
+      font-size: 1.06rem; color: var(--fb-muted); margin-bottom: 6px;
+    }
+    section {
+      padding: 30px 0; border-top: 1px solid var(--fb-border);
+    }
+    section:first-of-type { border-top: none; padding-top: 12px; }
+    .bridge-card {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-ok);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 14px 18px; margin: 18px 0; border-radius: 0 4px 4px 0;
+    }
+    .bridge-label {
+      font-size: 12px; font-weight: 700; color: var(--fb-ok); margin-bottom: 6px;
+    }
+    .def-card {
+      background: var(--fb-surface-alt);
+      border-left: 3px solid var(--fb-accent);
+      padding: 12px 16px; margin: 16px 0;
+    }
+    .def-card p:last-child { margin-bottom: 0; }
+    .warn-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-warn);
+      border-left: 5px solid var(--fb-warn);
+      padding: 12px 16px; margin: 18px 0;
+    }
+    .warn-card p:last-child { margin-bottom: 0; }
+    .warn-title { color: var(--fb-warn); font-weight: 700; }
+    .worked-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px 18px; margin: 18px 0;
+    }
+    .worked-title {
+      font-weight: 700; font-size: 14px; color: var(--fb-accent); margin-bottom: 8px;
+    }
+    .math-block {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 12px 16px; margin: 14px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px; overflow-x: auto; line-height: 1.75;
+    }
+    .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+    .rationale-box {
+      border-top: 1px dashed var(--fb-border);
+      padding-top: 10px; margin-top: 16px;
+      font-size: 14.5px; color: var(--fb-muted);
+    }
+    .rationale-box strong { color: var(--foreground, var(--fb-fg)); }
+    figure {
+      margin: 20px 0; padding: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+    }
+    figure svg {
+      display: block; width: 100%; height: auto;
+    }
+    figcaption {
+      margin-top: 10px; font-size: 13px; color: var(--fb-muted); line-height: 1.45;
+    }
+    .table-wrap { overflow-x: auto; margin: 16px 0; }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 14px;
+      background: var(--fb-surface);
+    }
+    th, td {
+      border: 1px solid var(--fb-border); padding: 8px 10px; text-align: left; vertical-align: top;
+    }
+    th {
+      background: var(--fb-surface-alt); font-weight: 700; font-size: 13px;
+    }
+    td.num, th.num { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .matrix-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px; margin: 14px 0;
+    }
+    .matrix-card {
+      background: var(--fb-surface); border: 1px solid var(--fb-border);
+      border-radius: 4px; padding: 10px; overflow-x: auto;
+    }
+    .matrix-card h4 {
+      margin: 0 0 8px; font-size: 13px; color: var(--fb-accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .mat-1 {
+      display: inline-grid; grid-template-columns: auto; gap: 2px;
+      border-left: 2px solid var(--fb-fg); border-right: 2px solid var(--fb-fg);
+      padding: 2px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+      vertical-align: middle; text-align: right;
+    }
+    .lab-panel {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px; margin: 20px 0;
+    }
+    .lab-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .lab-title { font-weight: 700; font-size: 15px; color: var(--fb-accent); }
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center;
+      padding: 10px 12px; background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border); border-radius: 4px; margin-bottom: 12px;
+      font-size: 13.5px;
+    }
+    .control-group { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+    .control-group label { font-weight: 600; font-size: 12.5px; color: var(--foreground, var(--fb-fg)); }
+    .control-group input[type="range"] { accent-color: var(--fb-accent); cursor: pointer; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button.lab-btn {
+      background: var(--fb-surface); color: var(--foreground, var(--fb-fg));
+      border: 1px solid var(--fb-border); border-radius: 3px;
+      padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button.lab-btn.active {
+      background: var(--fb-accent); color: var(--fb-on-accent); border-color: var(--fb-accent);
+    }
+    button.lab-btn.warn-active {
+      background: var(--fb-warn); color: var(--fb-on-warn); border-color: var(--fb-warn);
+    }
+    .readout-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px; margin-top: 12px;
+    }
+    .readout-cell {
+      background: var(--fb-surface-alt); border: 1px solid var(--fb-border);
+      border-radius: 3px; padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+    }
+    .readout-cell .k { display: block; font-size: 12px; color: var(--fb-muted); font-family: system-ui, sans-serif; }
+    .status-pill {
+      display: inline-block; padding: 3px 9px; border-radius: 3px; font-size: 12.5px; font-weight: 700;
+    }
+    .status-ok { background: var(--fb-ok); color: var(--fb-on-ok); }
+    .status-warn { background: var(--fb-warn); color: var(--fb-on-warn); }
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px; margin: 14px 0 18px; font-size: 14.5px;
+    }
+    .poe-echo p:last-child { margin-bottom: 0; }
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-top: 3px solid var(--fb-accent);
+      border-radius: 4px;
+      padding: 16px 18px; margin: 22px 0;
+    }
+    .checkpoint-label {
+      font-size: 12px; font-weight: 700; color: var(--fb-accent); margin-bottom: 6px;
+    }
+    .checkpoint p { margin-bottom: 10px; font-size: 15px; }
+    .checkpoint button[data-option] {
+      display: block; width: 100%; text-align: left;
+      background: var(--fb-surface-alt); color: var(--foreground, var(--fb-fg));
+      border: 1px solid var(--fb-border); border-radius: 3px;
+      padding: 9px 12px; margin: 7px 0; font-size: 14px; cursor: pointer;
+      line-height: 1.4;
+    }
+    .checkpoint button[data-option]:hover { border-color: var(--fb-accent); }
+    .checkpoint button[data-option].chosen-ok {
+      background: var(--fb-ok); color: var(--fb-on-ok); border-color: var(--fb-ok); font-weight: 600;
+    }
+    .checkpoint button[data-option].chosen-warn {
+      background: var(--fb-warn); color: var(--fb-on-warn); border-color: var(--fb-warn); font-weight: 600;
+    }
+    .checkpoint textarea {
+      width: 100%; min-height: 70px; padding: 9px 10px;
+      border: 1px solid var(--fb-border); border-radius: 3px;
+      background: var(--fb-bg); color: var(--foreground, var(--fb-fg));
+      font-family: inherit; font-size: 14px; margin-bottom: 8px;
+    }
+    .checkpoint button[data-reveal] {
+      background: var(--fb-accent); color: var(--fb-on-accent);
+      border: none; border-radius: 3px; padding: 7px 14px;
+      font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .feedback-box {
+      display: none; margin-top: 10px; padding: 10px 12px;
+      background: var(--fb-surface-alt); border-left: 3px solid var(--fb-accent);
+      font-size: 14px;
+    }
+    .feedback-box.visible { display: block; }
+    .ste-list ol { padding-left: 22px; margin: 10px 0 0; }
+    .ste-list li { margin: 8px 0; font-size: 15px; }
+    details {
+      background: var(--fb-surface-alt); border: 1px solid var(--fb-border);
+      border-radius: 4px; padding: 10px 14px; margin: 14px 0; font-size: 14px;
+    }
+    details summary { cursor: pointer; font-weight: 600; color: var(--fb-accent); }
+    .caption-note { font-size: 13px; color: var(--fb-muted); margin-top: 8px; }
+  </style>
+</head>
+<body data-depth="medium">
+  <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. The problem</a>
+    <a href="#circuits">2. Circuits</a>
+    <a href="#r1cs">3. Constraint rows</a>
+    <a href="#qap">4. Polynomials</a>
+    <a href="#schwartz-zippel">5. Random check</a>
+    <a href="#audit">6. Auditing bugs</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header>
+      <div class="meta-row">
+        <span class="depth-tag">Medium depth</span>
+        <span id="read-time">14 min read</span>
+      </div>
+      <h1>How a zk-SNARK turns a program check into one polynomial test</h1>
+      <p class="lead-summary">Follow a single cubic program through four algebraic transformations, see what breaks when you remove any piece, and audit a missing constraint.</p>
+    </header>
+
+    <!-- SECTION 1 -->
+    <section id="problem">
+      <h2>Checking a computation without re-running it breaks naive approaches</h2>
+      <div data-register="plain">
+        <p>Suppose a prover claims: "I know a secret number <code>x</code> such that <code>x³ + x + 5 = 35</code>." You want to verify that claim without learning <code>x</code> and without repeating the work of a large program.</p>
+        <p>Two naive checks fail immediately. If you ask for <code>x</code> and re-run the program, you expose the secret and pay full execution cost. If you inspect a log of every intermediate step, you still read every line of the computation, so verification grows linearly with program size.</p>
+        <p>A zero-knowledge Succinct Non-Interactive Argument of Knowledge (zk-SNARK) solves this by converting program execution into a single polynomial identity that a verifier can test at one unpredictable point.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 740 165" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Four-stage transformation pipeline from program code to one random check</title>
+          <desc id="fig1-d">Five rounded boxes connected left to right with arrowheads showing how program code becomes add and multiply gates, then row equations, then a polynomial identity, then one random-point test.</desc>
+          <defs>
+            <marker id="arr-p1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: subtle baseline guide -->
+          <rect x="0" y="0" width="740" height="165" fill="var(--fb-surface)"/>
+          <!-- Layer 2: edges stopping strictly at box perimeters -->
+          <line x1="126" y1="82" x2="158" y2="82" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-p1)"/>
+          <line x1="278" y1="82" x2="310" y2="82" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-p1)"/>
+          <line x1="430" y1="82" x2="462" y2="82" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-p1)"/>
+          <line x1="582" y1="82" x2="612" y2="82" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-p1)"/>
+          <!-- Layer 3: node boxes -->
+          <rect x="12" y="48" width="114" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="160" y="48" width="118" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="312" y="48" width="118" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="464" y="48" width="118" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="614" y="48" width="114" height="68" rx="5" fill="var(--fb-ok)"/>
+          <!-- Layer 4: edge pill badges >= 8px clear of boxes -->
+          <text x="142" y="34" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Stage 1</text>
+          <text x="294" y="34" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Stage 2</text>
+          <text x="446" y="34" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Stage 3</text>
+          <text x="597" y="34" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Stage 4</text>
+          <!-- Layer 5: node text -->
+          <text x="69" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Program</text>
+          <text x="69" y="96" text-anchor="middle" font-size="12" fill="var(--fb-muted)">x³ + x + 5 = 35</text>
+
+          <text x="219" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-accent)">Add &amp; multiply</text>
+          <text x="219" y="96" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Fixed gates</text>
+
+          <text x="371" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-accent)">Row equations</text>
+          <text x="371" y="96" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Matrix form</text>
+
+          <text x="523" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-accent)">Curve identity</text>
+          <text x="523" y="96" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Exact division</text>
+
+          <text x="671" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-ok)">One check</text>
+          <text x="671" y="96" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">Random point</text>
+
+          <text x="370" y="146" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Work shrinks from checking every step to checking one algebraic equality.</text>
+        </svg>
+        <figcaption>Each stage preserves the exact meaning of the previous stage while shaping it into a form that collapses all checks into one test.</figcaption>
+      </figure>
+
+      <div data-register="plain">
+        <p>We keep one anchor equation throughout this entire lesson: <code>x³ + x + 5 = out</code> with claimed output <code>out = 35</code> and secret input <code>x = 3</code>. Every matrix, polynomial, and interactive readout you see uses these exact numbers.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="circuits">
+      <h2>Finite-field arithmetic circuits flatten code into uniform gates</h2>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Finite-field gate arithmetic and exact division mod p" data-register="plain">
+        <div class="bridge-label">Prerequisite bridge (unlocks exact arithmetic and random-point checks)</div>
+        <p>In ordinary integer math, repeated squaring grows numbers without bound, and division leaves rounding errors. Instead, cryptographic proofs work inside a <strong>finite field</strong> modulo a prime number <code>p</code>, written <code>𝔽<sub>p</sub></code>.</p>
+        <p>We use <code>p = 101</code> as our readable example. Every result wraps around by taking the remainder after dividing by <code>101</code>. Because <code>101</code> is prime, every nonzero number <code>a</code> from <code>1</code> to <code>100</code> has a unique multiplicative inverse <code>a⁻¹</code> such that <code>a · a⁻¹ ≡ 1 (mod 101)</code>. For example, <code>2 · 51 = 102 ≡ 1 (mod 101)</code>, so dividing by <code>2</code> is exact multiplication by <code>51</code>.</p>
+      </div>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Arithmetic circuit:</strong> An arithmetic circuit connects addition and multiplication gates over a finite field to express one computation as fixed algebraic equations.</p>
+        <p><strong>Witness:</strong> A witness lists every wire value in the circuit, including the constant one, public outputs, secret inputs, and intermediate values.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>To flatten <code>x³ + x + 5 = out</code> into two-input multiplication gates, introduce one intermediate wire for each product. That gives three gates and a five-element witness vector <code>s = [1, x, out, sym₁, y]</code>:</p>
+      </div>
+
+      <div class="math-block">
+        Gate 1: <span class="eq-token-accent">sym₁</span> = x · x<br>
+        Gate 2: <span class="eq-token-accent">y</span> = sym₁ · x<br>
+        Gate 3: <span class="eq-token-ok">out</span> = (y + x + 5) · 1
+      </div>
+
+      <div data-register="plain">
+        <p>Notice that the constant <code>1</code> sits at index <code>0</code> of the witness vector <code>s</code>. It lets us write constant offsets like <code>+ 5</code> and linear sums like <code>y + x + 5</code> inside the same multiplication shape.</p>
+      </div>
+
+      <div class="lab-panel" id="circuit-lab">
+        <div class="lab-header">
+          <span class="lab-title">Interactive circuit tracer: x³ + x + 5 = out</span>
+          <span id="circuit-status" class="status-pill status-ok">All 3 gates satisfied</span>
+        </div>
+        <div class="controls-row">
+          <div class="control-group">
+            <label for="circ-x">Secret input x: <span id="circ-x-val" class="mono">3</span></label>
+            <input type="range" id="circ-x" min="1" max="5" step="1" value="3">
+          </div>
+          <div class="control-group">
+            <label for="circ-y-offset">Tamper intermediate y: <span id="circ-yoff-val" class="mono">0</span></label>
+            <input type="range" id="circ-yoff" min="-2" max="2" step="1" value="0">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="lab-btn active" id="circ-reset-btn">Valid x = 3</button>
+            <button type="button" class="lab-btn" id="circ-tamper-btn">Inject y + 1 bug</button>
+          </div>
+        </div>
+        <svg id="svg-circuit" viewBox="0 0 700 210" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">Arithmetic circuit wiring diagram for x cubed plus x plus 5 equals out</title>
+          <desc id="fig2-d">Three gate boxes connected by wire arrows showing Gate 1 computing sym1 from x times x, Gate 2 computing y from sym1 times x, and Gate 3 computing out from y plus x plus 5 times 1.</desc>
+          <defs>
+            <marker id="arr-c-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-c-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="arr-c-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: canvas -->
+          <rect x="0" y="0" width="700" height="210" fill="var(--fb-surface)"/>
+          <!-- Layer 2: wires stopping at outer box edges -->
+          <line x1="94" y1="68" x2="148" y2="68" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-c-accent)"/>
+          <path d="M 94 74 L 122 74 L 122 146 L 316 146 L 316 106" fill="none" stroke="var(--fb-accent)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-c-accent)"/>
+          <line x1="252" y1="68" x2="306" y2="68" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-c-accent)"/>
+          <line x1="410" y1="68" x2="464" y2="68" id="wire-y-g3" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-c-ok)"/>
+          <line x1="590" y1="68" x2="626" y2="68" id="wire-out" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-c-ok)"/>
+          <!-- Layer 3: node boxes -->
+          <rect x="18" y="42" width="76" height="52" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="150" y="34" width="102" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <rect x="308" y="34" width="102" height="68" rx="5" id="box-g2" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.8"/>
+          <rect x="466" y="34" width="124" height="68" rx="5" id="box-g3" fill="var(--fb-surface-alt)" stroke="var(--fb-ok)" stroke-width="1.8"/>
+          <rect x="628" y="42" width="58" height="52" rx="4" fill="var(--fb-ok)"/>
+          <!-- Layer 4: edge labels clear of boxes -->
+          <rect x="257" y="40" width="46" height="20" rx="3" fill="var(--fb-bg)"/>
+          <text x="280" y="54" text-anchor="middle" font-size="12" fill="var(--fb-fg)" id="lbl-sym1">sym₁=9</text>
+          <rect x="415" y="40" width="46" height="20" rx="3" fill="var(--fb-bg)"/>
+          <text x="438" y="54" text-anchor="middle" font-size="12" fill="var(--fb-fg)" id="lbl-y">y=27</text>
+          <!-- Layer 5: node text -->
+          <text x="56" y="64" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Input</text>
+          <text x="56" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)" id="lbl-x">x = 3</text>
+
+          <text x="201" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">Gate 1 (×)</text>
+          <text x="201" y="75" text-anchor="middle" font-size="12" fill="var(--fb-fg)">x · x = sym₁</text>
+          <text x="201" y="92" text-anchor="middle" font-size="12" fill="var(--fb-ok)" id="lbl-g1-eq">3 · 3 = 9 ✓</text>
+
+          <text x="359" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-accent)">Gate 2 (×)</text>
+          <text x="359" y="75" text-anchor="middle" font-size="12" fill="var(--fb-fg)">sym₁ · x = y</text>
+          <text x="359" y="92" text-anchor="middle" font-size="12" fill="var(--fb-ok)" id="lbl-g2-eq">9 · 3 = 27 ✓</text>
+
+          <text x="528" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-ok)" id="lbl-g3-title">Gate 3 (+, ×1)</text>
+          <text x="528" y="75" text-anchor="middle" font-size="12" fill="var(--fb-fg)">(y + x + 5)·1 = out</text>
+          <text x="528" y="92" text-anchor="middle" font-size="12" fill="var(--fb-ok)" id="lbl-g3-eq">35 · 1 = 35 ✓</text>
+
+          <text x="657" y="64" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">Claim</text>
+          <text x="657" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-ok)" id="lbl-out">35</text>
+
+          <text x="350" y="182" text-anchor="middle" font-size="12" fill="var(--fb-muted)" id="lbl-witness">Witness s = [1, 3, 35, 9, 27] (expected out = 35)</text>
+        </svg>
+        <figcaption>Changing the intermediate wire <code>y</code> without changing <code>x</code> breaks both Gate 2 and Gate 3 simultaneously.</figcaption>
+      </div>
+
+      <div class="rationale-box" data-register="plain">
+        <p><strong>What breaks if you remove this stage?</strong> Without a finite-field arithmetic circuit, ordinary branching code and floating-point arithmetic produce rounding drift, unbounded bit widths, and incompatible operations that cannot map to uniform algebraic equations.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-label">Check 1 of 4: Finite fields and circuits</div>
+        <p>Why do arithmetic circuits perform operations inside a finite field modulo a prime <code>p</code> instead of using 64-bit floating-point numbers?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Floating-point hardware executes faster than modular arithmetic, but rounding errors break exact equality checks.">Floating-point units execute too slowly to evaluate multiplication gates inside a circuit.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Prime fields do not eliminate multiplication gates; circuits still split higher powers into gates.">Prime fields automatically remove all multiplication gates from higher-degree polynomial programs.</button>
+        <button type="button" data-option="c" data-correct="true" data-feedback="Correct. Modular arithmetic modulo a prime prevents overflow and guarantees exact multiplicative inverses with zero rounding.">Prime fields prevent overflow and provide exact division without rounding errors.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. A circuit witness still includes the constant one and all intermediate wire values.">Prime fields remove the need to store intermediate wire values inside the witness.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="r1cs">
+      <h2>Matrix row equations replace ad-hoc gates with one uniform shape</h2>
+      <div data-register="plain">
+        <p>Flattening a program into gates helps, yet different gates still look different: Gate 1 multiplies two wires, while Gate 3 adds three terms including a constant <code>5</code>. To combine all gates into one polynomial later, every gate needs the exact same algebraic template.</p>
+        <p>A <strong>Rank-1 Constraint System (R1CS)</strong> rewrites every gate as three vectors <code>(a, b, c)</code> of length <code>n</code> (one slot per witness entry). A witness vector <code>s</code> satisfies row <code>k</code> if and only if the dot products obey:</p>
+      </div>
+
+      <div class="math-block">
+        (<strong>a</strong><sub>k</sub> · <strong>s</strong>) × (<strong>b</strong><sub>k</sub> · <strong>s</strong>) = (<strong>c</strong><sub>k</sub> · <strong>s</strong>)
+      </div>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Rank-1 Constraint System (R1CS):</strong> A Rank-1 Constraint System stores matrices (A, B, C) so each row checks one product against one output.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>Each matrix has one row per gate (<code>m = 3</code>) and one column per witness entry (<code>n = 5</code>), ordered as <code>[1, x, out, sym₁, y]</code>. Because addition happens inside each dot product, linear sums and constants take zero extra rows.</p>
+      </div>
+
+      <div class="matrix-grid">
+        <div class="matrix-card">
+          <h4>Matrix A (left operand)</h4>
+          <table>
+            <thead><tr><th>Row</th><th class="num">1</th><th class="num">x</th><th class="num">out</th><th class="num">sym₁</th><th class="num">y</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+              <tr><td>2</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td></tr>
+              <tr><td>3</td><td class="num">5</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="matrix-card">
+          <h4>Matrix B (right operand)</h4>
+          <table>
+            <thead><tr><th>Row</th><th class="num">1</th><th class="num">x</th><th class="num">out</th><th class="num">sym₁</th><th class="num">y</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+              <tr><td>2</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+              <tr><td>3</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="matrix-card">
+          <h4>Matrix C (expected output)</h4>
+          <table>
+            <thead><tr><th>Row</th><th class="num">1</th><th class="num">x</th><th class="num">out</th><th class="num">sym₁</th><th class="num">y</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td></tr>
+              <tr><td>2</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1</td></tr>
+              <tr><td>3</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <div class="worked-title">Worked trace: checking witness s = [1, 3, 35, 9, 27] across all three rows</div>
+        <p>Multiply each row against the column witness vector <span class="mat-1"><span>1</span><span>3</span><span>35</span><span>9</span><span>27</span></span>:</p>
+        <p class="mono">
+          Row 1: (a₁·s)(b₁·s) = (3) × (3) = 9 &nbsp;and&nbsp; c₁·s = 9 &nbsp;<span class="eq-token-ok">[PASS]</span><br>
+          Row 2: (a₂·s)(b₂·s) = (9) × (3) = 27 &nbsp;and&nbsp; c₂·s = 27 &nbsp;<span class="eq-token-ok">[PASS]</span><br>
+          Row 3: (a₃·s)(b₃·s) = (5·1 + 1·3 + 1·27) × (1) = 35 × 1 = 35 &nbsp;and&nbsp; c₃·s = 35 &nbsp;<span class="eq-token-ok">[PASS]</span>
+        </p>
+      </div>
+
+      <div class="rationale-box" data-register="plain">
+        <p><strong>What breaks if you remove this stage?</strong> Without R1CS matrices, you have a tangle of mixed gate types and ad-hoc addition/constant rules. You lose the uniform column structure needed to turn every constraint into a polynomial.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-label">Check 2 of 4: Reading an R1CS row</div>
+        <p>A circuit has witness <code>s = [1, u, v, w]</code> and one constraint row <code>a = [2, 1, 0, 0]</code>, <code>b = [0, 0, 1, 0]</code>, <code>c = [0, 0, 0, 1]</code>. Which equation does that row enforce?</p>
+        <button type="button" data-option="a" data-correct="true" data-feedback="Correct. Computing each dot product gives (2·1 + 1·u) times v equals w.">It enforces (2 + u) multiplied by v equals w.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Slot 0 multiplies the constant 1, not the input u.">It enforces (2u + 1) multiplied by v equals w.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Vector b selects v, and vector c selects w on the right side.">It enforces (2 + u) multiplied by w equals v.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. R1CS multiplies (a·s) and (b·s) rather than adding them together.">It enforces (2 + u) plus v equals w.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <div class="checkpoint-label">Predict before reading the next section</div>
+        <p>Suppose a program compiles to 1,000,000 constraint rows. Checking every row one by one takes 1,000,000 operations. Before reading ahead, predict: how could you combine all 1,000,000 row values into a single mathematical object so that failing even one row changes the entire object?</p>
+        <textarea id="pred-input" placeholder="Write one short sentence..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="qap">
+      <h2>Lagrange interpolation packs every constraint row into one polynomial identity</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> A polynomial can store all <code>m</code> row checks as its values at <code>m</code> distinct points. If even one row fails, the combined polynomial stops being zero at that point and stops being divisible by the target polynomial.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="QAP polynomials A(x), B(x), C(x) from R1CS columns" data-register="plain">
+        <div class="bridge-label">Prerequisite bridge (unlocks converting matrix rows into polynomials)</div>
+        <p>Given any <code>m</code> points with distinct x-coordinates, <strong>Lagrange interpolation</strong> constructs the unique polynomial of degree at most <code>m − 1</code> passing through all of them. Here our three gates sit at <code>x = 1, 2, 3</code>.</p>
+        <p>Each Lagrange basis polynomial <code>L<sub>k</sub>(x)</code> equals <code>1</code> at its own gate point <code>x = k</code> and <code>0</code> at the other two gate points. Multiplying each row's dot product by its basis polynomial and adding them builds a smooth curve that matches every row exactly at <code>x = 1, 2, 3</code>.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>A <strong>Quadratic Arithmetic Program (QAP)</strong> applies Lagrange interpolation to the R1CS matrices so that the three dot-product vectors become three polynomials: <code>A(x)</code>, <code>B(x)</code>, and <code>C(x)</code>. Checking all <code>m</code> rows at once then becomes checking whether the combined polynomial <code>P(x) = A(x)B(x) − C(x)</code> equals zero at every gate point <code>r = 1, 2, ..., m</code>.</p>
+        <p>By the polynomial factor theorem, a polynomial <code>P(x)</code> equals zero at <code>x = 1, 2, 3</code> if and only if it is evenly divisible by the <strong>target polynomial</strong> <code>t(x) = (x − 1)(x − 2)(x − 3)</code> with zero remainder.</p>
+      </div>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Quadratic Arithmetic Program (QAP):</strong> A Quadratic Arithmetic Program encodes R1CS rows into polynomials A(x), B(x), and C(x) at distinct gate coordinates.</p>
+        <p><strong>Target polynomial:</strong> The target polynomial t(x) multiplies the factors (x − r) so t(x) equals zero at every gate coordinate r.</p>
+        <p><strong>Quotient polynomial:</strong> The quotient polynomial h(x) satisfies P(x) = t(x) · h(x) with zero remainder when a witness satisfies every circuit constraint.</p>
+      </div>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <div class="worked-title">Worked trace: QAP polynomials for witness s = [1, 3, 35, 9, 27]</div>
+        <p>Interpolating the row values <code>(1→3, 2→9, 3→35)</code> for <code>A</code>, <code>(1→3, 2→3, 3→1)</code> for <code>B</code>, and <code>(1→9, 2→27, 3→35)</code> for <code>C</code> produces exact integer polynomials:</p>
+        <div class="math-block">
+          <span class="eq-token-accent">A(x)</span> = 10x² − 24x + 17<br>
+          <span class="eq-token-accent">B(x)</span> = −x² + 3x + 1<br>
+          <span class="eq-token-accent">C(x)</span> = −5x² + 33x − 19<br>
+          <strong>P(x) = A(x)B(x) − C(x)</strong> = −10x⁴ + 54x³ − 74x² − 6x + 36<br>
+          <span class="eq-token-ok">t(x)</span> = (x − 1)(x − 2)(x − 3) = x³ − 6x² + 11x − 6<br>
+          <span class="eq-token-ok">h(x)</span> = P(x) / t(x) = −10x − 6 &nbsp;<strong>(remainder = 0)</strong>
+        </div>
+        <p>Now test a tampered witness <code>s<sub>bad</sub> = [1, 3, 35, 9, 28]</code> (only <code>y</code> changed from <code>27</code> to <code>28</code>). At the gate points, <code>P<sub>bad</sub>(1) = 0</code>, <code>P<sub>bad</sub>(2) = −1</code>, and <code>P<sub>bad</sub>(3) = 1</code>. Dividing <code>P<sub>bad</sub>(x)</code> by <code>t(x)</code> leaves a nonzero remainder of <span class="eq-token-warn">1.5x² − 5.5x + 4</span>. The identity breaks immediately.</p>
+      </div>
+
+      <details>
+        <summary>Verify the Lagrange basis formulas for x = 1, 2, 3</summary>
+        <p class="mono" style="margin-top:8px;">
+          L₁(x) = (x − 2)(x − 3) / 2 = 0.5x² − 2.5x + 3<br>
+          L₂(x) = −(x − 1)(x − 3) = −x² + 4x − 3<br>
+          L₃(x) = (x − 1)(x − 2) / 2 = 0.5x² − 1.5x + 1<br>
+          Check A(x) = 3·L₁(x) + 9·L₂(x) + 35·L₃(x) = 10x² − 24x + 17.
+        </p>
+      </details>
+
+      <div class="rationale-box" data-register="plain">
+        <p><strong>What breaks if you remove this stage?</strong> Without QAP interpolation and divisibility by <code>t(x)</code>, the verifier has no single polynomial identity connecting all constraints. It must still inspect all <code>m</code> R1CS rows separately, giving up succinctness.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-label">Recall check 1: Divisibility by the target polynomial</div>
+        <p>In one or two sentences, explain why a valid witness guarantees that <code>t(x)</code> divides <code>P(x) = A(x)B(x) − C(x)</code> with zero remainder.</p>
+        <textarea id="recall-1" placeholder="Type your explanation before revealing the answer..."></textarea>
+        <button type="button" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>A valid witness makes P(x) equal zero at every gate coordinate r. Therefore, every factor (x − r) of t(x) divides P(x) cleanly with zero remainder.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="schwartz-zippel">
+      <h2>One random field point checks the entire polynomial identity</h2>
+      <div data-register="plain">
+        <p>We turned <code>m</code> constraint rows into one polynomial equation: <code>P(x) = t(x) · h(x)</code>. Yet if the verifier checks that equation by multiplying out and comparing every coefficient, it still pays <code>O(m)</code> work for a degree-<code>2m</code> polynomial.</p>
+        <p>The <strong>Schwartz-Zippel lemma</strong> eliminates that coefficient-by-coefficient loop. For a single-variable polynomial, any two <em>different</em> polynomials of degree at most <code>d</code> over a finite field <code>𝔽<sub>p</sub></code> can agree at most at <code>d</code> points total. Because the difference polynomial <code>D(x) = P(x) − t(x)h(x)</code> is nonzero and has degree at most <code>d</code>, it has at most <code>d</code> roots.</p>
+      </div>
+
+      <div class="math-block">
+        If P(x) ≠ t(x)·h(x), then for random τ ∈ 𝔽<sub>p</sub>: &nbsp;<strong>Pr[ P(τ) = t(τ)·h(τ) ] ≤ d / p</strong>
+      </div>
+
+      <div data-register="plain">
+        <p>In our anchor example, <code>d = 4</code>. Over our toy field <code>𝔽<sub>101</sub></code>, a cheating prover has at most a <code>4 / 101 ≈ 3.96%</code> chance of matching at a random point <code>τ</code>. Over a real cryptographic prime field with <code>p ≈ 2²⁵⁴</code> and a million-gate circuit (<code>d ≈ 2²⁰</code>), that false-accept chance falls below <code>2⁻²³⁴</code>.</p>
+        <p><strong>Required assumption:</strong> The prover must commit to <code>A(x), B(x), C(x), h(x)</code> <em>before</em> learning <code>τ</code>. If a prover knows <code>τ</code> ahead of time, it can pick any fake <code>P<sub>bad</sub></code> and set <code>h(τ) = P<sub>bad</sub>(τ) / t(τ)</code> to pass the single-point check with certainty.</p>
+      </div>
+
+      <div class="lab-panel" id="qap-lab">
+        <div class="lab-header">
+          <span class="lab-title">Interactive QAP &amp; Schwartz-Zippel workbench (𝔽₁₀₁)</span>
+          <span id="qap-status" class="status-pill status-ok">Match: P(τ) ≡ t(τ)·h(τ) (mod 101)</span>
+        </div>
+        <div class="controls-row">
+          <div class="control-group">
+            <label for="qap-tau">Random point τ ∈ 𝔽₁₀₁: <span id="qap-tau-val" class="mono">5</span></label>
+            <input type="range" id="qap-tau" min="1" max="100" step="1" value="5">
+          </div>
+          <div class="control-group">
+            <label for="qap-y">Witness wire y: <span id="qap-y-val" class="mono">27</span></label>
+            <input type="range" id="qap-y" min="25" max="29" step="1" value="27">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="lab-btn active" id="qap-valid-btn">Valid y = 27</button>
+            <button type="button" class="lab-btn" id="qap-tamper-btn">Tampered y = 28</button>
+            <button type="button" class="lab-btn" id="qap-root-btn">Test root τ = 1</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="lab-btn active" id="qap-p101-btn">Toy p = 101</button>
+            <button type="button" class="lab-btn" id="qap-p254-btn">Real p ≈ 2²⁵⁴</button>
+          </div>
+        </div>
+
+        <svg id="svg-qap" viewBox="0 0 700 265" role="img" aria-labelledby="fig3-t fig3-d">
+          <title id="fig3-t">Plot comparing P(x) and t(x)h(x) over the gate coordinates 1, 2, and 3</title>
+          <desc id="fig3-d">A Cartesian plot over x from 0.6 to 3.4 comparing the solid accent curve P(x) with the dashed green curve t(x) times h(x), highlighting gate coordinates 1, 2, and 3 and an adjustable vertical probe marker.</desc>
+          <!-- Layer 1: background & grid -->
+          <rect x="0" y="0" width="700" height="265" fill="var(--fb-surface)"/>
+          <line x1="62" y1="22" x2="62" y2="220" stroke="var(--fb-border)" stroke-width="1.2"/>
+          <line x1="62" y1="120" x2="670" y2="120" id="qap-zero-line" stroke="var(--fb-border)" stroke-width="1.2"/>
+          <!-- Gate verticals -->
+          <line x1="149" y1="22" x2="149" y2="220" stroke="var(--fb-border)" stroke-width="1" stroke-dasharray="3 3"/>
+          <line x1="366" y1="22" x2="366" y2="220" stroke="var(--fb-border)" stroke-width="1" stroke-dasharray="3 3"/>
+          <line x1="583" y1="22" x2="583" y2="220" stroke="var(--fb-border)" stroke-width="1" stroke-dasharray="3 3"/>
+          <!-- Layer 2: pre-seeded curves (updated by JS on slider change) -->
+          <path id="qap-curve-p" d="M 62 200 L 149 120 L 366 120 L 583 120 L 670 200" fill="none" stroke="var(--fb-accent)" stroke-width="2.6"/>
+          <path id="qap-curve-th" d="M 62 200 L 149 120 L 366 120 L 583 120 L 670 200" fill="none" stroke="var(--fb-ok)" stroke-width="2" stroke-dasharray="7 5"/>
+          <!-- Movable probe group -->
+          <g id="qap-probe-g" transform="translate(0, 0)">
+            <line x1="646" y1="30" x2="646" y2="220" stroke="var(--fb-warn)" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <rect x="618" y="10" width="56" height="20" rx="3" fill="var(--fb-bg)" stroke="var(--fb-warn)" stroke-width="1"/>
+            <text x="646" y="24" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-warn)" id="qap-probe-lbl">τ = 5</text>
+          </g>
+          <!-- Layer 3: gate dots -->
+          <circle cx="149" cy="120" r="4.5" id="dot-g1" fill="var(--fb-ok)"/>
+          <circle cx="366" cy="120" r="4.5" id="dot-g2" fill="var(--fb-ok)"/>
+          <circle cx="583" cy="120" r="4.5" id="dot-g3" fill="var(--fb-ok)"/>
+          <!-- Layer 4: legend pill -->
+          <rect x="74" y="28" width="248" height="24" rx="3" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <line x1="82" y1="40" x2="102" y2="40" stroke="var(--fb-accent)" stroke-width="2.6"/>
+          <text x="108" y="44" font-size="12" fill="var(--fb-fg)">P(x)</text>
+          <line x1="150" y1="40" x2="170" y2="40" stroke="var(--fb-ok)" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="176" y="44" font-size="12" fill="var(--fb-fg)">t(x)·h(x)</text>
+          <!-- Layer 5: axis tick labels -->
+          <text x="54" y="28" text-anchor="end" font-size="12" fill="var(--fb-muted)" id="qap-ymax-lbl">40</text>
+          <text x="54" y="124" text-anchor="end" font-size="12" fill="var(--fb-muted)" id="qap-yzero-lbl">0</text>
+          <text x="54" y="222" text-anchor="end" font-size="12" fill="var(--fb-muted)" id="qap-ymin-lbl">-40</text>
+          <text x="149" y="242" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Gate 1 (x=1)</text>
+          <text x="366" y="242" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Gate 2 (x=2)</text>
+          <text x="583" y="242" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Gate 3 (x=3)</text>
+        </svg>
+
+        <div class="readout-grid">
+          <div class="readout-cell"><span class="k">A(τ) mod 101</span><span id="rd-a">46</span></div>
+          <div class="readout-cell"><span class="k">B(τ) mod 101</span><span id="rd-b">92</span></div>
+          <div class="readout-cell"><span class="k">C(τ) mod 101</span><span id="rd-c">21</span></div>
+          <div class="readout-cell"><span class="k">P(τ) = A·B − C</span><span id="rd-p">70</span></div>
+          <div class="readout-cell"><span class="k">t(τ)·h(τ) mod 101</span><span id="rd-th">70</span></div>
+          <div class="readout-cell"><span class="k">Max cheat prob d/p</span><span id="rd-prob">4 / 101 (3.96%)</span></div>
+        </div>
+        <p class="caption-note" id="qap-note">At y = 27, P(x) and t(x)·h(x) are identical polynomials, so they match at every τ ∈ 𝔽₁₀₁. Switch to y = 28, then click "Test root τ = 1" to see why a lucky root fools a naive test.</p>
+      </div>
+
+      <h3>Scope and failure boundaries</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>This lesson's model</th>
+              <th>Production zk-SNARK limit or requirement</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Field size p</strong></td>
+              <td>Toy prime <code>p = 101</code> (cheat bound <code>4/101 ≈ 3.96%</code>).</td>
+              <td>Large cryptographic prime (<code>p ≈ 2²⁵⁴</code>) keeps cheat probability negligible.</td>
+            </tr>
+            <tr>
+              <td><strong>Hiding τ</strong></td>
+              <td>Evaluator inspects <code>τ</code> directly in plain integers.</td>
+              <td>Prover must never see raw <code>τ</code>; commitments hide <code>τ</code> using elliptic-curve pairings or trusted setups.</td>
+            </tr>
+            <tr>
+              <td><strong>Zero knowledge</strong></td>
+              <td>Focuses on succinct soundness (polynomial identity check).</td>
+              <td>Real proofs add random blinding terms to <code>A, B, C</code> so values reveal nothing about <code>x</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Soundness gap</strong></td>
+              <td>Checks whether witness matches the written matrices.</td>
+              <td>If a circuit omits a constraint, a forged witness still yields a valid proof and passes verification.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="rationale-box" data-register="plain">
+        <p><strong>What breaks if you remove this stage?</strong> Without the Schwartz-Zippel random-point check, verifying <code>P(x) = t(x)h(x)</code> requires comparing all <code>2m</code> polynomial coefficients, erasing the speed advantage over re-running the circuit.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-label">Check 3 of 4: Schwartz-Zippel cheating probability</div>
+        <p>A dishonest prover submits a wrong polynomial <code>P<sub>bad</sub>(x) ≠ t(x)h(x)</code> of degree <code>d = 200</code> over a prime field of size <code>p = 10,000</code> (assuming a nearby prime). What is the upper bound on passing a single uniformly random point check?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. Multiplying d and p gives a number above 1, which is not a valid probability.">The upper bound is 200 multiplied by 10,000 total field elements.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. The bound depends on polynomial degree d, not just 1 over p.">The upper bound is 1 divided by 10,000 regardless of degree.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. You divide degree d by field size p, not field size by degree.">The upper bound is 10,000 divided by 200, which equals 50 percent.</button>
+        <button type="button" data-option="d" data-correct="true" data-feedback="Correct. A nonzero degree-200 polynomial has at most 200 roots among 10,000 field points, giving 2 percent.">The upper bound is 200 divided by 10,000, which equals 2 percent.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="audit">
+      <h2>Audit circuit constraints with this six-step procedure to catch bugs</h2>
+      <div data-register="plain">
+        <p>The entire pipeline from arithmetic circuit to Schwartz-Zippel check proves only one statement: <em>"This witness satisfies the constraints you wrote."</em> It does not check whether those constraints match your real-world specification.</p>
+        <p>If you drop Gate 3 from our anchor circuit, the forged witness <code>s<sub>forged</sub> = [1, 3, 99, 9, 27]</code> satisfies Gate 1 (<code>3·3 = 9</code>) and Gate 2 (<code>9·3 = 27</code>). Its QAP polynomial passes the random-point check with zero remainder, even though <code>3³ + 3 + 5 = 35 ≠ 99</code>. That failure mode is an <strong>under-constrained circuit</strong>.</p>
+      </div>
+
+      <div class="warn-card" data-register="ste" data-ste-type="warning">
+        <p><span class="warn-title">CAUTION:</span> Before you deploy a circuit, check every witness signal against the specification. Missing constraints allow forged proofs that pass verification.</p>
+      </div>
+
+      <div class="ste-list" data-register="ste" data-ste-type="procedure">
+        <ol>
+          <li>Record every public input, private witness signal, and claimed output name.</li>
+          <li>List every arithmetic relation required by the source specification.</li>
+          <li>Verify that every witness signal appears inside at least one constraint row.</li>
+          <li>If a signal takes only binary values, verify the constraint <code>b · (1 − b) = 0</code>.</li>
+          <li>Build a forged witness that violates one specification rule.</li>
+          <li>If the forged witness passes all constraint rows, add the missing constraint.</li>
+        </ol>
+      </div>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <div class="worked-title">Boundary check on a classic under-constrained bug</div>
+        <p>Suppose a developer wants to restrict <code>b</code> to a boolean bit (<code>0</code> or <code>1</code>) and compute <code>out = 10 · b</code>. The code checks <code>out = 10 · b</code> but omits <code>b · (1 − b) = 0</code>.</p>
+        <p>Following Step 5, pick the forged witness <code>b = 3, out = 30</code>. It satisfies <code>out = 10 · b</code> completely. Step 4 catches the missing boolean row before the QAP ever compiles.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-label">Check 4 of 4: Diagnosing an under-constrained bug</div>
+        <p>A circuit compiles to a valid R1CS and passes the Schwartz-Zippel check for witness <code>[1, b=3, out=30]</code>, even though the specification says <code>b</code> must be <code>0</code> or <code>1</code>. What caused the failure?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. A larger prime field makes random-point cheating harder, yet it never enforces a missing constraint.">The prime field p was too small to catch the forged witness during verification.</button>
+        <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Without the constraint b·(1−b)=0, any field value for b satisfies the remaining arithmetic relation.">The circuit omitted the boolean constraint forcing b to equal zero or one.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. A Lagrange interpolation error would reject valid witnesses, not allow an unconstrained value.">The Lagrange basis polynomials were computed with the wrong denominator sign.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Reusing the constant slot 1 is valid in R1CS; the missing row is the defect.">The witness placed the constant one at index zero instead of index two.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-label">Recall check 2: Operational auditing</div>
+        <p>In one or two sentences, state which step in the six-step auditing procedure proves that a missing constraint actually lets an attacker cheat.</p>
+        <textarea id="recall-2" placeholder="Type your answer before revealing the model answer..."></textarea>
+        <button type="button" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>Step 5 constructs a forged witness that violates one specification rule. If that witness passes every constraint row in Step 6, the circuit lacks a required constraint.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Dynamic reading time
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.ceil(words / 180 + 0.75 * figs) + ' min read';
+
+      // Scroll-spy & progress bar
+      const progressFill = document.getElementById('progress-fill');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+      const sections = tocLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const syncNav = () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        if (progressFill && docH > 0) {
+          progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+        }
+        let cur = sections[0] ? sections[0].id : '';
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 130) cur = s.id;
+        }
+        tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+      };
+      window.addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      // POE live echo
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // Multiple-choice checkpoints
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const btns = Array.from(box.querySelectorAll('button[data-option]'));
+        const fb = box.querySelector('.feedback-box');
+        btns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            btns.forEach((b) => b.classList.remove('chosen-ok', 'chosen-warn'));
+            const ok = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(ok ? 'chosen-ok' : 'chosen-warn');
+            if (fb) {
+              fb.textContent = btn.getAttribute('data-feedback') || '';
+              fb.classList.add('visible');
+            }
+          });
+        });
+      });
+
+      // Recall reveal toggles
+      document.querySelectorAll('button[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) {
+            const shown = target.classList.toggle('visible');
+            btn.textContent = shown ? 'Hide model answer' : 'Reveal model answer';
+          }
+        });
+      });
+
+      // ----- Interactive Widget 1: Arithmetic Circuit Tracer -----
+      const circX = document.getElementById('circ-x');
+      const circYoff = document.getElementById('circ-yoff');
+      const circReset = document.getElementById('circ-reset-btn');
+      const circTamper = document.getElementById('circ-tamper-btn');
+
+      function updateCircuit() {
+        const x = Number(circX.value);
+        const yOff = Number(circYoff.value);
+        const sym1 = x * x;
+        const trueY = sym1 * x;
+        const y = trueY + yOff;
+        const trueOut = trueY + x + 5;
+        const g2Ok = (sym1 * x) === y;
+        const g3Val = y + x + 5;
+        const g3Ok = g3Val === trueOut;
+
+        document.getElementById('circ-x-val').textContent = x;
+        document.getElementById('circ-yoff-val').textContent = (yOff > 0 ? '+' : '') + yOff;
+        document.getElementById('lbl-x').textContent = 'x = ' + x;
+        document.getElementById('lbl-sym1').textContent = 'sym₁=' + sym1;
+        document.getElementById('lbl-y').textContent = 'y=' + y;
+        document.getElementById('lbl-out').textContent = String(trueOut);
+        document.getElementById('lbl-g1-eq').textContent = `${x} · ${x} = ${sym1} ✓`;
+
+        const g2Eq = document.getElementById('lbl-g2-eq');
+        const g3Eq = document.getElementById('lbl-g3-eq');
+        const boxG2 = document.getElementById('box-g2');
+        const boxG3 = document.getElementById('box-g3');
+        const wireY = document.getElementById('wire-y-g3');
+        const wireOut = document.getElementById('wire-out');
+        const status = document.getElementById('circuit-status');
+        const titleG3 = document.getElementById('lbl-g3-title');
+
+        if (g2Ok && g3Ok) {
+          g2Eq.textContent = `${sym1} · ${x} = ${y} ✓`;
+          g2Eq.setAttribute('fill', 'var(--fb-ok)');
+          g3Eq.textContent = `${g3Val} · 1 = ${trueOut} ✓`;
+          g3Eq.setAttribute('fill', 'var(--fb-ok)');
+          boxG2.setAttribute('stroke', 'var(--fb-accent)');
+          boxG3.setAttribute('stroke', 'var(--fb-ok)');
+          wireY.setAttribute('stroke', 'var(--fb-ok)');
+          wireY.setAttribute('marker-end', 'url(#arr-c-ok)');
+          wireOut.setAttribute('stroke', 'var(--fb-ok)');
+          wireOut.setAttribute('marker-end', 'url(#arr-c-ok)');
+          titleG3.setAttribute('fill', 'var(--fb-ok)');
+          status.textContent = 'All 3 gates satisfied';
+          status.className = 'status-pill status-ok';
+          circReset.classList.add('active');
+          circTamper.classList.remove('warn-active');
+        } else {
+          g2Eq.textContent = `${sym1} · ${x} ≠ ${y} ✗`;
+          g2Eq.setAttribute('fill', 'var(--fb-warn)');
+          g3Eq.textContent = `${g3Val} · 1 ≠ ${trueOut} ✗`;
+          g3Eq.setAttribute('fill', 'var(--fb-warn)');
+          boxG2.setAttribute('stroke', 'var(--fb-warn)');
+          boxG3.setAttribute('stroke', 'var(--fb-warn)');
+          wireY.setAttribute('stroke', 'var(--fb-warn)');
+          wireY.setAttribute('marker-end', 'url(#arr-c-warn)');
+          wireOut.setAttribute('stroke', 'var(--fb-warn)');
+          wireOut.setAttribute('marker-end', 'url(#arr-c-warn)');
+          titleG3.setAttribute('fill', 'var(--fb-warn)');
+          status.textContent = 'Gates 2 and 3 failed';
+          status.className = 'status-pill status-warn';
+          circReset.classList.remove('active');
+          circTamper.classList.add('warn-active');
+        }
+
+        document.getElementById('lbl-witness').textContent =
+          `Witness s = [1, ${x}, ${trueOut}, ${sym1}, ${y}] (expected out = ${trueOut})`;
+      }
+
+      if (circX && circYoff) {
+        circX.addEventListener('input', updateCircuit);
+        circYoff.addEventListener('input', updateCircuit);
+        circReset.addEventListener('click', () => { circX.value = 3; circYoff.value = 0; updateCircuit(); });
+        circTamper.addEventListener('click', () => { circX.value = 3; circYoff.value = 1; updateCircuit(); });
+        updateCircuit();
+      }
+
+      // ----- Interactive Widget 2: QAP & Schwartz-Zippel Workbench -----
+      const qapTau = document.getElementById('qap-tau');
+      const qapY = document.getElementById('qap-y');
+      const qapValidBtn = document.getElementById('qap-valid-btn');
+      const qapTamperBtn = document.getElementById('qap-tamper-btn');
+      const qapRootBtn = document.getElementById('qap-root-btn');
+      const qapP101Btn = document.getElementById('qap-p101-btn');
+      const qapP254Btn = document.getElementById('qap-p254-btn');
+      let realFieldMode = false;
+
+      const mod = (n, p) => ((n % p) + p) % p;
+
+      function L1(x) { return 0.5 * (x - 2) * (x - 3); }
+      function L2(x) { return -(x - 1) * (x - 3); }
+      function L3(x) { return 0.5 * (x - 1) * (x - 2); }
+
+      function evalQAPReal(x, yVal) {
+        const A = 3 * L1(x) + 9 * L2(x) + (5 + 3 + yVal) * L3(x);
+        const B = 3 * L1(x) + 3 * L2(x) + 1 * L3(x);
+        const C = 9 * L1(x) + yVal * L2(x) + 35 * L3(x);
+        const P = A * B - C;
+        const t = (x - 1) * (x - 2) * (x - 3);
+        const h = -10 * x - 6; // Honest prover's expected quotient for y = 27
+        return { A, B, C, P, t, h, th: t * h };
+      }
+
+      function modInv(a, p) {
+        let r = mod(a, p);
+        for (let i = 1; i < p; i++) if ((r * i) % p === 1) return i;
+        return 1;
+      }
+
+      function evalQAPMod(tau, yVal, p) {
+        const inv2 = modInv(2, p);
+        const l1 = mod((tau - 2) * (tau - 3) * inv2, p);
+        const l2 = mod(-(tau - 1) * (tau - 3), p);
+        const l3 = mod((tau - 1) * (tau - 2) * inv2, p);
+        const A = mod(3 * l1 + 9 * l2 + (8 + yVal) * l3, p);
+        const B = mod(3 * l1 + 3 * l2 + 1 * l3, p);
+        const C = mod(9 * l1 + yVal * l2 + 35 * l3, p);
+        const P = mod(A * B - C, p);
+        const t = mod((tau - 1) * (tau - 2) * (tau - 3), p);
+        const h = mod(-10 * tau - 6, p);
+        const th = mod(t * h, p);
+        return { A, B, C, P, t, h, th };
+      }
+
+      function niceAbsMax(v) {
+        if (v < 2) return 2;
+        if (v < 5) return 5;
+        if (v < 10) return 10;
+        if (v < 20) return 20;
+        return Math.ceil(v / 10) * 10;
+      }
+
+      function updateQAP() {
+        const tau = Number(qapTau.value);
+        const yVal = Number(qapY.value);
+        const p = 101;
+        document.getElementById('qap-tau-val').textContent = tau;
+        document.getElementById('qap-y-val').textContent = yVal;
+
+        const m = evalQAPMod(tau, yVal, p);
+        const match = m.P === m.th;
+        const isHonest = yVal === 27;
+
+        document.getElementById('rd-a').textContent = m.A;
+        document.getElementById('rd-b').textContent = m.B;
+        document.getElementById('rd-c').textContent = m.C;
+        document.getElementById('rd-p').textContent = m.P;
+        document.getElementById('rd-th').textContent = m.th;
+        document.getElementById('rd-prob').textContent = realFieldMode
+          ? '4 / 2²⁵⁴ (≈ 0%)'
+          : '4 / 101 (3.96%)';
+
+        const status = document.getElementById('qap-status');
+        if (match && isHonest) {
+          status.textContent = 'Match: P(τ) ≡ t(τ)·h(τ) (mod 101)';
+          status.className = 'status-pill status-ok';
+        } else if (match && !isHonest) {
+          status.textContent = 'Lucky root collision! Fake y fooled this τ';
+          status.className = 'status-pill status-warn';
+        } else {
+          status.textContent = `Rejected: ${m.P} ≠ ${m.th} (mod 101)`;
+          status.className = 'status-pill status-warn';
+        }
+
+        qapValidBtn.classList.toggle('active', isHonest);
+        qapTamperBtn.classList.toggle('warn-active', yVal === 28);
+
+        // Plot over x in [0.6, 3.4]
+        const xMin = 0.6, xMax = 3.4;
+        const xLeft = 62, xRight = 670, yTop = 22, yBot = 220;
+        const steps = 90;
+        const ptsP = [];
+        const ptsTH = [];
+        let maxAbs = 1;
+        for (let i = 0; i <= steps; i++) {
+          const xv = xMin + (i / steps) * (xMax - xMin);
+          const v = evalQAPReal(xv, yVal);
+          ptsP.push([xv, v.P]);
+          ptsTH.push([xv, v.th]);
+          maxAbs = Math.max(maxAbs, Math.abs(v.P), Math.abs(v.th));
+        }
+        const yBound = niceAbsMax(maxAbs * 1.12);
+        const sx = (x) => xLeft + ((x - xMin) / (xMax - xMin)) * (xRight - xLeft);
+        const sy = (y) => (yTop + yBot) / 2 - (y / yBound) * ((yBot - yTop) / 2);
+
+        const toPath = (arr) => arr.map(([x, y], idx) =>
+          (idx === 0 ? 'M ' : 'L ') + sx(x).toFixed(1) + ' ' + sy(y).toFixed(1)
+        ).join(' ');
+
+        document.getElementById('qap-curve-p').setAttribute('d', toPath(ptsP));
+        document.getElementById('qap-curve-th').setAttribute('d', toPath(ptsTH));
+        document.getElementById('qap-ymax-lbl').textContent = yBound;
+        document.getElementById('qap-ymin-lbl').textContent = -yBound;
+        document.getElementById('qap-zero-line').setAttribute('y1', sy(0).toFixed(1));
+        document.getElementById('qap-zero-line').setAttribute('y2', sy(0).toFixed(1));
+
+        // Update gate dots for current y
+        [1, 2, 3].forEach((g) => {
+          const gv = evalQAPReal(g, yVal);
+          const dot = document.getElementById('dot-g' + g);
+          dot.setAttribute('cy', sy(gv.P).toFixed(1));
+          dot.setAttribute('fill', Math.abs(gv.P) < 1e-6 ? 'var(--fb-ok)' : 'var(--fb-warn)');
+        });
+
+        // Position probe group (clamped inside chart when tau > 3.4)
+        const probeX = tau <= 3.4 ? sx(tau) : xRight - 24;
+        document.getElementById('qap-probe-g').setAttribute('transform', `translate(${(probeX - 646).toFixed(1)}, 0)`);
+        document.getElementById('qap-probe-lbl').textContent = 'τ = ' + tau;
+
+        const note = document.getElementById('qap-note');
+        if (isHonest) {
+          note.textContent = 'At y = 27, P(x) and t(x)·h(x) are identical polynomials, so they match at every τ ∈ 𝔽₁₀₁. Try y = 28 to break divisibility.';
+        } else if (match) {
+          note.textContent = `At τ = ${tau}, P(τ) happens to hit t(τ)·h(τ) even though y = ${yVal} is false. That is why a prover must not pick τ.`;
+        } else {
+          note.textContent = `At τ = ${tau}, P(τ) = ${m.P} ≠ t(τ)·h(τ) = ${m.th} (mod 101). One random point exposed the tampered witness y = ${yVal}.`;
+        }
+      }
+
+      if (qapTau && qapY) {
+        qapTau.addEventListener('input', updateQAP);
+        qapY.addEventListener('input', updateQAP);
+        qapValidBtn.addEventListener('click', () => { qapY.value = 27; updateQAP(); });
+        qapTamperBtn.addEventListener('click', () => { qapY.value = 28; qapTau.value = 5; updateQAP(); });
+        qapRootBtn.addEventListener('click', () => { qapY.value = 28; qapTau.value = 1; updateQAP(); });
+        qapP101Btn.addEventListener('click', () => {
+          realFieldMode = false;
+          qapP101Btn.classList.add('active');
+          qapP254Btn.classList.remove('active');
+          updateQAP();
+        });
+        qapP254Btn.addEventListener('click', () => {
+          realFieldMode = true;
+          qapP254Btn.classList.add('active');
+          qapP101Btn.classList.remove('active');
+          updateQAP();
+        });
+        updateQAP();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -40,12 +40,10 @@ GENERIC_HEADINGS = {
 SOURCE_LEAK_PATTERNS = [
     r"\bas shown in slide\b", r"\bon slide\s+\d+\b", r"\bslide\s+\d+\b",
     r"\bfrom the slides\b", r"\bthe transcript\b", r"\bin the transcript\b",
-    r"\bthe lecturer\b", r"\bthe speaker mentioned\b", r"\bprof\.\s+mehta\b",
+    r"\bthe lecturer\b", r"\bthe speaker mentioned\b",
     r"\bsee textbook\b", r"\bcheck the attached\b", r"\bopen the pdf\b",
-    r"\blab\s+3\s+is\s+due\b", r"\bhdmi\s+dongle\b",
     r"\bthe brief (?:states|says|mentions|notes)\b", r"\bin the brief\b",
     r"\bthe source (?:file|doc|document|notes|packet)\b",
-    r"\bself-contained and match\b",
     r"\breferences/[a-z-]+\.md\b",
 ]
 
@@ -189,13 +187,13 @@ ACRONYM_EXPANSIONS = {
 FINITE_DEF_VERB_SG_RE = re.compile(
     r"\b(?:is|was|has|can|will|must|does|"
     r"acts|adds|allows|applies|assigns|binds|blocks|bounds|builds|"
-    r"calculates|captures|causes|checks|combines|compares|computes|connects|"
+    r"calculates|captures|carries|causes|checks|combines|compares|computes|connects|"
     r"contains|controls|converts|copies|counts|creates|defines|describes|"
     r"detects|determines|divides|dominates|enables|encodes|enforces|ensures|"
     r"equals|estimates|evaluates|executes|exists|extends|factors|finds|fixes|"
-    r"forces|forms|generates|gives|groups|grows|guards|holds|identifies|"
+    r"forces|forms|generates|gives|groups|grows|guarantees|guards|holds|identifies|"
     r"implements|includes|increases|indicates|inserts|keeps|labels|lies|limits|"
-    r"links|lists|locates|locks|makes|maps|marks|matches|measures|merges|"
+    r"links|lists|locates|locks|makes|maps|marks|matches|means|measures|merges|"
     r"models|modifies|moves|multiplies|occurs|operates|orders|outputs|"
     r"overrides|pairs|passes|performs|places|points|predicts|prevents|produces|"
     r"projects|proves|provides|pulls|pushes|raises|ranks|reaches|reads|records|"
@@ -213,8 +211,8 @@ FINITE_DEF_VERB_PL_RE = re.compile(
     r"build|calculate|capture|cause|combine|compare|compute|connect|contain|control|"
     r"convert|copy|create|define|describe|detect|determine|divide|dominate|enable|"
     r"encode|enforce|ensure|equal|estimate|evaluate|execute|exist|extend|factor|"
-    r"find|fix|force|form|generate|give|grow|hold|identify|implement|include|"
-    r"increase|indicate|insert|keep|lie|locate|make|measure|merge|model|modify|"
+    r"find|fix|force|form|generate|give|grow|guarantee|hold|identify|implement|include|"
+    r"increase|indicate|insert|keep|lie|locate|make|mean|measure|merge|model|modify|"
     r"multiply|occur|operate|output|override|perform|predict|prevent|produce|"
     r"project|prove|provide|raise|reach|reduce|reference|reflect|reject|relate|"
     r"remove|rename|replace|represent|require|resolve|restrict|return|satisfy|"
@@ -422,6 +420,7 @@ class LessonHTMLParser(HTMLParser):
         self._in_svg = False
         self._in_svg_defs = False
         self._cur_svg: SvgInfo | None = None
+        self._svg_tx_stack: list[tuple[float, float]] = [(0.0, 0.0)]
         self._in_svg_title = False
         self._in_svg_desc = False
         self._in_svg_text = False
@@ -484,7 +483,10 @@ class LessonHTMLParser(HTMLParser):
         if "data-bridge-unlocks" in ad or ad.get("data-block", "").lower() in ("prereq-bridge", "prerequisite-bridge", "gap-bridge"):
             self.prereq_bridges.append(ad.get("data-bridge-unlocks", "bridge"))
 
-        ctx: dict[str, Any] = {"tag": t, "started_block": False, "started_quiz": False, "started_sec": False, "started_nav": False}
+        ctx: dict[str, Any] = {
+            "tag": t, "started_block": False, "started_quiz": False,
+            "started_sec": False, "started_nav": False, "pushed_svg_tx": False,
+        }
 
         if t == "style":
             self._in_style = True
@@ -603,6 +605,7 @@ class LessonHTMLParser(HTMLParser):
 
         if t == "svg":
             self._in_svg = True
+            self._svg_tx_stack = [(0.0, 0.0)]
             aria_hidden = ad.get("aria-hidden", "").lower() == "true"
             w_num = re.match(r"^(\d+(?:\.\d+)?)", ad.get("width", ""))
             is_small_icon = aria_hidden or (w_num is not None and float(w_num.group(1)) <= 36)
@@ -621,6 +624,16 @@ class LessonHTMLParser(HTMLParser):
             if not is_small_icon:
                 self.svgs.append(self._cur_svg)
         elif self._in_svg and self._cur_svg is not None:
+            tr_str = ad.get("transform", "")
+            tx_cur, ty_cur = self._svg_tx_stack[-1]
+            if tr_str:
+                m_tr = re.search(r"translate\(\s*(-?\d+(?:\.\d+)?)(?:[,\s]+(-?\d+(?:\.\d+)?))?\s*\)", tr_str)
+                if m_tr:
+                    dx = float(m_tr.group(1))
+                    dy = float(m_tr.group(2)) if m_tr.group(2) is not None else 0.0
+                    self._svg_tx_stack.append((tx_cur + dx, ty_cur + dy))
+                    ctx["pushed_svg_tx"] = True
+                    tx_cur, ty_cur = self._svg_tx_stack[-1]
             if t == "title":
                 self._cur_svg.has_title = True
                 self._in_svg_title = True
@@ -646,8 +659,8 @@ class LessonHTMLParser(HTMLParser):
                     self._cur_svg.shape_count += 1
                 if t == "circle":
                     try:
-                        cx = float(ad.get("cx", ""))
-                        cy = float(ad.get("cy", ""))
+                        cx = float(ad.get("cx", "")) + tx_cur
+                        cy = float(ad.get("cy", "")) + ty_cur
                         cr = float(ad.get("r", ""))
                         if cr >= 4.0:
                             self._cur_svg.circles.append((cx, cy, cr, didx, is_opaque))
@@ -655,8 +668,8 @@ class LessonHTMLParser(HTMLParser):
                         pass
                 elif t == "rect":
                     try:
-                        rx = float(ad.get("x", "0") or "0")
-                        ry = float(ad.get("y", "0") or "0")
+                        rx = float(ad.get("x", "0") or "0") + tx_cur
+                        ry = float(ad.get("y", "0") or "0") + ty_cur
                         rw = float(ad.get("width", ""))
                         rh = float(ad.get("height", ""))
                         vb = self._cur_svg.viewbox
@@ -677,8 +690,8 @@ class LessonHTMLParser(HTMLParser):
                     self._cur_svg.has_marker_or_arrow = True
                 if t == "line" and ad.get("marker-end"):
                     try:
-                        x2 = float(ad.get("x2", ""))
-                        y2 = float(ad.get("y2", ""))
+                        x2 = float(ad.get("x2", "")) + tx_cur
+                        y2 = float(ad.get("y2", "")) + ty_cur
                         self._cur_svg.arrow_endpoints.append((x2, y2, didx))
                     except ValueError:
                         pass
@@ -686,7 +699,7 @@ class LessonHTMLParser(HTMLParser):
                     d_str = ad.get("d", "")
                     m_end = re.search(r"[MLCQST]\s*(?:[-+]?\d+(?:\.\d+)?[,\s]+)*?(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$", d_str.strip())
                     if m_end:
-                        self._cur_svg.arrow_endpoints.append((float(m_end.group(1)), float(m_end.group(2)), didx))
+                        self._cur_svg.arrow_endpoints.append((float(m_end.group(1)) + tx_cur, float(m_end.group(2)) + ty_cur, didx))
                 self._cur_svg.connector_count += 1
             elif t == "text":
                 self._cur_svg.draw_counter += 1
@@ -696,8 +709,8 @@ class LessonHTMLParser(HTMLParser):
                 if fill in ("#fff", "#ffffff", "white", "#e6f2f2", "#eef", "#f8fafc"):
                     self._cur_svg.hardcoded_white_text += 1
                 try:
-                    tx = float(ad.get("x", ""))
-                    ty = float(ad.get("y", ""))
+                    tx = float(ad.get("x", "0") or "0") + tx_cur
+                    ty = float(ad.get("y", "0") or "0") + ty_cur
                     fs_m = re.search(r"(\d+(?:\.\d+)?)", ad.get("font-size", "") or "12")
                     tfs = float(fs_m.group(1)) if fs_m else 12.0
                     self._cur_svg_text = {
@@ -705,7 +718,7 @@ class LessonHTMLParser(HTMLParser):
                         "y": ty,
                         "fs": tfs,
                         "anchor": ad.get("text-anchor", "start").strip().lower(),
-                        "rotated": "rotate" in ad.get("transform", "").lower(),
+                        "rotated": "rotate" in tr_str.lower(),
                         "draw_idx": didx,
                         "text": "",
                     }
@@ -754,6 +767,7 @@ class LessonHTMLParser(HTMLParser):
             self._in_svg = False
             self._in_svg_defs = False
             self._cur_svg = None
+            self._svg_tx_stack = [(0.0, 0.0)]
             self._in_svg_text = False
             self._cur_svg_text = None
         elif t == "defs" and self._in_svg:
@@ -795,6 +809,8 @@ class LessonHTMLParser(HTMLParser):
                     self._cur_section_id = ""
                 if popped["started_nav"]:
                     self._in_nav = False
+                if popped.get("pushed_svg_tx") and len(self._svg_tx_stack) > 1:
+                    self._svg_tx_stack.pop()
                 break
 
     def handle_data(self, data: str) -> None:
@@ -883,10 +899,25 @@ def check_ste_sentences(
             if check_finite_def:
                 m_def = re.match(r"^[^:]{1,70}:\s*(.+)$", sent.strip())
                 body_def = m_def.group(1).strip() if m_def else sent.strip()
-                if re.match(r"^(?:A|An|The|One|Two|Three|Any|All)\b", body_def):
+                if m_def or re.match(r"^(?:A|An|The|One|Two|Three|Any|All)\b", body_def):
                     main_clause = re.split(r"\b(?:that|which|where|when|who|whose)\b", body_def, maxsplit=1, flags=re.IGNORECASE)[0]
-                    is_plural_start = bool(re.match(r"^(?:Two|Three|All)\b", body_def))
-                    has_verb = bool(FINITE_DEF_VERB_PL_RE.search(main_clause) or FINITE_DEF_VERB_SG_RE.search(main_clause)) if is_plural_start else bool(FINITE_DEF_VERB_SG_RE.search(main_clause))
+                    is_plural_start = bool(re.match(r"^(?:Two|Three|All|[A-Z][a-z]+s)\b", body_def))
+                    noun_preceders = {"a", "an", "the", "of", "in", "on", "to", "for", "with", "by", "all", "two", "three", "one", "its", "their", "each", "every", "multiple", "many"}
+                    verb_pat = FINITE_DEF_VERB_PL_RE if is_plural_start else FINITE_DEF_VERB_SG_RE
+                    has_verb = False
+                    for vm in verb_pat.finditer(main_clause):
+                        before_words = re.findall(r"[A-Za-z]+", main_clause[:vm.start()])
+                        prev_w = before_words[-1].lower() if before_words else ""
+                        if prev_w not in noun_preceders:
+                            has_verb = True
+                            break
+                    if not has_verb and is_plural_start:
+                        for vm in FINITE_DEF_VERB_SG_RE.finditer(main_clause):
+                            before_words = re.findall(r"[A-Za-z]+", main_clause[:vm.start()])
+                            prev_w = before_words[-1].lower() if before_words else ""
+                            if prev_w not in noun_preceders:
+                                has_verb = True
+                                break
                     if not has_verb:
                         issues.append("verbless_definition_fragment (use complete finite-verb sentence)")
             if check_trailing_cond:
@@ -1127,7 +1158,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     long_paragraphs = [
         {"words": count_words(p), "preview": p[:90]}
         for p in parser.paragraphs
-        if count_words(p) > 95
+        if count_words(p) > 90
     ]
 
     unexpanded_acronyms = []
@@ -1167,7 +1198,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
                 if promised and promised != actual_n:
                     count_mismatches.append(f"heading promises {promised} steps, <ol> has {actual_n} ({blk.local_heading})")
 
-    oversized_ste_lists = [len(b.list_items) for b in ste_proc_blocks if len(b.list_items) > 8]
+    oversized_ste_lists = [len(b.list_items) for b in ste_proc_blocks if len(b.list_items) > 7]
     section_count = len(parser.sections)
     has_toc_nav = len(parser.toc_anchor_links) >= 3
     locked_pagination_trap = hides_steps_css and not has_toc_nav
@@ -1176,7 +1207,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     svg_count = len(parser.svgs)
     accessible_svgs = sum(
         1 for s in parser.svgs
-        if s.has_viewbox and s.has_title and s.has_desc and s.text_count >= 2
+        if s.has_viewbox and s.has_title and s.has_desc and s.has_role_img and s.has_aria_labelledby and s.text_count >= 2
     )
     svgs_with_arrows = sum(1 for s in parser.svgs if s.has_marker_or_arrow)
     connector_svgs = sum(1 for s in parser.svgs if s.connector_count >= 2)
@@ -1198,19 +1229,32 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
         if wcs and (max(wcs) - min(wcs)) > 8:
             imbalanced_mc.append({"quiz_index": idx + 1, "min_words": min(wcs), "max_words": max(wcs)})
 
-    has_recall = parser.has_recall_input or any(q.qtype in ("recall", "prediction") for q in parser.quizzes)
     recall_quizzes = [q for q in parser.quizzes if q.qtype == "recall"]
+    has_recall = len(recall_quizzes) > 0
     recall_without_input = [i + 1 for i, q in enumerate(recall_quizzes) if not q.has_input]
     short_mc_options = [i + 1 for i, q in enumerate(mc_quizzes) if len(q.options) < 4]
     mc_correct_keys = [q.correct_keys[0] for q in mc_quizzes if q.correct_keys]
     mc_key_bias_msg = ""
     if len(mc_correct_keys) >= 3:
         top_key, top_cnt = Counter(mc_correct_keys).most_common(1)[0]
-        if top_cnt / len(mc_correct_keys) > 0.7:
+        if (len(mc_correct_keys) >= 4 and top_cnt / len(mc_correct_keys) > 0.5) or (len(mc_correct_keys) == 3 and top_cnt == 3):
             mc_key_bias_msg = f"'{top_key}' used {top_cnt}/{len(mc_correct_keys)} times ({mc_correct_keys})"
     has_prediction_quiz = any(q.qtype == "prediction" for q in parser.quizzes)
-    prediction_wired = parser.has_prediction_echo if has_prediction_quiz else True
+    pred_ids_referenced = (
+        all(bool(re.search(rf"['\"]{re.escape(pid)}['\"]", js_no_comments)) for pid in parser.prediction_input_ids)
+        if parser.prediction_input_ids else True
+    )
+    prediction_wired = (parser.has_prediction_echo and pred_ids_referenced) if has_prediction_quiz else True
     substantive_feedbacks = [f for f in all_feedbacks if count_words(f) >= 8]
+    truncated_or_short_mc_fbs: list[str] = []
+    for q_idx, q in enumerate(mc_quizzes, start=1):
+        if q.feedbacks:
+            for fb in q.feedbacks:
+                fb_s = fb.strip()
+                if count_words(fb_s) < 6 or not re.search(r"[.!?]$", fb_s):
+                    truncated_or_short_mc_fbs.append(f"quiz#{q_idx}: '{fb_s[:48]}'")
+            if len(q.feedbacks) < len(q.options):
+                truncated_or_short_mc_fbs.append(f"quiz#{q_idx}: only {len(q.feedbacks)}/{len(q.options)} options have feedback")
 
     # 5. Dual-register STE checks
     ste_blocks = [b for b in parser.blocks if b.register == "ste"]
@@ -1248,6 +1292,11 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
             ste_desc_total += tot
             ste_desc_violations.extend(viols)
 
+    if dom_feedbacks:
+        tot, viols = check_ste_sentences(dom_feedbacks, max_words=25, procedural=False, label="ste:dom-feedback")
+        ste_desc_total += tot
+        ste_desc_violations.extend(viols)
+
     if script_feedbacks:
         tot, viols = check_ste_sentences(script_feedbacks, max_words=25, procedural=False, label="ste:script-feedback")
         ste_desc_total += tot
@@ -1268,7 +1317,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
         round((ste_total_checked - ste_total_violations) / ste_total_checked, 3) if ste_total_checked > 0 else 0.0
     )
 
-    # 6. Deterministic Scoring v5 (100 points total across 6 bands)
+    # 6. Deterministic Scoring v7 (100 points total across 6 bands)
     scores: dict[str, float] = {}
     issues: list[str] = []
 
@@ -1358,7 +1407,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
             issues.append(f"Found {svg_count} inline SVG(s); {depth}-depth lessons need >= {min_svgs} explanatory visuals")
         if accessible_svgs < svg_count:
             c -= 6.0
-            issues.append(f"Only {accessible_svgs}/{svg_count} SVGs have viewBox, <title>, <desc>, and >= 2 static text labels")
+            issues.append(f"Only {accessible_svgs}/{svg_count} SVGs have viewBox, role='img', aria-labelledby, <title>, <desc>, and >= 2 static text labels")
         if connector_svgs > 0 and svgs_with_arrows == 0:
             c -= 4.0
             issues.append(f"0/{svg_count} SVGs define directional <marker> arrowheads on flow/connector lines")
@@ -1382,6 +1431,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     # Band D: Retention, Closed POE Prediction, Haladyna MC Balance & Overt Recall (15 pts)
     d = 15.0
     min_mcs = 3 if depth == "high" else 2
+    min_recalls = 2 if depth == "high" else 1
     if len(mc_quizzes) < min_mcs:
         d -= 5.0
         issues.append(f"Expected >= {min_mcs} applied multiple-choice checkpoints for {depth} depth, found {len(mc_quizzes)}")
@@ -1391,18 +1441,21 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
     if mc_key_bias_msg:
         d -= 2.0
         issues.append(f"Haladyna MC answer-key bias ({mc_key_bias_msg}); rotate correct keys across a/b/c/d")
-    if not has_recall:
-        d -= 4.0
-        issues.append("No active free-recall or core prediction prompt detected")
+    if len(recall_quizzes) < min_recalls:
+        d -= 4.0 if len(recall_quizzes) == 0 else 2.0
+        issues.append(f"Expected >= {min_recalls} active free-recall prompt(s) for {depth} depth, found {len(recall_quizzes)}")
     if recall_without_input:
         d -= 2.0
         issues.append(f"Free-recall prompt(s) missing overt <textarea>/<input> before reveal: recall #{recall_without_input}")
     if has_prediction_quiz and not prediction_wired:
         d -= 3.0
-        issues.append("Unclosed prediction loop: prediction input is unwired or never echoed later (add data-prediction-echo)")
+        issues.append("Unclosed prediction loop: prediction input is unwired in <script> or never echoed later (add data-prediction-echo)")
     if len(substantive_feedbacks) < 2:
         d -= 4.0
         issues.append(f"Expected substantive explanatory feedback (>= 8 words) on checks, found {len(substantive_feedbacks)}")
+    if truncated_or_short_mc_fbs:
+        d -= 2.0
+        issues.append(f"Short, missing, or quote-truncated MC data-feedback attribute(s): {truncated_or_short_mc_fbs[:3]}")
     if imbalanced_mc:
         d -= 2.0 * min(2, len(imbalanced_mc))
         issues.append(f"MC option length imbalance (> 8 word spread): {imbalanced_mc}")
@@ -1421,7 +1474,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
         issues.append(f"Found {em_dash_count} em dash(es) '—'; use periods or commas")
     if long_paragraphs:
         e -= min(3.0, 1.0 * len(long_paragraphs))
-        issues.append(f"{len(long_paragraphs)} paragraph(s) exceed 95 words (wall of text)")
+        issues.append(f"{len(long_paragraphs)} paragraph(s) exceed 90 words (wall of text)")
     if analogy_hits:
         e -= min(2.0, 1.0 * len(analogy_hits))
         issues.append(f"Cliché analogy detected (prefer real causes): {analogy_hits[:3]}")
@@ -1450,7 +1503,7 @@ def validate_file(path: Path, expected_depth: str | None = None) -> dict[str, An
             issues.append("No explicit data-register='plain' narrative blocks found alongside STE blocks")
         if oversized_ste_lists:
             f -= 2.0
-            issues.append(f"Ungrouped STE procedure exceeds 8 items ({oversized_ste_lists}); split into <= 7-step phases")
+            issues.append(f"Ungrouped STE procedure exceeds 7 items ({oversized_ste_lists}); split into <= 7-step phases")
         if ste_total_checked > 0:
             penalty = round((1.0 - ste_compliance_rate) * 14.0, 1)
             f -= penalty
@@ -1594,9 +1647,14 @@ def _self_test() -> None:
           <button data-option="c" data-correct="false" data-feedback="Incorrect. Inserting phi nodes everywhere bloats the intermediate representation.">Place phi nodes at all blocks</button>
           <button data-option="d" data-correct="true" data-feedback="Correct. Preorder dominator traversal guarantees every definition visits before its dominated uses.">Traverse the dominator tree preorder</button>
         </div>
+        <div class="checkpoint" data-quiz="recall"><textarea id="r2"></textarea><button>Reveal</button></div>
       </section>
     </main>
-    <script>const p = document.getElementById('pred-input'); void p;</script>
+    <script>
+      const p = document.getElementById('pred-input');
+      const echo = document.getElementById('pred-echo-text');
+      if (p && echo) { p.addEventListener('input', () => { echo.textContent = p.value; }); }
+    </script>
     </body></html>"""
 
     good_low_html = """<!DOCTYPE html><html lang="en"><head><style>
@@ -1624,9 +1682,11 @@ def _self_test() -> None:
         assert rh["passed"] and rh["total_score"] == 100.0, f"High fixture failed: {rh['issues']} {rh['ste_violations_sample']}"
         assert rl["passed"] and rl["total_score"] == 100.0, f"Low fixture failed: {rl['issues']} {rl['ste_violations_sample']}"
 
-        # Negative fixture testing all v6 + v7 checks: rect-covered arrow, circle-covered text,
-        # edge-pill overlapping node rect, empty pre-JS path, raw LaTeX in SVG, dead .active CSS,
-        # canvas without DPR, premature acronym (in SVG), and verbless STE definition fragment.
+        # Negative fixture testing all v6 + v7 + post-audit hardened checks: rect-covered arrow,
+        # circle-covered text, edge-pill overlapping node rect, empty pre-JS path, raw LaTeX in SVG,
+        # dead .active CSS, canvas without DPR, premature acronym (in SVG), verbless STE definition,
+        # DOM data-feedback passive voice, quote-truncated data-feedback, <g transform> clipping,
+        # missing role='img'/aria-labelledby, and insufficient high-depth recall count.
         bad_v7_html = good_low_html.replace(
             "</style>",
             ".toc-bar a.active { color: var(--fb-accent); }</style>",
@@ -1637,11 +1697,20 @@ def _self_test() -> None:
             "The Riemann zeta function sums reciprocal powers of all positive integers.",
             "Zeta function: A complex function that sums reciprocal powers of positive integers.",
         ).replace(
+            'data-feedback="Correct. A zero with larger real part creates a larger prime-counting wave."',
+            'data-feedback="Correct. The prime wave is enlarged by moving the zero."',
+        ).replace(
+            'data-feedback="Incorrect. Prime numbers do not follow one simple constant gap."',
+            'data-feedback="Incorrect. Prime gaps are "two" only."',
+        ).replace(
+            'role="img" aria-labelledby="lt2 ld2"',
+            '',
+        ).replace(
             "You can state the problem clearly.",
             "Depth-First Search (DFS) and Span-Level Uncertainty Estimation (SLUE) run here. <canvas id='c1'></canvas>",
         ).replace(
             '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><text x="30" y="50" font-size="14">Primes</text><text x="210" y="50" font-size="14">Zeta</text>',
-            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><path id="empty-curve" fill="none"/><text x="120" y="75" font-size="14">SLUE R^{T x d}</text><rect x="180" y="50" width="60" height="40" fill="var(--fb-surface)"/><rect x="220" y="60" width="60" height="20" fill="var(--fb-surface)"/><circle cx="140" cy="70" r="22" fill="var(--fb-surface)"/>',
+            '<line x1="20" y1="70" x2="200" y2="70" marker-end="url(#lm1)"/><path id="empty-curve" fill="none"/><g transform="translate(340, 0)"><text x="10" y="30" font-size="14">Clipped</text></g><text x="120" y="75" font-size="14">SLUE R^{T x d}</text><rect x="180" y="50" width="60" height="40" fill="var(--fb-surface)"/><rect x="220" y="60" width="60" height="20" fill="var(--fb-surface)"/><circle cx="140" cy="70" r="22" fill="var(--fb-surface)"/>',
         )
         p_bad = Path(td) / "bad_v7.html"
         p_bad.write_text(bad_v7_html, encoding="utf-8")
@@ -1650,9 +1719,16 @@ def _self_test() -> None:
         assert rb["metrics"]["canvas_missing_dpr"], "Failed to catch canvas missing devicePixelRatio"
         assert "DFS" in rb["metrics"]["premature_acronyms"], f"Failed to catch premature DFS: {rb['metrics']}"
         assert "SLUE" in rb["metrics"]["premature_acronyms"], f"Failed to catch premature SVG SLUE: {rb['metrics']}"
-        assert rb["metrics"]["svg_geom_error_count"] >= 5, f"Failed to catch all 5 SVG v6/v7 errors: {rb['issues']}"
+        assert rb["metrics"]["svg_geom_error_count"] >= 6, f"Failed to catch SVG v6/v7 + <g transform> errors: {rb['issues']}"
+        assert rb["metrics"]["accessible_svgs"] < rb["metrics"]["svg_count"], "Failed to catch missing role='img'/aria-labelledby"
         assert any("verbless_definition_fragment" in str(v["issues"]) for v in rb["ste_violations_sample"]), f"Failed to catch verbless definition: {rb['ste_violations_sample']}"
-    print("validate_lesson.py v7 self-test passed (high + low + 10 v6/v7 regression traps).")
+        assert any(v["block"] == "ste:dom-feedback" and "passive_voice" in v["issues"] for v in rb["ste_violations_sample"]), f"Failed to score DOM data-feedback passive voice: {rb['ste_violations_sample']}"
+        assert any("quote-truncated" in iss for iss in rb["issues"]), f"Failed to catch truncated data-feedback: {rb['issues']}"
+        p_bad_high = Path(td) / "bad_high_recall.html"
+        p_bad_high.write_text(good_high_html.replace('<div class="checkpoint" data-quiz="recall"><textarea id="r2"></textarea><button>Reveal</button></div>', ''), encoding="utf-8")
+        rbh = validate_file(p_bad_high, expected_depth="high")
+        assert any("Expected >= 2 active free-recall" in iss for iss in rbh["issues"]), f"Failed to enforce high-depth 2 recalls: {rbh['issues']}"
+    print("validate_lesson.py v7 self-test passed (high + low + 15 hardened regression traps).")
 
 
 def main() -> int:

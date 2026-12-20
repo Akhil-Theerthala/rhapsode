@@ -15,7 +15,7 @@ All 5 H2 lessons (`studio/hard-h2/`) and 2 H0 repair trials (`studio/hard-h0-edi
 | **H-T5:** Compiler SSA (`high`) | `94.5` -> **`100.0`** | 27 vs **31** | 30 vs **32** | 28.5 vs **31.5** | **+3.0** | **H2** |
 | **Mean (5 Hard Topics)** | **`96.60` -> `100.00`** | **25.4 vs 30.2** | **26.8 vs 31.2** | **26.1 vs 30.7** | **+4.6 / 35** | **5W - 0T - 0L** |
 
-**Editing/Repair Trial Verification (`studio/hard-h0-edited/`):** Both flawed H0 drafts repaired with Skill v6 improved from `46.5` -> **`100.0`** (`transformer-circuits.html`, keeping all 6 interactive labs) and `30.2` -> **`100.0`** (`spanuq-neurips.html`, keeping all 6 interactive labs) on Validator v6 with zero critical failures.
+**Editing/Repair Trial Verification (`studio/hard-h0-edited/`):** Both flawed H0 drafts repaired with Skill v6 improved from `24.5` -> **`100.0`** (`transformer-circuits.html`, keeping all 6 interactive labs) and `27.5` -> **`100.0`** (`spanuq-neurips.html`, keeping all 6 interactive labs) on Validator v6 with zero critical failures.
 
 Zero order flips occurred across all 5 pairs (10/10 individual pair verdicts favored H2 over H1). Skill v6's micro-explorables, subgoal-labeled derivations, Step-1 stepper boots, dynamic Y-axis auto-scaling, wired scroll-spy TOC, and 5-layer SVG painter's order produced unanimous gains across every topic and depth level.
 
@@ -76,6 +76,6 @@ Zero order flips occurred across all 5 pairs (10/10 individual pair verdicts fav
 ### C. Final Validator v7 Upgrades (`scripts/validate_lesson.py`)
 Add 4 general, topic-agnostic deterministic checks (verified with positive & negative asserts in `--self-test`):
 1. **Empty pre-JS `<path>` / `<polyline>` check:** Flag any `<path>` without non-empty `d` or `<polyline>` without non-empty `points` inside `<svg>` (excluding `<defs>`).
-2. **Layer-4 edge-pill overlapping Layer-3 node `<rect>`:** Flag any small opaque label pill `<rect>` (`h <= 26px`) drawn *after* a node `<rect>` (`h >= 30px`) that partially overlaps it (`ox > 4px, oy > 2px`) without being nested strictly inside it.
+2. **Layer-4 edge-pill overlapping Layer-3 node `<rect>`:** Flag any small opaque label pill `<rect>` (`h <= 26px`) drawn *after* a node `<rect>` (`h >= 28px`) that partially overlaps it (`ox > 4px, oy > 2px`) without being nested strictly inside it.
 3. **Verbless noun-phrase STE definition check:** On `data-ste-type="definition"` `<p>` elements, strip leading `Term:` prefix and flag verbless fragments (`^(A|An|The|One|Two|Three|Any)\b` lacking a main-clause finite verb before `that`/`which`/`where`).
 4. **SVG `<text>` in acronym-order check + `SIREAD`/`QK`/`OV`:** Include inline SVG `<text>` in visible document-order text so premature acronyms inside diagrams (like `SLUE` in Figure 1) are caught automatically.

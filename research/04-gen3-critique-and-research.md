@@ -6,12 +6,12 @@
 
 | Cohort | Validator v3 Mean | Pass Rate | Mean Words | Distinct Accent Hues | Min WCAG Ratio | SVG Geom Errors | `.innerText` Bugs | Atomic STE Violations |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Gen 0 (Baseline)** (`cohort-alpha/`) | 64.5 / 100 | 0 / 5 | 2,446 | 4 / 5 | N/A | 0 | 0 | 0 (untagged) |
-| **Gen 1 (Skill v1)** (`cohort-beta/`) | 86.2 / 100 | 0 / 5 | 2,116 | 3 / 5 | N/A | 0 | 5 | 6 |
-| **Gen 2 (Skill v2)** (`cohort-gamma/`) | 98.3 / 100 | 5 / 5 | 2,140 | **1 / 5 (all teal)** | 6.6:1 | 1 | 1 | 5 |
+| **Gen 0 (Baseline)** (`cohort-alpha/`) | 64.5 / 100 | 0 / 5 | 2,446 | 3 / 5 | 5.47:1 | 0 | 0 | 0 (untagged) |
+| **Gen 1 (Skill v1)** (`cohort-beta/`) | 86.2 / 100 | 0 / 5 | 2,116 | 5 / 5 | 14.61:1 | 0 | 5 | 6 |
+| **Gen 2 (Skill v2)** (`cohort-gamma/`) | 98.3 / 100 | 5 / 5 | 2,180 | **5 hex / 1 hue (all teal)** | 5.98:1 | 1 | 1 | 5 |
 | **Gen 3 (Skill v3)** (`cohort-delta/`) | **100.0 / 100** | **5 / 5** | **2,116** | **5 / 5 distinct** | **7.09:1 (AAA)** | **0** | **0** | **0** |
 
-*Palette anti-anchoring verification:* Every Gen 3 file adopted its exact discipline palette from the 6-Domain WCAG Matrix (`#1d4e89` Blueprint Navy for Electronics, `#881337` Arterial Burgundy for Medicine, `#5b21b6` Plum Indigo for Psychology, `#312e81` Cobalt for Distributed Systems, `#1e3a5f` Editorial Navy for Finance), eliminating the Gen 2 teal monoculture completely while cutting mean word count slightly below Gen 2 (`2,116` vs `2,140` words).
+*Palette anti-anchoring verification:* Every Gen 3 file adopted its exact discipline palette from the 6-Domain WCAG Matrix (`#1d4e89` Blueprint Navy for Electronics, `#881337` Arterial Burgundy for Medicine, `#5b21b6` Plum Indigo for Psychology, `#312e81` Cobalt for Distributed Systems, `#1e3a5f` Editorial Navy for Finance), eliminating the Gen 2 teal monoculture completely while cutting mean word count slightly below Gen 2 (`2,116` vs `2,180` words).
 
 ### 1.2 Dual-Pass Blinded Comparative Review (Gen 2 vs. Gen 3, `Gemini Carbon (High)`)
 

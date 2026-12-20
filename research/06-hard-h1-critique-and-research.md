@@ -8,11 +8,11 @@ Every H0 (baseline, no skill) and H1 (Skill v5) lesson was generated independent
 
 | Topic (Requested Depth) | Validator v5 (H0 -> H1) | Pass 1 (`H0` vs `H1`) | Pass 2 Swapped (`H0` vs `H1`) | Consensus Mean (`H0` vs `H1`) | Margin | Consensus Winner |
 |---|---:|---:|---:|---:|---:|---|
-| **H-T1:** Transformer Circuits (`high`) | `46.5` -> **`100.0`** | 20 vs **29** | 24 vs **31** | 22.0 vs **30.0** | **+8.0** | **H1** |
-| **H-T2:** SpanUQ NeurIPS (`medium`) | `30.2` -> **`100.0`** | 19 vs **32** | 23 vs **33** | 21.0 vs **32.5** | **+11.5** | **H1** |
-| **H-T3:** Riemann Hypothesis (`low`) | `35.0` -> **`100.0`** | 24 vs **32** | 23 vs **30** | 23.5 vs **31.0** | **+7.5** | **H1** |
-| **H-T4:** PostgreSQL SSI (`medium`) | `27.3` -> **`100.0`** | 18 vs **34** | 24 vs **34** | 21.0 vs **34.0** | **+13.0** | **H1** |
-| **H-T5:** Compiler SSA (`high`) | `27.2` -> **`100.0`** | 22 vs **31** | 26 vs **32** | 24.0 vs **31.5** | **+7.5** | **H1** |
+| **H-T1:** Transformer Circuits (`high`) | `24.5` -> **`100.0`** | 20 vs **29** | 24 vs **31** | 22.0 vs **30.0** | **+8.0** | **H1** |
+| **H-T2:** SpanUQ NeurIPS (`medium`) | `29.0` -> **`100.0`** | 19 vs **32** | 23 vs **33** | 21.0 vs **32.5** | **+11.5** | **H1** |
+| **H-T3:** Riemann Hypothesis (`low`) | `36.0` -> **`100.0`** | 24 vs **32** | 23 vs **30** | 23.5 vs **31.0** | **+7.5** | **H1** |
+| **H-T4:** PostgreSQL SSI (`medium`) | `39.0` -> **`100.0`** | 18 vs **34** | 24 vs **34** | 21.0 vs **34.0** | **+13.0** | **H1** |
+| **H-T5:** Compiler SSA (`high`) | `37.5` -> **`100.0`** | 22 vs **31** | 26 vs **32** | 24.0 vs **31.5** | **+7.5** | **H1** |
 | **Mean (5 Hard Topics)** | **`33.2` -> `100.0`** | **20.6 vs 31.6** | **24.0 vs 32.0** | **22.3 vs 31.8** | **+9.5 / 35** | **5W - 0T - 0L** |
 
 Zero order flips occurred across all 5 pairs (10/10 individual pair verdicts favored H1). Skill v5 eliminated all H0 critical defects (zero `:root` overrides, zero source leaks, full WCAG AAA light/dark contrast, 100% ASD-STE100 procedural compliance, balanced 4-option Haladyna MCs, unspoiled POE echoes, and bounded `Unlocks:` prerequisite bridges).

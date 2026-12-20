@@ -6,10 +6,10 @@
 
 | Cohort | Validator v2 Mean | Pass Rate (>=95, 0 crit) | Mean Words | Dark Contrast Bugs | Arrowhead Coverage | Closed POE Loop | Unexpanded Acronyms | Heading Count Mismatches |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Gen 0 (Baseline)** (`studio/cohort-alpha/`) | 65.3 / 100 | 0 / 5 | 2,446 | 14 | 5 / 26 SVGs | 0 / 5 | 6 | 0 |
-| **Gen 1 (Skill v1)** (`studio/cohort-beta/`) | 89.1 / 100 | 0 / 5 | 2,116 | 11 | 0 / 26 SVGs | 0 / 5 | 5 | 1 |
+| **Gen 0 (Baseline)** (`studio/cohort-alpha/`) | 65.3 / 100 | 0 / 5 | 2,446 | 16 | 7 / 26 SVGs | 0 / 5 | 4 | 0 |
+| **Gen 1 (Skill v1)** (`studio/cohort-beta/`) | 89.1 / 100 | 0 / 5 | 2,116 | 14 | 4 / 23 SVGs | 0 / 5 | 3 | 1 |
 | **Gen 1 Edited w/ Skill v2** (`studio/cohort-beta-edited/`, 2 topics) | **100.0 / 100** | **2 / 2** | 2,475 | **0** | **10 / 11 SVGs** | **2 / 2** | **0** | **0** |
-| **Gen 2 Fresh w/ Skill v2** (`studio/cohort-gamma/`) | **100.0 / 100** | **5 / 5** | 2,140 | **0** | **18 / 18 SVGs** | **5 / 5** | **0** | **0** |
+| **Gen 2 Fresh w/ Skill v2** (`studio/cohort-gamma/`) | **100.0 / 100** | **5 / 5** | 2,180 | **0** | **18 / 18 SVGs** | **5 / 5** | **0** | **0** |
 
 *Note on validator instrumentation:* Direct inspection caught one bug in Validator v2 (`scripts/validate_lesson.py` line 348): `raft-split-brain.html` reported `step_count: 13` because interactive simulator `<button data-step="...">` controls matched the step-container detector alongside the 7 `<section data-step="...">` elements. This is fixed in Validator v3.
 

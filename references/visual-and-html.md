@@ -8,7 +8,7 @@ Build a **clean, scrollable, standalone interactive HTML article**:
 - **Header + Depth Badge:** Concrete title, explicit depth tag (`Low depth` / `Medium depth` / `High depth`), and estimated reading time computed from total `.textContent`.
 - **Sticky Section Table of Contents (`<nav aria-label="Lesson sections">`):** Horizontal sticky bar on top (or clean sidebar on wide screens collapsing to a top strip on mobile) using plain-word labels (never unexpanded acronyms), direct `#section-id` anchor links to every `<section id="...">`, a scroll progress bar, and **wired scroll-spy JS** updating `.active` on scroll (never leave dead `.active` CSS without JS!).
 - **Fluid editorial column:** Centered reading column (`max-width: 760px–820px`, line length ~65–75ch) with clean hairline breaks, wide figure/simulator containers (`overflow-x: auto` for tables/SVGs), and optional `<details>` collapsible math/refresher notes inside sections.
-- **Color-coded equation anatomy (Distill / 3Blue1Brown style):** Assign consistent semantic CSS colors (`--fb-accent`, `--fb-ok`, `--fb-warn`) to matching roles across prose, displayed formula spans, and inline `<svg>` figures (for example, QK in `--fb-accent`, OV in `--fb-ok`, collision/bug in `--fb-warn`).
+- **Color-coded equation anatomy (Distill / 3Blue1Brown style):** Assign consistent semantic CSS colors (`--fb-accent`, `--fb-ok`, `--fb-warn`) to matching roles across prose, displayed formula spans, and inline `<svg>` figures (for example, input filter in `--fb-accent`, output gain in `--fb-ok`, instability/fault in `--fb-warn`).
 
 ## 2. Companion skill routing
 
@@ -35,7 +35,7 @@ Delegate visual, typographic, and diagram craft to specialized skills instead of
 | **Natural Science / Materials / Physics**<br>Editorial serif headings + warm paper surface + mono specimen readouts | `--fb-bg: #f9faf7; --fb-fg: #1a201b;`<br>`--fb-accent: #1b5e3c; --fb-on-accent: #ffffff;`<br>`--fb-warn: #9a3412; --fb-on-warn: #ffffff;`<br>`--fb-ok: #1e40af; --fb-on-ok: #ffffff;` | `--fb-bg: #111713; --fb-fg: #e7efe9;`<br>`--fb-accent: #6ee7a8; --fb-on-accent: #071f13;`<br>`--fb-warn: #f69d71; --fb-on-warn: #240d04;`<br>`--fb-ok: #93c5fd; --fb-on-ok: #0a1636;` |
 | **Biology / Clinical / Life Sciences**<br>Calm humanist sans + crisp vitals/metrics strip | `--fb-bg: #f9fafb; --fb-fg: #182026;`<br>`--fb-accent: #881337; --fb-on-accent: #ffffff;`<br>`--fb-warn: #9a3412; --fb-on-warn: #ffffff;`<br>`--fb-ok: #166534; --fb-on-ok: #ffffff;` | `--fb-bg: #12161b; --fb-fg: #e9eef2;`<br>`--fb-accent: #f48fb1; --fb-on-accent: #260712;`<br>`--fb-warn: #f79b72; --fb-on-warn: #230c03;`<br>`--fb-ok: #72d89a; --fb-on-ok: #071b0f;` |
 
-**Contrast rule:** Pair every filled accent with `var(--fb-on-accent)`, `var(--fb-on-warn)`, and `var(--fb-on-ok)` in CSS and SVG. Never hardcode `#ffffff` text on `var(--fb-accent)` or `var(--fb-warn)`, and refer to curves/paths by semantic role (`"the critical line"`), not a color name.
+**Contrast rule:** Pair every filled accent with `var(--fb-on-accent)`, `var(--fb-on-warn)`, and `var(--fb-on-ok)` in CSS and SVG. Never hardcode `#ffffff` text on `var(--fb-accent)` or `var(--fb-warn)`, and refer to curves/paths by semantic role (`"the stability boundary"`), not a color name.
 
 ## 4. Micro-Explorables, Static-First `<svg>` Geometry & Dynamic Plot Integrity
 
@@ -45,7 +45,7 @@ Every lesson MUST meet its static-first inline `<svg>` count (`>= 2` for `low`/`
    - `low`: 1 high-impact visual interactive widget with direct manipulation (slider or scrubber).
    - `medium`: 2 focused interactive widgets (or 1 dual-view workbench) covering an intermediate building block AND the climax mechanism, exposing EVERY active model parameter (never hide hardcoded secondary parameters that surprise the learner).
    - `high`: 2–3 compact micro-labs covering key pipeline stages, including an **ablation / bug-injection toggle** so learners intentionally break the climax mechanism and inspect the failure live.
-   - **Step-1 stepper boot:** Multi-step interactive traces MUST initialize at **Step 1** (initial state, never jumping to Step N on page load and never spoiling later role badges like `pivot` on Step 1).
+   - **Step-1 stepper boot:** Multi-step interactive traces MUST initialize at **Step 1** (initial state, never jumping to Step N on page load and never spoiling later role badges like `faulted` on Step 1).
 2. **Dynamic plot auto-scaling & HiDPI `<canvas>`:**
    - Never hardcode a fixed `yMax` ceiling that flat-clips sharp preset peaks OR squashes the default state below `15%` of plot height. Compute `yMax = niceMax(activePeak * 1.12)` dynamically and update Y-axis tick labels (or offer a linear/log scale toggle).
    - Whenever `<canvas>` IS used, apply HiDPI scaling (`const dpr = window.devicePixelRatio || 1; canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; ctx.setTransform(dpr, 0, 0, dpr);`), read `getComputedStyle(document.body)` tokens dynamically for light/dark parity, and supply an `aria-label` + static fallback summary.

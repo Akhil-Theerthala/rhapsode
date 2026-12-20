@@ -38,8 +38,8 @@ Sort every candidate fact into three buckets:
 - **Expand every domain acronym** before its first visible use anywhere in the document (TOC, headings, bridges, SVGs, prose) using `Full Name (ACRONYM)`.
 
 **Subgoal-Labeled Derivations (`high` depth — Catrambone, 1998):**
-- Never jump across a non-obvious algebraic transition (such as transpose reversal `(AB)^T = B^T A^T`, matrix-to-vector Kronecker flattening `vec(X)`, or recursive fixed-point steps) and never dump 12 ungrouped lines of math or pseudocode.
-- Group each high-depth derivation or algorithm into **3–4 action-oriented subgoals** (for example: *Subgoal 1: Expand transpose reversal*, *Subgoal 2: Factor position and feature maps*, *Subgoal 3: State vectorization/shape contract*) so learners encode transferable structure.
+- Never jump across a non-obvious algebraic transition (such as transpose or inverse reversal, operator factorization, or iterative fixed-point updates) and never dump 12 ungrouped lines of math or pseudocode.
+- Group each high-depth derivation or algorithm into **3–4 action-oriented subgoals** (for example: *Subgoal 1: Rewrite the operator in standard form*, *Subgoal 2: Separate coupled terms into independent factors*, *Subgoal 3: Verify dimension and boundary contracts*) so learners encode transferable structure.
 
 ## 4. Constructive Alignment, Haladyna Checks & Unspoiled POE
 
@@ -54,9 +54,9 @@ Sort every candidate fact into three buckets:
 
 ## 5. Universal SME Technical Accuracy & Executable Parity Audit
 
-1. **Lies of omission, never lies of commission (Cohen & Stewart):** At `low` and `medium` depth, omit formal proofs cleanly while framing the model as a bounded lens. NEVER attach a tighter asymptotic bound or theorem to a coarser approximation, NEVER omit an enabling hidden assumption (such as positional inputs, graph reachability, or domain clamping), and NEVER mislabel distributional or geometric shapes relative to slider bounds.
+1. **Lies of omission, never lies of commission (Cohen & Stewart):** At `low` and `medium` depth, omit formal proofs cleanly while framing the model as a bounded lens. NEVER attach a tighter asymptotic bound or theorem to a coarser approximation, NEVER omit an enabling hidden assumption (such as coordinate/ordering inputs, graph reachability, or domain clamping), and NEVER mislabel distributional or geometric shapes relative to slider bounds.
 2. **Executable Python verification (worked traces & boundary inputs):** Before finalizing, run a short Python check verifying:
    - Every worked-example number (means, matrix products, probabilities, bounds, set traces) matches the exact displayed equations.
    - Every interactive widget obeys boundary inputs (`weight = 0`, slider `min`/`max`, symmetric/conservation pairs, non-colliding disjoint writes) and every live caption claim is numerically true on the plotted axis domain.
-3. **Two-case boundary audit on every STE checklist & verifier rule:** Test every operational checklist step against one normal case AND one edge/boundary case from your own worked trace (for example, checking non-zero rank-restricted eigenvalues, edge-specific operand dominance plus intra-block ordering, normalized scale-invariant metrics, and exact system config parameters, side-effect guards, and retryable error codes).
+3. **Two-case boundary audit on every STE checklist & verifier rule:** Test every operational checklist step against one normal case AND one edge/boundary case from your own worked trace (checking rank or domain limits, edge-specific and intra-step ordering invariants, scale-invariant metrics, exact configuration semantics, idempotency/side-effect guards, and exact status or error codes).
 4. **Exercise every displayed formula & close every causal proof:** Every formal equation shown at `medium` or `high` depth must appear in at least one concrete worked calculation or trace, and every diagram must match the exact semantics of the equations (distinguishing operators from data states and showing full causal paths).

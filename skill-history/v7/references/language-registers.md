@@ -51,13 +51,13 @@ Every lesson uses two distinct registers. Never blend them inside the same block
 
 ### Warnings, Cautions, and Notes (`warning`)
 
-- **Maximum 20 words per sentence, single atomic command, finite-verb condition FIRST (`Before you ...`, `When ...`, `If ...`), zero compound `and`/`or` commands.** Do not attach `"Before you..."` to permanent prohibitions—write `"Never ignore SQLSTATE 40001 aborts."` directly.
+- **Maximum 20 words per sentence, single atomic command, finite-verb condition FIRST (`Before you ...`, `When ...`, `If ...`), zero compound `and`/`or` commands.** Do not attach `"Before you..."` to permanent prohibitions—write `"Never disable over-temperature protection."` directly.
 - **WARNING (injury / irreversible safety hazard)** / **CAUTION (data corruption / silent miscalibration / production outage):** Place immediately before the risky procedure. Name the exact command and failure consequence.
 - **NOTE (supplemental fact only):** Never put commands inside a Note.
 
 ### Descriptive rules (`definition`, `feedback`, `answer`)
 
-1. **Maximum 25 words per sentence. Complete finite-verb sentences only (ASD-STE100 §3 & §6):** Put **one defined term per `<p>`** written as a complete sentence with a subject and an active finite main verb (`<strong>Circuit:</strong> A circuit connects weight matrices to compute one identifiable operation.`). **NEVER** write verbless dictionary fragments (`<strong>Circuit:</strong> A subgraph of weights that computes...`). Tag longer equation scope guards as `data-register="plain"`.
+1. **Maximum 25 words per sentence. Complete finite-verb sentences only (ASD-STE100 §3 & §6):** Put **one defined term per `<p>`** written as a complete sentence with a subject and an active finite main verb (`<strong>Transfer function:</strong> A transfer function maps each input frequency to its steady-state gain and phase shift.`). **NEVER** write verbless dictionary fragments (`<strong>Transfer function:</strong> A mathematical ratio mapping each input frequency...`). Tag longer equation scope guards as `data-register="plain"`.
 2. **Concise recall model answers:** Write 1 to 2 crisp STE sentences (`<= 25` words per sentence). Avoid first-person `"Our"` or vague slang.
 3. **One topic per sentence; active voice; noun clusters <= 3 nouns; one exact name per concept.** Avoid passive voice, nominalizations, and `-ing` participles (`using`, `running`, `rotating`).
 
@@ -73,17 +73,17 @@ Every lesson uses two distinct registers. Never blend them inside the same block
 ### Finite-Verb Openers & Atomic `CAUTION` Blocks
 
 - **BAD (gerund opener + compound command > 20 words):**
-  > CAUTION: Before deploying the model to new production traffic, measure calibration error and verify label drift so silent failures cannot pass unflagged.
+  > CAUTION: Before opening the optical enclosure during live operation, verify the shutter interlock and check beam attenuation so scattered light cannot cause eye injury.
 - **GOOD (finite verb, condition first, atomic sentences <= 20 words):**
-  > CAUTION: Before you deploy the model to new traffic, measure calibration error. Distribution shift causes silent overconfidence on wrong outputs.
+  > CAUTION: Before you open the optical enclosure, close the beam shutter. Scattered laser light causes immediate retinal damage.
 
 ### Single-Action Atomicity & Human-Executable Steps
 
 - **BAD (compound `and` + internal daemon action):**
-  > 1. Query the lock table and retry the failed request immediately.
-  > 2. Send an internal scheduler signal to abort the conflicting worker.
+  > 1. Capture the dropped-packet counter and reset the network interface immediately.
+  > 2. Send an internal kernel ring-buffer interrupt to flush stale descriptors.
 - **GOOD (atomic human actions, condition first):**
-  > 1. Query the lock table for active conflicting entries on the target resource.
-  > 2. If the engine returns a serialization error, roll back the aborted transaction cleanly.
-  > 3. Wait for a bounded random jitter delay.
-  > 4. Restart the full transaction from its first statement with a fresh snapshot.
+  > 1. Record the dropped-packet counter on the target network interface.
+  > 2. If ring-buffer drops exceed zero, increase the receive ring size.
+  > 3. Run a ten-second test capture under normal traffic.
+  > 4. Compare the new drop count against the baseline record.

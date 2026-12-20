@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transformer Circuits, Intuitively: Inside a Model's Wiring</title>
+  <style>
+    body {
+      /* ML / Interpretability / Circuits palette (WCAG AAA/AA verified) */
+      --fb-bg: #faf9fc;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #f3f1f8;
+      --fb-fg: #1c1926;
+      --fb-muted: #524d63;
+      --fb-border: #d8d4e3;
+      --fb-accent: #5b21b6;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #9f1239;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #155e75;
+      --fb-on-ok: #ffffff;
+
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.68;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #14121b;
+        --fb-surface: #1d1a27;
+        --fb-surface-alt: #252132;
+        --fb-fg: #ece9f4;
+        --fb-muted: #b0a9c4;
+        --fb-border: #363048;
+        --fb-accent: #c4b5fd;
+        --fb-on-accent: #1d0c3b;
+        --fb-warn: #fda4af;
+        --fb-on-warn: #2b0611;
+        --fb-ok: #67e8f9;
+        --fb-on-ok: #071d24;
+      }
+    }
+
+    html { scroll-behavior: smooth; }
+
+    * { box-sizing: border-box; }
+
+    .progress-track {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 30;
+      pointer-events: none;
+      background: transparent;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--fb-accent);
+    }
+
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toc-bar a {
+      color: var(--fb-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding-bottom: 2px;
+      border-bottom: 2px solid transparent;
+    }
+
+    .toc-bar a:hover,
+    .toc-bar a.active {
+      color: var(--fb-accent);
+      border-bottom-color: var(--fb-accent);
+    }
+
+    .lesson-article {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 32px 22px 72px;
+    }
+
+    header.lesson-header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--fb-border);
+      margin-bottom: 8px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      margin-bottom: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+
+    .meta-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border: 1px solid var(--fb-border);
+      border-radius: 3px;
+      background: var(--fb-surface);
+      color: var(--fb-fg);
+    }
+
+    h1, h2, h3 {
+      font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      line-height: 1.25;
+      color: var(--fb-fg);
+      margin: 0 0 14px;
+    }
+
+    h1 {
+      font-size: clamp(1.75rem, 3.2vw, 2.3rem);
+      font-weight: 700;
+    }
+
+    h2 {
+      font-size: clamp(1.3rem, 2.4vw, 1.6rem);
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin-top: 22px;
+    }
+
+    p { margin: 0 0 14px; }
+
+    section {
+      padding: 30px 0;
+      border-top: 1px solid var(--fb-border);
+    }
+
+    section:first-of-type {
+      border-top: none;
+      padding-top: 20px;
+    }
+
+    .subtitle {
+      font-size: 1.08rem;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: 0.92em;
+      background: var(--fb-surface-alt);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin: 18px 0;
+      text-align: center;
+      font-family: Georgia, "Iowan Old Style", serif;
+      font-size: 1.08rem;
+      overflow-x: auto;
+    }
+
+    .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+
+    .def-card {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-accent);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 18px 0;
+      font-size: 0.96rem;
+    }
+
+    .def-card p { margin: 0 0 8px; }
+    .def-card p:last-child { margin-bottom: 0; }
+
+    .warning-box {
+      background: var(--fb-surface);
+      border-left: 4px solid var(--fb-warn);
+      border-top: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      border-bottom: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 16px 0;
+      font-size: 0.96rem;
+    }
+
+    .warning-box p { margin: 0; }
+
+    .rationale-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 0.94rem;
+      background: var(--fb-surface);
+    }
+
+    .rationale-grid th,
+    .rationale-grid td {
+      border: 1px solid var(--fb-border);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .rationale-grid th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+    }
+
+    figure {
+      margin: 22px 0;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+
+    figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    figcaption {
+      font-size: 0.88rem;
+      color: var(--fb-muted);
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    /* Interactive Micro-Explorable */
+    .lab-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 18px;
+      margin: 22px 0;
+    }
+
+    .lab-title {
+      font-family: Georgia, "Iowan Old Style", serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 6px;
+    }
+
+    .lab-sub {
+      font-size: 0.9rem;
+      color: var(--fb-muted);
+      margin: 0 0 14px;
+    }
+
+    .lab-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      align-items: center;
+      background: var(--fb-surface-alt);
+      padding: 12px 14px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 170px;
+      flex: 1 1 180px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .seg-btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface);
+      color: var(--fb-fg);
+      cursor: pointer;
+    }
+
+    .seg-btn.is-active {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+
+    .seg-btn:focus-visible {
+      outline: 2px solid var(--fb-accent);
+      outline-offset: 2px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--fb-ok);
+      cursor: pointer;
+    }
+
+    .lab-readout {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-left: 3px solid var(--fb-ok);
+      background: var(--fb-surface-alt);
+      font-size: 0.92rem;
+    }
+
+    .lab-readout strong { color: var(--fb-fg); }
+
+    /* Checkpoints */
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px 18px;
+      margin: 22px 0;
+    }
+
+    .checkpoint-prompt {
+      font-weight: 600;
+      margin: 0 0 12px;
+    }
+
+    .mc-options {
+      display: grid;
+      gap: 8px;
+    }
+
+    .mc-options button {
+      text-align: left;
+      font: inherit;
+      font-size: 0.95rem;
+      padding: 10px 12px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-bg);
+      color: var(--fb-fg);
+      cursor: pointer;
+    }
+
+    .mc-options button:hover {
+      border-color: var(--fb-accent);
+    }
+
+    .mc-options button.is-selected-correct {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+
+    .mc-options button.is-selected-wrong {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+
+    .feedback-box {
+      margin-top: 10px;
+      font-size: 0.92rem;
+      padding: 8px 12px;
+      border-radius: 3px;
+      background: var(--fb-surface-alt);
+      color: var(--fb-fg);
+      display: none;
+    }
+
+    .feedback-box.is-visible {
+      display: block;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 70px;
+      font: inherit;
+      font-size: 0.94rem;
+      padding: 10px 12px;
+      border: 1px solid var(--fb-border);
+      border-radius: 3px;
+      background: var(--fb-bg);
+      color: var(--fb-fg);
+      margin-bottom: 10px;
+      resize: vertical;
+    }
+
+    .reveal-btn {
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-accent);
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      cursor: pointer;
+    }
+
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px;
+      margin: 14px 0 18px;
+      font-size: 0.94rem;
+    }
+
+    .poe-echo p { margin: 0 0 6px; }
+    .poe-echo p:last-child { margin-bottom: 0; }
+
+    ol.ste-list {
+      margin: 14px 0;
+      padding-left: 22px;
+    }
+
+    ol.ste-list li {
+      margin-bottom: 8px;
+    }
+
+    .footer-note {
+      font-size: 0.88rem;
+      color: var(--fb-muted);
+      border-top: 1px solid var(--fb-border);
+      padding-top: 18px;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body data-depth="low">
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. The problem</a>
+    <a href="#residual">2. Shared note board</a>
+    <a href="#qk-ov">3. Two attention jobs</a>
+    <a href="#bug">4. Cross-pairing bug</a>
+    <a href="#induction">5. Two-layer copying</a>
+    <a href="#checklist">6. Reading checklist</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header class="lesson-header">
+      <div class="meta-row">
+        <span class="meta-badge">Depth: Low (Intuitive map)</span>
+        <span id="read-time">9 min read</span>
+      </div>
+      <h1>Transformer circuits, intuitively: how a model routes and copies words</h1>
+      <p class="subtitle">A visual guide to the residual stream, the two-job split inside attention, and induction heads, with no matrix math required.</p>
+    </header>
+
+    <!-- SECTION 1: PROBLEM DEMYSTIFICATION -->
+    <section id="problem">
+      <h2>Why standard language models hide their own wiring</h2>
+      <div data-register="plain">
+        <p>When a language model predicts the next word in a sentence, millions of numbers multiply together. Researchers know the model works, but looking at the raw numbers feels like staring at unlabeled wire tangles. The problem is straightforward: how do you turn a tangled model into a readable wiring diagram that predicts real behavior, including specific bugs?</p>
+        <p>If you try to read a full modern model all at once, two extra parts get in your way. Multi-Layer Perceptron (MLP) blocks mix information in messy, nonlinear ways inside each word. Layer Normalization rescales numbers at every step so signals keep shifting size.</p>
+        <p>The paper solves this by stripping both parts out first. It studies tiny attention-only models with zero, one, or two layers. That simplification does not replace real models. It isolates the pure routing wiring so you can finally see how words send messages to each other.</p>
+      </div>
+
+      <table class="rationale-grid">
+        <thead>
+          <tr>
+            <th>Idea in the paper</th>
+            <th>What breaks if you remove it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Attention-only toy model</td>
+            <td>MLP blocks and scaling layers tangle signals together, hiding which earlier word caused a prediction.</td>
+          </tr>
+          <tr>
+            <td>Shared residual stream</td>
+            <td>Early layers would erase raw words, preventing later layers from reading earlier messages directly.</td>
+          </tr>
+          <tr>
+            <td>Two-job split inside attention</td>
+            <td>You see only a single opaque score, missing why a head can mix up unrelated word pairs.</td>
+          </tr>
+          <tr>
+            <td>Two-layer induction head</td>
+            <td>One layer can only recall fixed memorized pairs and fails to copy brand-new patterns.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 2: RESIDUAL STREAM -->
+    <section id="residual">
+      <h2>The residual stream lets every head read and add notes without erasing</h2>
+      <div data-register="plain">
+        <p>Most diagrams draw a neural network as a stack of layers where each layer destroys the previous result and hands forward a brand-new state. A transformer actually works differently. Every word position carries one long list of numbers from start to finish, called the <strong>residual stream</strong>.</p>
+        <p>Each worker inside a layer, called an <strong>attention head</strong>, does two simple actions. First, it reads a small slice of the residual stream. Second, it adds a small note back onto the same stream. Because nothing is erased, a later head or the final output can read notes from every earlier step directly.</p>
+        <p>Why does the residual stream have so many number slots? When the stream is much wider than each head's note, different heads can write into separate lanes. That extra room keeps heads from overwriting each other's messages.</p>
+        <p>At the very end, the model reads the accumulated notes and turns them into one score per possible next word. Researchers call those final scores <strong>logits</strong>: a higher score means the model expects that word next.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 230" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Residual stream as a shared horizontal note board</title>
+          <desc id="fig1-d">A horizontal residual stream carries word notes from Token In to Next-word scores. Head 1 and Head 2 each read from the stream above and add a note back into the stream without erasing earlier notes.</desc>
+          <defs>
+            <marker id="arr-fg-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-fg)"/>
+            </marker>
+            <marker id="arr-accent-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-ok-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+
+          <!-- Layer 1: subtle background band -->
+          <rect x="16" y="16" width="648" height="198" rx="4" fill="var(--fb-surface-alt)" opacity="0.45"/>
+
+          <!-- Layer 2: edges stopping strictly at node perimeters -->
+          <!-- Main residual stream spine -->
+          <line x1="126" y1="154" x2="220" y2="154" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#arr-fg-1)"/>
+          <line x1="252" y1="154" x2="394" y2="154" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#arr-fg-1)"/>
+          <line x1="426" y1="154" x2="526" y2="154" stroke="var(--fb-fg)" stroke-width="2.5" marker-end="url(#arr-fg-1)"/>
+
+          <!-- Head 1 read and add paths -->
+          <path d="M 164 154 L 164 78 L 178 78" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent-1)"/>
+          <path d="M 294 78 L 294 114 L 236 114 L 236 136" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent-1)"/>
+
+          <!-- Head 2 read and add paths -->
+          <path d="M 338 154 L 338 78 L 352 78" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-ok-1)"/>
+          <path d="M 468 78 L 468 114 L 410 114 L 410 136" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-ok-1)"/>
+
+          <!-- Layer 3: node shapes -->
+          <rect x="28" y="130" width="98" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <circle cx="236" cy="154" r="16" fill="var(--fb-surface)" stroke="var(--fb-accent)" stroke-width="2"/>
+          <circle cx="410" cy="154" r="16" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+          <rect x="528" y="130" width="124" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="1.5"/>
+
+          <rect x="180" y="50" width="114" height="48" rx="4" fill="var(--fb-accent)"/>
+          <rect x="354" y="50" width="114" height="48" rx="4" fill="var(--fb-ok)"/>
+
+          <!-- Layer 4: edge label pills clear of node boxes -->
+          <rect x="148" y="182" width="118" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="207" y="196" text-anchor="middle" font-size="12" fill="var(--fb-muted)">read slice</text>
+          <rect x="316" y="182" width="118" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="375" y="196" text-anchor="middle" font-size="12" fill="var(--fb-muted)">add note</text>
+
+          <!-- Layer 5: node text -->
+          <text x="77" y="159" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Word in</text>
+          <text x="236" y="159" text-anchor="middle" font-size="16" font-weight="700" fill="var(--fb-accent)">+</text>
+          <text x="410" y="159" text-anchor="middle" font-size="16" font-weight="700" fill="var(--fb-ok)">+</text>
+          <text x="590" y="159" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-fg)">Next scores</text>
+
+          <text x="237" y="79" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-on-accent)">Head 1</text>
+          <text x="411" y="79" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-on-ok)">Head 2</text>
+
+          <text x="340" y="34" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--fb-muted)">Shared residual stream (nothing gets erased)</text>
+        </svg>
+        <figcaption>Each attention head reads from the shared residual stream and adds a small note back in. Even after two heads run, the original word signal remains available along the straight path to the output scores.</figcaption>
+      </figure>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Residual stream:</strong> The residual stream holds the sum of the input word and every note that earlier heads add.</p>
+        <p><strong>Attention head:</strong> An attention head reads a slice of the residual stream and adds one new note back.</p>
+        <p><strong>Logit:</strong> A logit gives the raw score that the model assigns to one possible next word.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3: QK / OV SPLIT -->
+    <section id="qk-ov">
+      <h2>Splitting attention into two jobs makes a head readable</h2>
+      <div data-register="plain">
+        <p>Once you see the residual stream as a shared note board, the paper asks a second question: what does one attention head actually do? Because the model stays linear along the stream, the math splits every head cleanly into two independent jobs.</p>
+        <p>The first job is the <span class="eq-token-accent">Query-Key (QK) circuit</span>. It decides <strong>where to look</strong>. The current word sends a query ("what am I looking for?"), and earlier words offer keys ("what do I hold?"). Higher matches pull attention to those earlier words.</p>
+        <p>The second job is the <span class="eq-token-ok">Output-Value (OV) circuit</span>. It decides <strong>what to send</strong>. Once the head looks at an earlier word, this circuit converts that word into a boost for specific next words.</p>
+        <p>Notice what this gives you in a one-layer model. The straight path with no attention learns simple two-word habits, like <span class="mono">new → york</span> (bigrams). Each attention head adds three-word habits called <strong>skip-trigrams</strong>, like <span class="mono">keep ... in → mind</span>.</p>
+      </div>
+
+      <div class="eq-box" aria-label="Conceptual equation for a one-layer model">
+        Next-word score = Direct habit + (
+        <span class="eq-token-accent">Where to look (QK)</span>
+        ×
+        <span class="eq-token-ok">What to send (OV)</span>
+        )
+      </div>
+
+      <div data-register="plain">
+        <p>Keep one boundary in mind: because attention heads process causal text from left to right, the current word can only look at itself and earlier words. It never peeks ahead at future words.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 210" role="img" aria-labelledby="fig2-t fig2-d">
+          <title id="fig2-t">Two independent jobs inside one attention head</title>
+          <desc id="fig2-d">A single attention head splits into the Query-Key (QK) path deciding which earlier word to attend to, and the Output-Value (OV) path deciding which next-word score to boost.</desc>
+          <defs>
+            <marker id="arr-accent-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="arr-ok-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+          </defs>
+
+          <!-- Layer 1 -->
+          <rect x="16" y="14" width="648" height="182" rx="4" fill="var(--fb-surface-alt)" opacity="0.45"/>
+
+          <!-- Layer 2: edges -->
+          <path d="M 162 66 L 236 66" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent-2)"/>
+          <path d="M 424 66 L 498 66" fill="none" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#arr-accent-2)"/>
+
+          <path d="M 162 146 L 236 146" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-ok-2)"/>
+          <path d="M 424 146 L 498 146" fill="none" stroke="var(--fb-ok)" stroke-width="2" marker-end="url(#arr-ok-2)"/>
+
+          <!-- Layer 3: node shapes -->
+          <rect x="30" y="42" width="132" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <rect x="238" y="42" width="186" height="48" rx="4" fill="var(--fb-accent)"/>
+          <rect x="500" y="42" width="148" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+
+          <rect x="30" y="122" width="132" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <rect x="238" y="122" width="186" height="48" rx="4" fill="var(--fb-ok)"/>
+          <rect x="500" y="122" width="148" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+
+          <!-- Layer 4: separator label -->
+          <line x1="30" y1="106" x2="648" y2="106" stroke="var(--fb-border)" stroke-dasharray="5 5"/>
+          <rect x="272" y="96" width="136" height="20" rx="3" fill="var(--fb-surface)" stroke="var(--fb-border)"/>
+          <text x="340" y="110" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Independent jobs</text>
+
+          <!-- Layer 5: node text -->
+          <text x="96" y="71" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--fb-fg)">Earlier + current</text>
+          <text x="331" y="71" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-on-accent)">QK: Where to look</text>
+          <text x="574" y="71" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--fb-fg)">Pick word "keep"</text>
+
+          <text x="96" y="151" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--fb-fg)">Chosen word</text>
+          <text x="331" y="151" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fb-on-ok)">OV: What to send</text>
+          <text x="574" y="151" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--fb-fg)">Boost "mind"</text>
+        </svg>
+        <figcaption>Splitting a head into two independent circuits lets researchers inspect where attention points separately from what message moves forward.</figcaption>
+      </figure>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Query-Key (QK) circuit:</strong> The QK circuit computes how strongly the current word attends to each earlier word.</p>
+        <p><strong>Output-Value (OV) circuit:</strong> The OV circuit converts the attended source word into score boosts for the next word.</p>
+        <p><strong>Skip-trigram:</strong> A skip-trigram links an earlier word and the current word to predict a third word.</p>
+      </div>
+
+      <!-- MC 1 (Key: b) -->
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 1: A researcher wants to know why a head looks back at the word "blue" instead of "car". Which part of the head should they inspect?</p>
+        <div class="mc-options">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. The direct path handles only two-word habits without looking back.">The direct bigram path with no attention</button>
+          <button type="button" data-option="b" data-correct="true" data-feedback="Correct. The QK circuit decides which earlier word receives attention.">The Query-Key circuit controlling where it looks</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. The OV circuit decides what output boost a chosen word sends.">The Output-Value circuit boosting next-word scores</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. The residual stream stores notes but does not rank earlier words.">The width of the shared residual stream</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <!-- ADJACENT POE PREDICTION -->
+      <div class="checkpoint" data-quiz="prediction">
+        <p class="checkpoint-prompt">Predict before reading the next section: Suppose one attention head learns two skip-trigrams: <span class="mono">keep ... in → mind</span> and <span class="mono">keep ... at → bay</span>. Because the QK circuit ("where to look") and the OV circuit ("what to send") work separately, what happens when the head sees <span class="mono">keep ... at</span>?</p>
+        <textarea id="pred-input" placeholder="Write one short sentence predicting what next words get boosted..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 4: CROSS-PAIRING BUG + INTERACTIVE WIDGET -->
+    <section id="bug">
+      <h2>Why two separate jobs accidentally mix up word pairs</h2>
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Compare your prediction with the cross-pairing effect below.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>The split into two independent jobs makes a head easy to read, and it immediately predicts a strange bug. In the example <span class="mono">keep ... in → mind</span> and <span class="mono">keep ... at → bay</span>, the QK circuit learns to look back at <span class="mono">keep</span> whenever the current word is <span class="mono">in</span> or <span class="mono">at</span>.</p>
+        <p>Once attention lands on <span class="mono">keep</span>, the OV circuit only sees the word <span class="mono">keep</span>. It does not see whether the current word was <span class="mono">in</span> or <span class="mono">at</span>. So the OV circuit boosts <strong>both</strong> <span class="mono">mind</span> and <span class="mono">bay</span>.</p>
+        <p>That creates nonsense cross-pairings like <span class="mono">keep ... in → bay</span> and <span class="mono">keep ... at → mind</span>. This is why researchers value the QK/OV split: it explains real model errors directly from the wiring.</p>
+      </div>
+
+      <!-- INTERACTIVE MICRO-EXPLORABLE -->
+      <div class="lab-card" id="skip-lab">
+        <p class="lab-title">Try it: One-layer skip-trigram mixer</p>
+        <p class="lab-sub">Pick a phrase pattern and adjust how strongly the OV circuit favors "mind" versus "bay" when it sees "keep". Watch both the intended word and the leaked cross-pairing change together.</p>
+
+        <div class="lab-controls">
+          <div class="control-group">
+            <label>Current ending word (<span class="mono">B</span>):</label>
+            <div class="btn-row">
+              <button type="button" class="seg-btn is-active" id="btn-in">keep ... in</button>
+              <button type="button" class="seg-btn" id="btn-at">keep ... at</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <label for="ov-slider">OV share toward "mind": <strong id="ov-share-val">50%</strong></label>
+            <input type="range" id="ov-slider" min="0" max="100" value="50">
+          </div>
+        </div>
+
+        <svg id="skip-svg" viewBox="0 0 640 190" role="img" aria-labelledby="fig-lab-t fig-lab-d">
+          <title id="fig-lab-t">Score boosts from one attention head on keep ... in or keep ... at</title>
+          <desc id="fig-lab-d">Two horizontal bars show the OV score boost for "mind" and "bay" when the QK circuit attends back to "keep". The intended pairing uses the teal bar and the leaked cross-pairing uses the rose bar.</desc>
+
+          <line x1="120" y1="26" x2="120" y2="146" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <line x1="120" y1="146" x2="580" y2="146" stroke="var(--fb-border)" stroke-width="1.5"/>
+
+          <!-- Grid ticks -->
+          <line x1="350" y1="26" x2="350" y2="146" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <line x1="580" y1="26" x2="580" y2="146" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <text x="120" y="166" text-anchor="middle" font-size="12" fill="var(--fb-muted)">0</text>
+          <text x="350" y="166" text-anchor="middle" font-size="12" fill="var(--fb-muted)">0.5</text>
+          <text x="580" y="166" text-anchor="middle" font-size="12" fill="var(--fb-muted)">1.0</text>
+          <text x="350" y="184" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Relative score boost sent by OV circuit</text>
+
+          <!-- Static pre-seeded bars (50/50 on "keep ... in") -->
+          <text x="108" y="64" text-anchor="end" font-size="13.5" font-weight="600" fill="var(--fb-fg)">mind</text>
+          <rect id="bar-mind" x="120" y="42" width="230" height="32" rx="3" fill="var(--fb-ok)"/>
+          <text id="lbl-mind" x="360" y="63" font-size="12.5" font-weight="600" fill="var(--fb-fg)">0.50 (intended)</text>
+
+          <text x="108" y="118" text-anchor="end" font-size="13.5" font-weight="600" fill="var(--fb-fg)">bay</text>
+          <rect id="bar-bay" x="120" y="96" width="230" height="32" rx="3" fill="var(--fb-warn)"/>
+          <text id="lbl-bay" x="360" y="117" font-size="12.5" font-weight="600" fill="var(--fb-fg)">0.50 (cross-pairing leak)</text>
+        </svg>
+
+        <div class="lab-readout" id="skip-readout" aria-live="polite">
+          <strong>Prompt:</strong> <span class="mono">keep ... in</span>. QK looks back at <span class="mono">keep</span>. Because OV sees only <span class="mono">keep</span>, it sends <strong>0.50</strong> to <span class="mono">mind</span> (intended) and leaks <strong>0.50</strong> to <span class="mono">bay</span> (cross-pairing).
+        </div>
+      </div>
+
+      <!-- MC 2 (Key: d) -->
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 2: A single attention head learns <span class="mono">take ... for → granted</span> and <span class="mono">take ... to → heart</span>. Which cross-pairing error does the QK/OV split predict?</p>
+        <div class="mc-options">
+          <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. The head predicts next words, not reversed word order.">The model swaps the order of earlier words</button>
+          <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Attention stays causal and cannot look forward at future words.">The model reads future words after the prompt</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Both skip-trigrams stay active because the head still attends.">The head stops attending to "take" altogether</button>
+          <button type="button" data-option="d" data-correct="true" data-feedback="Correct. OV sees only &quot;take&quot; and boosts both &quot;granted&quot; and &quot;heart&quot;.">The model boosts "take ... for → heart" too</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: TWO-LAYER INDUCTION HEADS -->
+    <section id="induction">
+      <h2>How two heads team up to copy brand-new patterns</h2>
+      <div data-register="plain">
+        <p>A one-layer model hits a clear wall. It can memorize fixed skip-trigrams from training, like <span class="mono">keep ... in → mind</span>. However, suppose you give it a made-up name it has never seen before: <span class="mono">Dax Mir ... Dax</span>. A one-layer head cannot copy <span class="mono">Mir</span> on the fly because it has no memorized habit linking <span class="mono">Dax</span> to <span class="mono">Mir</span>.</p>
+        <p>A two-layer model solves this by letting one head write a note that a second head reads. When a Layer-1 note changes what a Layer-2 head searches for, writes as a key, or sends forward, researchers call those three links Q-composition, K-composition, and V-composition.</p>
+        <p>The flagship two-layer team is an <strong>induction head</strong>, which uses K-composition (changing the key). It works in two steps:</p>
+        <p>First, in Layer 1, a <strong>previous-token head</strong> looks one position to the left. On top of <span class="mono">Mir</span>, it writes a note saying, "the word right before me was <span class="mono">Dax</span>." Second, in Layer 2, when <span class="mono">Dax</span> appears again, the induction head searches for any earlier spot whose key note says "the word right before me was <span class="mono">Dax</span>." It lands directly on <span class="mono">Mir</span> and copies <span class="mono">Mir</span> into the next-word prediction.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 236" role="img" aria-labelledby="fig3-t fig3-d">
+          <title id="fig3-t">Two-layer induction head copying Dax Mir ... Dax to predict Mir</title>
+          <desc id="fig3-d">In Layer 1, a previous-token head looks from Mir back to Dax and writes the note prev: Dax onto Mir. In Layer 2, the induction head at the second Dax matches that key note, attends to Mir, and copies Mir as the next-word prediction.</desc>
+          <defs>
+            <marker id="arr-ok-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+            </marker>
+            <marker id="arr-accent-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+          </defs>
+
+          <!-- Layer 1 background -->
+          <rect x="16" y="14" width="648" height="208" rx="4" fill="var(--fb-surface-alt)" opacity="0.45"/>
+
+          <!-- Layer 2: edges -->
+          <!-- Step 1: Previous-token head Dax -> Mir -->
+          <path d="M 96 90 Q 178 34 256 90" fill="none" stroke="var(--fb-ok)" stroke-width="2.2" marker-end="url(#arr-ok-3)"/>
+
+          <!-- Step 2: Induction head second Dax -> Mir key note -->
+          <path d="M 484 142 Q 372 204 260 142" fill="none" stroke="var(--fb-accent)" stroke-width="2.4" marker-end="url(#arr-accent-3)"/>
+
+          <!-- Step 3: Output arrow -->
+          <line x1="534" y1="116" x2="574" y2="116" stroke="var(--fb-accent)" stroke-width="2.2" marker-end="url(#arr-accent-3)"/>
+
+          <!-- Layer 3: token boxes -->
+          <rect x="46" y="92" width="100" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="206" y="92" width="108" height="48" rx="4" fill="var(--fb-ok)"/>
+          <text x="372" y="122" text-anchor="middle" font-size="22" font-weight="700" fill="var(--fb-muted)">...</text>
+          <rect x="434" y="92" width="100" height="48" rx="4" fill="var(--fb-accent)"/>
+          <rect x="576" y="92" width="76" height="48" rx="4" fill="var(--fb-surface)" stroke="var(--fb-ok)" stroke-width="2"/>
+
+          <!-- Layer 4: edge label pills clear of node boxes -->
+          <rect x="94" y="28" width="170" height="22" rx="3" fill="var(--fb-surface)" stroke="var(--fb-ok)"/>
+          <text x="179" y="43" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-fg)">1. L1 writes "prev: Dax"</text>
+
+          <rect x="272" y="184" width="202" height="22" rx="3" fill="var(--fb-surface)" stroke="var(--fb-accent)"/>
+          <text x="373" y="199" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fb-fg)">2. L2 matches key &amp; copies</text>
+
+          <!-- Layer 5: node text -->
+          <text x="96" y="121" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">Dax</text>
+          <text x="260" y="114" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-ok)">Mir</text>
+          <text x="260" y="131" text-anchor="middle" font-size="12" fill="var(--fb-on-ok)">prev: Dax</text>
+
+          <text x="484" y="121" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-on-accent)">Dax</text>
+          <text x="614" y="114" text-anchor="middle" font-size="12" fill="var(--fb-muted)">predicts</text>
+          <text x="614" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-ok)">Mir</text>
+        </svg>
+        <figcaption>The induction head needs two layers working together: Layer 1 tags <span class="mono">Mir</span> with the preceding word <span class="mono">Dax</span>, so Layer 2 can find <span class="mono">Mir</span> and copy it forward.</figcaption>
+      </figure>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Induction head:</strong> An induction head matches a repeated word against Layer-1 key notes to copy the following word.</p>
+        <p><strong>Copying:</strong> Copying means that attending to an earlier word raises the score for that same word.</p>
+      </div>
+
+      <!-- MC 3 (Key: a) -->
+      <div class="checkpoint" data-quiz="mc">
+        <p class="checkpoint-prompt">Check 3: A model sees the new sequence <span class="mono">Zor Kex ... Zor</span> and predicts <span class="mono">Kex</span>. Which note did the Layer-1 previous-token head write onto <span class="mono">Kex</span>?</p>
+        <div class="mc-options">
+          <button type="button" data-option="a" data-correct="true" data-feedback="Correct. Tagging Kex with Zor lets Layer 2 match the second Zor.">The note saying the previous word was Zor</button>
+          <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Causal attention cannot look ahead to future words.">The note saying the next word is Zor</button>
+          <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Copying Kex happens in Layer 2 after matching the key note.">A final score boost copied from layer two</button>
+          <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. Removing Zor would prevent the second Zor from finding Kex.">A blank note erasing the word Zor completely</button>
+        </div>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+
+      <!-- RECALL 1 -->
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-prompt">Recall 1: In one or two sentences, explain why a Layer-2 induction head needs a Layer-1 previous-token head to copy a brand-new pattern.</p>
+        <textarea id="recall-1" placeholder="Type your explanation first..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>The Layer-1 head tags each word with its previous word. Layer 2 matches that shifted key note to find and copy the following word.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: READING CHECKLIST -->
+    <section id="checklist">
+      <h2>Check a transformer circuits claim with this four-step list</h2>
+      <div data-register="plain">
+        <p>When you hear researchers talk about circuits, residual streams, or induction heads, use this short list to separate solid claims from common myths.</p>
+      </div>
+
+      <div class="warning-box" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you generalize a toy-model claim to a full model, check for omitted parts. Full models add MLP blocks and Layer Normalization.</p>
+      </div>
+
+      <div data-register="ste" data-ste-type="procedure">
+        <ol class="ste-list">
+          <li>Confirm whether the speaker talks about an attention-only model or a full model.</li>
+          <li>Trace the signal along the residual stream without assuming earlier notes get erased.</li>
+          <li>Separate the QK lookup decision from the OV word-boost decision.</li>
+          <li>If a head copies brand-new patterns, verify that a previous-token head feeds it.</li>
+        </ol>
+      </div>
+
+      <!-- RECALL 2 -->
+      <div class="checkpoint" data-quiz="recall">
+        <p class="checkpoint-prompt">Recall 2: In one or two sentences, explain what the QK/OV split lets researchers see that a single attention score hides.</p>
+        <textarea id="recall-2" placeholder="Type your explanation first..."></textarea>
+        <button type="button" class="reveal-btn" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>The QK/OV split separates where a head looks from what word it boosts. It also exposes cross-pairing bugs between independent patterns.</p>
+        </div>
+      </div>
+
+      <p class="footer-note" data-register="plain">
+        You now have the three conceptual pillars of Anthropic's transformer circuits framework: the additive residual stream, the QK/OV split (and its cross-pairing bug), and two-layer induction heads. Real large language models add MLP layers and Layer Normalization on top, which researchers study using this same wiring vocabulary.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Dynamic read time estimate
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.ceil(words / 180 + 0.75 * figs) + ' min read';
+
+      // Scroll-spy & progress bar
+      const progressFill = document.getElementById('progress-fill');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+      const sections = tocLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const syncNav = () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        if (progressFill && docH > 0) {
+          progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+        }
+        let cur = sections[0] ? sections[0].id : '';
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 130) cur = s.id;
+        }
+        tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+      };
+      window.addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      // POE prediction echo
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncPred = () => {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncPred);
+        syncPred();
+      }
+
+      // Interactive skip-trigram mixer
+      let activeEnding = 'in';
+      const btnIn = document.getElementById('btn-in');
+      const btnAt = document.getElementById('btn-at');
+      const slider = document.getElementById('ov-slider');
+      const shareVal = document.getElementById('ov-share-val');
+      const barMind = document.getElementById('bar-mind');
+      const barBay = document.getElementById('bar-bay');
+      const lblMind = document.getElementById('lbl-mind');
+      const lblBay = document.getElementById('lbl-bay');
+      const readout = document.getElementById('skip-readout');
+
+      const updateLab = () => {
+        const mindFrac = Number(slider.value) / 100;
+        const bayFrac = 1 - mindFrac;
+        const maxBarW = 460;
+
+        if (shareVal) shareVal.textContent = slider.value + '%';
+        if (btnIn) btnIn.classList.toggle('is-active', activeEnding === 'in');
+        if (btnAt) btnAt.classList.toggle('is-active', activeEnding === 'at');
+
+        const mindW = Math.max(0, Math.round(mindFrac * maxBarW));
+        const bayW = Math.max(0, Math.round(bayFrac * maxBarW));
+        const mindIntended = activeEnding === 'in';
+
+        if (barMind) {
+          barMind.setAttribute('width', String(mindW));
+          barMind.setAttribute('fill', mindIntended ? 'var(--fb-ok)' : 'var(--fb-warn)');
+        }
+        if (barBay) {
+          barBay.setAttribute('width', String(bayW));
+          barBay.setAttribute('fill', mindIntended ? 'var(--fb-warn)' : 'var(--fb-ok)');
+        }
+
+        const mindTag = mindIntended ? 'intended' : 'cross-pairing leak';
+        const bayTag = mindIntended ? 'cross-pairing leak' : 'intended';
+        const mindX = Math.min(460, 120 + mindW + 10);
+        const bayX = Math.min(460, 120 + bayW + 10);
+
+        if (lblMind) {
+          lblMind.setAttribute('x', String(mindW > 320 ? 120 + mindW - 10 : mindX));
+          lblMind.setAttribute('text-anchor', mindW > 320 ? 'end' : 'start');
+          lblMind.setAttribute('fill', mindW > 320 ? (mindIntended ? 'var(--fb-on-ok)' : 'var(--fb-on-warn)') : 'var(--fb-fg)');
+          lblMind.textContent = mindFrac.toFixed(2) + ' (' + mindTag + ')';
+        }
+        if (lblBay) {
+          lblBay.setAttribute('x', String(bayW > 320 ? 120 + bayW - 10 : bayX));
+          lblBay.setAttribute('text-anchor', bayW > 320 ? 'end' : 'start');
+          lblBay.setAttribute('fill', bayW > 320 ? (mindIntended ? 'var(--fb-on-warn)' : 'var(--fb-on-ok)') : 'var(--fb-fg)');
+          lblBay.textContent = bayFrac.toFixed(2) + ' (' + bayTag + ')';
+        }
+
+        if (readout) {
+          const intendedWord = mindIntended ? 'mind' : 'bay';
+          const leakWord = mindIntended ? 'bay' : 'mind';
+          const intendedVal = mindIntended ? mindFrac : bayFrac;
+          const leakVal = mindIntended ? bayFrac : mindFrac;
+          readout.innerHTML =
+            '<strong>Prompt:</strong> <span class="mono">keep ... ' + activeEnding + '</span>. ' +
+            'QK looks back at <span class="mono">keep</span>. Because OV sees only <span class="mono">keep</span>, ' +
+            'it sends <strong>' + intendedVal.toFixed(2) + '</strong> to <span class="mono">' + intendedWord + '</span> (intended) ' +
+            'and leaks <strong>' + leakVal.toFixed(2) + '</strong> to <span class="mono">' + leakWord + '</span> (cross-pairing).';
+        }
+      };
+
+      if (btnIn && btnAt && slider) {
+        btnIn.addEventListener('click', () => { activeEnding = 'in'; updateLab(); });
+        btnAt.addEventListener('click', () => { activeEnding = 'at'; updateLab(); });
+        slider.addEventListener('input', updateLab);
+        updateLab();
+      }
+
+      // Multiple-choice checkpoints
+      document.querySelectorAll('[data-quiz="mc"]').forEach((box) => {
+        const buttons = Array.from(box.querySelectorAll('button[data-option]'));
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('is-selected-correct', 'is-selected-wrong'));
+            const ok = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(ok ? 'is-selected-correct' : 'is-selected-wrong');
+            if (fb) {
+              fb.textContent = btn.getAttribute('data-feedback') || '';
+              fb.classList.add('is-visible');
+            }
+          });
+        });
+      });
+
+      // Recall reveal buttons
+      document.querySelectorAll('button[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) target.classList.add('is-visible');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

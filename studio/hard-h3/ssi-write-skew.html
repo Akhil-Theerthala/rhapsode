@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How PostgreSQL Detects Write Skew Without Full Two-Phase Locking</title>
+  <style>
+    body {
+      /* Distributed Systems / Databases WCAG-verified palette (light mode) */
+      --fb-bg: #f8f9fb;
+      --fb-surface: #ffffff;
+      --fb-surface-alt: #eef1f6;
+      --fb-fg: #171b24;
+      --fb-muted: #4b5563;
+      --fb-border: #d0d7e2;
+      --fb-accent: #312e81;
+      --fb-on-accent: #ffffff;
+      --fb-warn: #92400e;
+      --fb-on-warn: #ffffff;
+      --fb-ok: #115e59;
+      --fb-on-ok: #ffffff;
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      background: var(--background, var(--fb-bg));
+      color: var(--foreground, var(--fb-fg));
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        --fb-bg: #111319;
+        --fb-surface: #181c26;
+        --fb-surface-alt: #202533;
+        --fb-fg: #e8ecf5;
+        --fb-muted: #a0aab8;
+        --fb-border: #2c3446;
+        --fb-accent: #a5b4fc;
+        --fb-on-accent: #121036;
+        --fb-warn: #fbbf24;
+        --fb-on-warn: #241402;
+        --fb-ok: #5eead4;
+        --fb-on-ok: #071d1b;
+      }
+    }
+
+    html { scroll-behavior: smooth; }
+    * { box-sizing: border-box; }
+
+    .progress-track {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--fb-accent);
+      transition: width 0.1s linear;
+    }
+
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--background, var(--fb-bg));
+      border-bottom: 1px solid var(--fb-border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+      justify-content: center;
+    }
+    .toc-bar a {
+      color: var(--fb-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding-bottom: 2px;
+      border-bottom: 2px solid transparent;
+    }
+    .toc-bar a:hover,
+    .toc-bar a.active {
+      color: var(--fb-accent);
+      border-bottom-color: var(--fb-accent);
+    }
+
+    .lesson-article {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 28px 20px 72px;
+    }
+
+    header.lesson-header {
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--fb-border);
+      margin-bottom: 12px;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      margin-bottom: 10px;
+    }
+    .depth-pill {
+      background: var(--fb-surface-alt);
+      color: var(--fb-accent);
+      border: 1px solid var(--fb-border);
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+
+    h1 {
+      font-size: 2rem;
+      line-height: 1.22;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      font-size: 1.05rem;
+      color: var(--fb-muted);
+      margin: 0;
+    }
+
+    section {
+      padding: 30px 0;
+      border-top: 1px solid var(--fb-border);
+    }
+    section:first-of-type {
+      border-top: none;
+      padding-top: 18px;
+    }
+
+    h2 {
+      font-size: 1.42rem;
+      line-height: 1.3;
+      margin: 0 0 14px;
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      font-size: 1.08rem;
+      margin: 22px 0 8px;
+    }
+
+    p { margin: 0 0 14px; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    code {
+      font-size: 0.9em;
+      background: var(--fb-surface-alt);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    pre {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 14px 0 18px;
+    }
+
+    .eq-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 14px 18px;
+      margin: 18px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 15px;
+      line-height: 1.6;
+      overflow-x: auto;
+    }
+    .eq-token-accent { color: var(--fb-accent); font-weight: 700; }
+    .eq-token-ok { color: var(--fb-ok); font-weight: 700; }
+    .eq-token-warn { color: var(--fb-warn); font-weight: 700; }
+
+    .bridge-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-ok);
+      padding: 14px 18px;
+      margin: 18px 0;
+      border-radius: 2px;
+    }
+    .bridge-label {
+      font-size: 12px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--fb-ok);
+      margin-bottom: 6px;
+    }
+
+    .def-card {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      padding: 12px 16px;
+      margin: 14px 0;
+      border-radius: 3px;
+    }
+    .def-card p { margin: 0 0 8px; }
+    .def-card p:last-child { margin-bottom: 0; }
+
+    .warning-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-warn);
+      border-left: 5px solid var(--fb-warn);
+      padding: 12px 16px;
+      margin: 16px 0;
+      border-radius: 2px;
+    }
+    .warning-card p { margin: 0; }
+
+    .poe-echo {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-left: 4px solid var(--fb-accent);
+      padding: 12px 16px;
+      margin: 14px 0 18px;
+      border-radius: 2px;
+    }
+    .poe-echo p { margin: 0 0 6px; }
+    .poe-echo p:last-child { margin-bottom: 0; }
+
+    .worked-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      padding: 16px 18px;
+      margin: 16px 0;
+      border-radius: 4px;
+    }
+
+    figure {
+      margin: 22px 0;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+    figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 560px;
+    }
+    figcaption {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--fb-muted);
+      line-height: 1.5;
+    }
+
+    .widget-card {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px;
+      margin: 22px 0;
+    }
+    .widget-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--fb-border);
+    }
+    .widget-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button.ctrl-btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface-alt);
+      color: var(--fb-fg);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    button.ctrl-btn:hover {
+      border-color: var(--fb-accent);
+    }
+    button.ctrl-btn.is-active {
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border-color: var(--fb-accent);
+    }
+    button.ctrl-btn.warn-active {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+    button.ctrl-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .readout-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .readout-cell {
+      background: var(--fb-surface-alt);
+      border: 1px solid var(--fb-border);
+      border-radius: 3px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .readout-key {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--fb-muted);
+      font-size: 12px;
+      display: block;
+    }
+    .readout-val {
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .status-ok { color: var(--fb-ok); }
+    .status-warn { color: var(--fb-warn); }
+    .status-accent { color: var(--fb-accent); }
+
+    .svg-wrap {
+      overflow-x: auto;
+      margin-top: 8px;
+    }
+    .svg-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 560px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 18px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--fb-border);
+      border-right: 1px solid var(--fb-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th:last-child, td:last-child { border-right: none; }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: var(--fb-surface-alt);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .checkpoint {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 16px 18px;
+      margin: 22px 0;
+    }
+    .checkpoint-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fb-accent);
+      margin-bottom: 6px;
+    }
+    .checkpoint p.q-prompt {
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .checkpoint button[data-option] {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin-bottom: 8px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      background: var(--fb-surface-alt);
+      color: var(--fb-fg);
+      border: 1px solid var(--fb-border);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .checkpoint button[data-option]:hover {
+      border-color: var(--fb-accent);
+    }
+    .checkpoint button[data-option].selected-ok {
+      background: var(--fb-ok);
+      color: var(--fb-on-ok);
+      border-color: var(--fb-ok);
+    }
+    .checkpoint button[data-option].selected-warn {
+      background: var(--fb-warn);
+      color: var(--fb-on-warn);
+      border-color: var(--fb-warn);
+    }
+    .checkpoint textarea {
+      width: 100%;
+      min-height: 74px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      background: var(--fb-bg);
+      color: var(--fb-fg);
+      border: 1px solid var(--fb-border);
+      border-radius: 3px;
+      margin-bottom: 10px;
+      resize: vertical;
+    }
+    .checkpoint button[data-reveal] {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      background: var(--fb-accent);
+      color: var(--fb-on-accent);
+      border: none;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .feedback-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      border-radius: 3px;
+      border: 1px solid var(--fb-border);
+      background: var(--fb-surface-alt);
+      display: none;
+    }
+    .feedback-box.visible { display: block; }
+    .feedback-box p { margin: 0; }
+
+    ol.ste-list {
+      padding-left: 22px;
+      margin: 10px 0 18px;
+    }
+    ol.ste-list li {
+      margin-bottom: 8px;
+      padding-left: 4px;
+    }
+    .phase-box {
+      background: var(--fb-surface);
+      border: 1px solid var(--fb-border);
+      border-radius: 4px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    .phase-box h3 {
+      margin-top: 0;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .sql-card pre {
+      margin: 4px 0 0;
+    }
+    .sql-label {
+      font-size: 12px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--fb-accent);
+    }
+    .step-note {
+      font-size: 14px;
+      background: var(--fb-surface-alt);
+      border-left: 3px solid var(--fb-accent);
+      padding: 10px 14px;
+      margin: 12px 0 0;
+    }
+  </style>
+</head>
+<body data-depth="medium">
+  <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <nav class="toc-bar" aria-label="Lesson sections">
+    <a href="#problem">1. Write skew problem</a>
+    <a href="#prereq">2. Snapshots &amp; locks</a>
+    <a href="#mechanism">3. Conflict graphs</a>
+    <a href="#worked">4. Hospital trace</a>
+    <a href="#boundaries">5. Engine limits</a>
+    <a href="#incident">6. Error recovery</a>
+  </nav>
+
+  <main class="lesson-article">
+    <header class="lesson-header">
+      <div class="meta-row">
+        <span class="depth-pill">Medium depth</span>
+        <span id="read-time">14 min read</span>
+        <span>PostgreSQL concurrency</span>
+      </div>
+      <h1>How PostgreSQL detects write skew without full two-phase locking</h1>
+      <p class="subtitle">Track read-write conflicts with non-blocking predicate locks, spot dangerous structures early, and handle serialization aborts safely in production.</p>
+    </header>
+
+    <!-- SECTION 1: PROBLEM DEMYSTIFICATION -->
+    <section id="problem">
+      <h2>Disjoint row updates can break a shared rule under Snapshot Isolation</h2>
+      <div data-register="plain">
+        <p>Consider a hospital on-call schedule stored in a table named <code>on_call</code>. The business rule requires at least one doctor to remain active for every shift. On Friday, both Alice and Bob are active. At the exact same moment, Alice asks to step off duty in transaction <code>T1</code>, and Bob asks to step off duty in transaction <code>T2</code>.</p>
+        <p>Both transactions run the same Structured Query Language (SQL) logic. Each transaction counts the active doctors for Friday, checks that at least two are active, and then sets its own row to <code>false</code>. Because each transaction runs under Snapshot Isolation (SI), both see the same starting snapshot where two doctors are active.</p>
+      </div>
+
+      <div class="two-col">
+        <div class="sql-card">
+          <div class="sql-label">Transaction T1 (Alice)</div>
+          <pre><code>BEGIN;
+SELECT count(*) FROM on_call
+  WHERE shift_date = '2026-12-25'
+    AND active = true;  -- sees 2
+UPDATE on_call SET active = false
+  WHERE doctor = 'Alice'
+    AND shift_date = '2026-12-25';
+COMMIT;</code></pre>
+        </div>
+        <div class="sql-card">
+          <div class="sql-label">Transaction T2 (Bob)</div>
+          <pre><code>BEGIN;
+SELECT count(*) FROM on_call
+  WHERE shift_date = '2026-12-25'
+    AND active = true;  -- sees 2
+UPDATE on_call SET active = false
+  WHERE doctor = 'Bob'
+    AND shift_date = '2026-12-25';
+COMMIT;</code></pre>
+        </div>
+      </div>
+
+      <div data-register="plain">
+        <p>Normal row write locks do not stop this failure. Transaction <code>T1</code> locks only the Alice row, and transaction <code>T2</code> locks only the Bob row. Because the two writes hit different rows, both updates succeed and both transactions commit. After both commit, zero doctors are on call for Friday. This anomaly is called <strong>write skew</strong>: two concurrent transactions read an overlapping condition, modify disjoint rows, and together violate a rule that neither transaction would break alone.</p>
+        <p>The classic textbook fix is Two-Phase Locking (2PL), which forces every transaction to hold blocking shared locks on every row or index range it reads until commit. That stops write skew, yet it stalls writers behind readers and degrades throughput under mixed read-write traffic. PostgreSQL needs a way to catch write skew while keeping snapshots non-blocking.</p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 680 215" role="img" aria-labelledby="fig1-t fig1-d">
+          <title id="fig1-t">Snapshot Isolation write skew on the on_call table</title>
+          <desc id="fig1-d">Two concurrent transactions T1 and T2 both read count equals 2 from an initial snapshot, update disjoint rows Alice and Bob, and commit to leave 0 active doctors.</desc>
+          <defs>
+            <marker id="f1-arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+            </marker>
+            <marker id="f1-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: subtle grid lines -->
+          <rect x="0" y="0" width="680" height="215" fill="var(--fb-surface)"/>
+          <line x1="20" y1="74" x2="660" y2="74" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <line x1="20" y1="146" x2="660" y2="146" stroke="var(--fb-border)" stroke-dasharray="4 4"/>
+          <!-- Layer 2: edges stopping strictly at node perimeters -->
+          <line x1="154" y1="98" x2="218" y2="74" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#f1-arr-accent)"/>
+          <line x1="154" y1="122" x2="218" y2="146" stroke="var(--fb-accent)" stroke-width="2" marker-end="url(#f1-arr-accent)"/>
+          <line x1="364" y1="74" x2="494" y2="98" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#f1-arr-warn)"/>
+          <line x1="364" y1="146" x2="494" y2="122" stroke="var(--fb-warn)" stroke-width="2" marker-end="url(#f1-arr-warn)"/>
+          <!-- Layer 3: node shapes -->
+          <rect x="24" y="80" width="130" height="60" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="1.5"/>
+          <rect x="220" y="44" width="144" height="58" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="220" y="118" width="144" height="58" rx="4" fill="var(--fb-surface-alt)" stroke="var(--fb-border)" stroke-width="1.5"/>
+          <rect x="496" y="76" width="160" height="68" rx="4" fill="var(--fb-warn)"/>
+          <!-- Layer 4: edge label pills clear of node boxes -->
+          <rect x="380" y="54" width="102" height="22" rx="3" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <text x="431" y="69" text-anchor="middle" font-size="12" fill="var(--fb-warn)">writes Alice</text>
+          <rect x="380" y="144" width="102" height="22" rx="3" fill="var(--fb-bg)" stroke="var(--fb-border)"/>
+          <text x="431" y="159" text-anchor="middle" font-size="12" fill="var(--fb-warn)">writes Bob</text>
+          <!-- Layer 5: node text -->
+          <text x="89" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">Snapshot S</text>
+          <text x="89" y="124" text-anchor="middle" font-size="12" fill="var(--fb-muted)">2 active rows</text>
+          <text x="292" y="69" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">T1 (Alice)</text>
+          <text x="292" y="88" text-anchor="middle" font-size="12" fill="var(--fb-muted)">reads count = 2</text>
+          <text x="292" y="143" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-fg)">T2 (Bob)</text>
+          <text x="292" y="162" text-anchor="middle" font-size="12" fill="var(--fb-muted)">reads count = 2</text>
+          <text x="576" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fb-on-warn)">Broken State</text>
+          <text x="576" y="124" text-anchor="middle" font-size="12" fill="var(--fb-on-warn)">0 active doctors</text>
+        </svg>
+        <figcaption>Both transactions validate their rule against the same starting snapshot and modify different rows. Standard row write locks never collide, so both commits succeed and violate the schedule invariant.</figcaption>
+      </figure>
+    </section>
+
+    <!-- SECTION 2: BOUNDED PREREQUISITE GAP BRIDGES + ADJACENT POE -->
+    <section id="prereq">
+      <h2>Two building blocks reveal hidden conflicts between non-blocking snapshots</h2>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="Snapshot Isolation read visibility and non-blocking snapshots" data-register="plain">
+        <div class="bridge-label">PREREQUISITE BRIDGE 1 · Multi-Version Concurrency Control</div>
+        <p><strong>Unlocks:</strong> Why PostgreSQL readers never wait for writers even under strict isolation.</p>
+        <p>PostgreSQL implements Multi-Version Concurrency Control (MVCC). When a transaction updates a row, PostgreSQL does not overwrite the old row in place. It creates a new row version tagged with the writer's transaction identity. Readers check a snapshot list of committed transactions and read only the versions visible at snapshot time. Writers do not block readers, and readers do not block writers.</p>
+      </div>
+
+      <div class="bridge-card" data-block="prereq-bridge" data-bridge-unlocks="rw-antidependency graph and dangerous structure detection" data-register="plain">
+        <div class="bridge-label">PREREQUISITE BRIDGE 2 · Serializability and conflict order</div>
+        <p><strong>Unlocks:</strong> How a directed graph of read-write edges proves whether a concurrent schedule is safe.</p>
+        <p>A concurrent schedule is safe when its final database state matches some one-at-a-time execution order of the same transactions. To test this, draw a directed edge from transaction <code>A</code> to transaction <code>B</code> whenever <code>A</code> reads an older version of a row or range that <code>B</code> subsequently modifies and commits. That edge means <code>A</code> must appear before <code>B</code> in any equivalent serial order. If the directed graph contains a closed cycle, no single serial order can satisfy all edges at once.</p>
+      </div>
+
+      <div class="def-card" data-register="ste" data-ste-type="definition">
+        <p><strong>Snapshot Isolation (SI):</strong> Snapshot Isolation gives each transaction a fixed point-in-time view of committed data so readers do not block writers.</p>
+        <p><strong>Serializability:</strong> Serializability guarantees that concurrent transactions produce the same final state as some one-at-a-time execution order.</p>
+        <p><strong>Read-write antidependency:</strong> A read-write antidependency edge records that one transaction reads data that another concurrent transaction overwrites after that read.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="prediction">
+        <div class="checkpoint-tag">PREDICT BEFORE READING SECTION 3</div>
+        <p class="q-prompt">In the Alice and Bob schedule, both transactions read the same active count before either updates a row. Does the conflict graph form a one-way chain or a closed cycle between <code>T1</code> and <code>T2</code>? Explain in one sentence why normal row locks cannot see this pattern.</p>
+        <textarea id="pred-input" placeholder="Write one short sentence before scrolling down..."></textarea>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CORE MECHANISM, DESIGN RATIONALE & WIDGET 1 -->
+    <section id="mechanism">
+      <h2>Non-blocking predicate locks and dangerous structures catch cycles at commit time</h2>
+
+      <div class="poe-echo" data-prediction-echo="true" data-register="plain">
+        <p><strong>Your prediction:</strong> <span id="pred-echo-text">You skipped the opening prediction.</span></p>
+        <p><strong>Actual mechanism:</strong> Because <code>T1</code> reads Bob's row before <code>T2</code> changes it, an edge runs from <code>T1</code> to <code>T2</code>. Because <code>T2</code> reads Alice's row before <code>T1</code> changes it, a second edge runs from <code>T2</code> to <code>T1</code>. Together they form a closed two-transaction cycle that row write locks miss completely.</p>
+      </div>
+
+      <div data-register="plain">
+        <p>PostgreSQL prevents write skew with Serializable Snapshot Isolation (SSI). Rather than pausing readers with blocking shared locks, SSI keeps full MVCC snapshot concurrency and adds two lightweight mechanisms: conflict recording through non-blocking predicate locks, and a local graph test called the dangerous structure rule.</p>
+        <p>First, PostgreSQL records what every serializable transaction reads using Snapshot Isolation Read (SIREAD) locks. Despite the word "lock," a SIREAD lock never blocks any reader or writer. It is a shared-memory bookmark attached to the tuple, heap page, index page, or full table that the transaction scanned. Crucially, a SIREAD lock is not released when a transaction commits if concurrent transactions are still running; PostgreSQL keeps it until every overlapping transaction finishes so later writes can still detect the read-write (rw) antidependency edge.</p>
+        <p>Second, PostgreSQL does not run an expensive global cycle search across every transaction on every commit. A theorem proved by Fekete and colleagues (and adapted for PostgreSQL by Cahill, Ports, and Grittner) shows that every non-serializable Snapshot Isolation cycle must contain a specific local pattern of two consecutive rw-antidependency edges:</p>
+      </div>
+
+      <div class="eq-box" aria-label="Dangerous structure condition">
+        <span class="eq-token-accent">T1</span> -<span class="eq-token-warn">rw</span>→
+        <span class="eq-token-accent">T2</span> -<span class="eq-token-warn">rw</span>→
+        <span class="eq-token-ok">T3</span>
+        &nbsp;&nbsp;where&nbsp;&nbsp;
+        <span class="eq-token-ok">T3 commits first</span>
+        &nbsp;and&nbsp;
+        <span class="eq-token-accent">T2</span> is the pivot (both <code>inConflict</code> and <code>outConflict</code>)
+      </div>
+
+      <div data-register="plain">
+        <p>Each piece of this design protects a specific invariant. If you remove SIREAD locks, PostgreSQL forgets which rows a transaction read and cannot draw any rw edge. If you remove the consecutive-edge dangerous structure rule and abort on every single rw edge, normal concurrent workloads suffer huge false-positive abort rates. If you check for the pivot <code>T2</code> only when <code>T3</code> commits first, PostgreSQL inspects only the immediate neighbors of the committing transaction instead of walking the entire graph.</p>
+        <p>Notice the subtle rule about commit order. In a three-transaction chain <code>T1 -rw→ T2 -rw→ T3</code>, if <code>T3</code> commits before <code>T1</code> and <code>T2</code> (or while <code>T2</code> is still active), PostgreSQL aborts one of the transactions to break the potential cycle. If <code>T1</code> commits before <code>T2</code> and <code>T3</code> with no return edge, the chain can safely serialize in the order <code>T1, T2, T3</code> and no abort is required.</p>
+      </div>
+
+      <div class="widget-card" id="widget-explorer">
+        <div class="widget-header">
+          <h3 class="widget-title">Interactive conflict graph explorer</h3>
+          <div class="btn-group" role="group" aria-label="Conflict scenario selector">
+            <button type="button" class="ctrl-btn is-active" data-scenario="cycle2">Case A: 2-txn cycle</button>
+            <button type="button" class="ctrl-btn" data-scenario="chain3">Case B: 3-txn chain</button>
+            <button type="button" class="ctrl-btn" data-scenario="single">Case C: Single rw edge</button>
+          </div>
+        </div>
+        <div class="btn-group" role="group" aria-label="Commit order selector" style="margin-bottom: 10px;">
+          <span style="font-size:13px;color:var(--fb-muted);align-self:center;margin-right:4px;">Commit order:</span>
+          <button type="button" class="ctrl-btn is-active" data-order="last-first" id="btn-order-last">T3 (or T1 in cycle) commits first</button>
+          <button type="button" class="ctrl-btn" data-order="first-first" id="btn-order-first">T1 commits before T2 and T3</button>
+        </div>
+        <div class="svg-wrap">
+          <svg id="fig-conflict-explorer" viewBox="0 0 680 230" role="img" aria-labelledby="fig2-t fig2-d">
+            <title id="fig2-t">Interactive rw-antidependency conflict graph</title>
+            <desc id="fig2-d">Displays transactions T1, T2, and optionally T3 connected by rw-antidependency arrows, highlighting whether the pivot forms a dangerous structure.</desc>
+            <defs>
+              <marker id="f2-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-warn)"/>
+              </marker>
+              <marker id="f2-arr-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-ok)"/>
+              </marker>
+            </defs>
+            <!-- Layer 1: background -->
+            <rect x="0" y="0" width="680" height="230" fill="var(--fb-surface)"/>
+            <!-- Layer 2: edges (pre-seeded for Case A: 2-txn cycle) -->
+            <path id="exp-edge-1" d="M 244 82 C 300 42, 380 42, 434 82" fill="none" stroke="var(--fb-warn)" stroke-width="2.5" marker-end="url(#f2-arr-warn)"/>
+            <path id="exp-edge-2" d="M 436 138 C 380 178, 300 178, 246 138" fill="none" stroke="var(--fb-warn)" stroke-width="2.5" marker-end="url(#f2-arr-warn)"/>
+            <path id="exp-edge-3" d="M 424 110 L 424 110" fill="none" stroke="var(--fb-ok)" stroke-width="2" opacity="0"/>
+            <!-- Layer 3: node shapes -->
+            <rect id="exp-n1-box" x="110" y="76" width="132" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="2"/>
+            <rect id="exp-n2-box" x="438" y="76" width="132" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-warn)" stroke-width="2"/>
+            <rect id="exp-n3-box" x="500" y="76" width="132" height="68" rx="5" fill="var(--fb-surface-alt)" stroke="var(--fb-ok)" stroke-width="2" opacity="0"/>
+            <!-- Layer 4: edge label pills clear of node boxes -->
+            <g id="exp-lbl-1">
+              <rect x="286" y="32" width="108" height="24" rx="3" fill="var(--fb-bg)" stroke="var(--fb-warn)"/>
+              <text x="340" y="49" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-warn)">rw (Bob row)</text>
+            </g>
+            <g id="exp-lbl-2">
+              <rect x="284" y="164" width="112" height="24" rx="3" fill="var(--fb-bg)" stroke="var(--fb-warn)"/>
+              <text x="340" y="181" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-warn)">rw (Alice row)</text>
+            </g>
+            <!-- Layer 5: node text -->
+            <text id="exp-n1-t" x="176" y="104" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">T1 (Alice)</text>
+            <text id="exp-n1-s" x="176" y="125" text-anchor="middle" font-size="12" fill="var(--fb-muted)">SIREAD: Bob, Alice</text>
+            <text id="exp-n2-t" x="504" y="104" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)">T2 (Bob)</text>
+            <text id="exp-n2-s" x="504" y="125" text-anchor="middle" font-size="12" fill="var(--fb-muted)">Pivot: in &amp; out</text>
+            <text id="exp-n3-t" x="568" y="104" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fb-fg)" opacity="0"></text>
+            <text id="exp-n3-s" x="568" y="125" text-anchor="middle" font-size="12" fill="var(--fb-muted)" opacity="0"></text>
+          </svg>
+        </div>
+        <div class="readout-strip">
+          <div class="readout-cell">
+            <span class="readout-key">consecutive rw edges</span>
+            <span class="readout-val status-warn" id="exp-edges">Yes (2 edges: cycle)</span>
+          </div>
+          <div class="readout-cell">
+            <span class="readout-key">dangerous structure</span>
+            <span class="readout-val status-warn" id="exp-danger">Active: abort required</span>
+          </div>
+          <div class="readout-cell">
+            <span class="readout-key">PostgreSQL action</span>
+            <span class="readout-val" id="exp-action">Commit T1, abort T2</span>
+          </div>
+        </div>
+        <p class="step-note" id="exp-explain">In the Alice and Bob schedule, T2 is the pivot with both an incoming rw edge from T1 and an outgoing rw edge back to T1. When T1 commits first, PostgreSQL sees the dangerous structure and aborts T2.</p>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECK 1 · TRANSFER SCENARIO</div>
+        <p class="q-prompt">A banking app stores checking and savings rows for one customer. The rule says checking plus savings must stay at least 0. Transaction <code>T1</code> reads both rows and withdraws from checking; <code>T2</code> reads both rows and withdraws from savings. Why does PostgreSQL detect this conflict under SSI without blocking <code>T2</code>'s read?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. PostgreSQL never promotes SIREAD locks into blocking shared read locks.">It promotes row reads into blocking shared locks until both transactions finish.</button>
+        <button type="button" data-option="b" data-correct="true" data-feedback="Correct. Non-blocking SIREAD locks record both reads so overlapping writes create rw edges.">It records non-blocking SIREAD locks and detects two consecutive rw-antidependency edges.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. Disjoint row updates never trigger a normal row write lock conflict.">It relies on standard row write locks colliding on the two account rows.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. SSI tracks conflicts incrementally without scanning the entire transaction graph.">It runs a full global cycle search across all tables after every select query.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: ZERO-MAGIC WORKED EXAMPLE + WIDGET 2 -->
+    <section id="worked">
+      <h2>Step-by-step trace of the hospital schedule inside PostgreSQL</h2>
+
+      <div class="worked-box" data-block="worked-example" data-register="plain">
+        <p>Now trace the exact internal state of PostgreSQL for Alice (<code>T1</code>) and Bob (<code>T2</code>) running under <code>SERIALIZABLE</code> isolation. Both start with the same committed rows: <code>(Alice, true)</code> and <code>(Bob, true)</code>. Step through the six events below to watch how SIREAD locks accumulate and how the engine triggers a serialization abort (error code <code>SQLSTATE 40001</code>) on commit.</p>
+      </div>
+
+      <div class="widget-card" id="widget-stepper">
+        <div class="widget-header">
+          <h3 class="widget-title">PostgreSQL SSI lock table &amp; timeline stepper</h3>
+          <div class="btn-group">
+            <button type="button" class="ctrl-btn" id="step-prev" disabled>Previous</button>
+            <button type="button" class="ctrl-btn is-active" id="step-next">Next step</button>
+            <button type="button" class="ctrl-btn" id="step-reset">Reset</button>
+          </div>
+        </div>
+        <div class="svg-wrap">
+          <svg id="fig-timeline-trace" viewBox="0 0 680 190" role="img" aria-labelledby="fig3-t fig3-d">
+            <title id="fig3-t">Step-by-step PostgreSQL SSI timeline for T1 and T2</title>
+            <desc id="fig3-d">Two horizontal lanes show T1 and T2 across steps 1 to 6, with SIREAD lock acquisition, disjoint row writes, rw edges, and a moving step indicator.</desc>
+            <defs>
+              <marker id="f3-arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--fb-accent)"/>
+              </marker>
+            </defs>
+            <!-- Layer 1: background & step grid -->
+            <rect x="0" y="0" width="680" height="190" fill="var(--fb-surface)"/>
+            <line x1="90" y1="68" x2="646" y2="68" stroke="var(--fb-border)" stroke-width="2"/>
+            <line x1="90" y1="136" x2="646" y2="136" stroke="var(--fb-border)" stroke-width="2"/>
+            <!-- Layer 2: connector lines for step ticks -->
+            <line x1="120" y1="36" x2="120" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <line x1="215" y1="36" x2="215" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <line x1="310" y1="36" x2="310" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <line x1="405" y1="36" x2="405" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <line x1="500" y1="36" x2="500" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <line x1="595" y1="36" x2="595" y2="162" stroke="var(--fb-border)" stroke-dasharray="3 3"/>
+            <!-- Layer 3: event nodes -->
+            <circle cx="120" cy="68" r="10" fill="var(--fb-accent)"/>
+            <circle cx="215" cy="68" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="2"/>
+            <circle cx="310" cy="136" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-accent)" stroke-width="2"/>
+            <circle cx="405" cy="68" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-warn)" stroke-width="2"/>
+            <circle cx="500" cy="136" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-warn)" stroke-width="2"/>
+            <circle cx="595" cy="68" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-ok)" stroke-width="2"/>
+            <circle cx="595" cy="136" r="10" fill="var(--fb-surface-alt)" stroke="var(--fb-warn)" stroke-width="2"/>
+            <!-- Layer 4: grouped moving active-step badge -->
+            <g id="step-marker">
+              <rect id="step-marker-rect" x="86" y="8" width="68" height="22" rx="3" fill="var(--fb-accent)"/>
+              <text id="step-marker-text" x="120" y="23" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fb-on-accent)">Step 1</text>
+            </g>
+            <!-- Layer 5: static lane and tick text -->
+            <text x="20" y="72" font-size="13" font-weight="700" fill="var(--fb-fg)">T1 (Alice)</text>
+            <text x="20" y="140" font-size="13" font-weight="700" fill="var(--fb-fg)">T2 (Bob)</text>
+            <text x="120" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">1</text>
+            <text x="215" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">2</text>
+            <text x="310" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">3</text>
+            <text x="405" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">4</text>
+            <text x="500" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">5</text>
+            <text x="595" y="178" text-anchor="middle" font-size="12" fill="var(--fb-muted)">6</text>
+          </svg>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>SQL Event</th>
+                <th>SIREAD Locks Held</th>
+                <th>Conflict Flags</th>
+              </tr>
+            </thead>
+            <tbody id="step-table-body">
+              <tr>
+                <td><strong>1 of 6</strong></td>
+                <td><code>T1: BEGIN ISOLATION LEVEL SERIALIZABLE</code></td>
+                <td>None yet</td>
+                <td><code>T1</code>: clear · <code>T2</code>: not started</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="step-note" id="step-explanation">Step 1: Transaction T1 starts under SERIALIZABLE isolation and takes snapshot S1 showing both Alice and Bob active. No SIREAD locks exist yet.</p>
+      </div>
+
+      <h3>Reference lookup: PostgreSQL predicate lock and conflict states</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Signal / Field</th>
+              <th>Where to observe</th>
+              <th>Meaning in SSI</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>mode = 'SIReadLock'</code></td>
+              <td><code>pg_locks</code> system view</td>
+              <td>Non-blocking predicate lock recording rows, pages, or tables read by a serializable transaction.</td>
+            </tr>
+            <tr>
+              <td><code>inConflict</code> flag</td>
+              <td>Internal <code>SERIALIZABLEXACT</code> state</td>
+              <td>True when an earlier overlapping transaction read data that this transaction modified (incoming rw edge).</td>
+            </tr>
+            <tr>
+              <td><code>outConflict</code> flag</td>
+              <td>Internal <code>SERIALIZABLEXACT</code> state</td>
+              <td>True when this transaction read data that a concurrent transaction modified (outgoing rw edge).</td>
+            </tr>
+            <tr>
+              <td><code>SQLSTATE 40001</code></td>
+              <td>Application error code (<code>serialization_failure</code>)</td>
+              <td>Safe abort triggered when a transaction participates in a dangerous structure; must be retried from <code>BEGIN</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECK 2 · THREE-TRANSACTION ORDERING</div>
+        <p class="q-prompt">An inventory service executes <code>T1 -rw→ T2 -rw→ T3</code> on three separate warehouse rows without a return edge. When <code>T3</code> commits while <code>T1</code> and <code>T2</code> are still running, what does PostgreSQL do and why?</p>
+        <button type="button" data-option="a" data-correct="false" data-feedback="Incorrect. PostgreSQL never waits silently and ignores active dangerous structures.">It lets all three commit because the graph has no closed cycle yet.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Blocking readers violates SSI design; PostgreSQL aborts one transaction instead.">It blocks T1 and T2 on SIREAD locks until T3 finishes archiving.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. T3 already committed safely as the tail of the two-edge structure.">It rolls back T3 immediately after commit using the write-ahead log.</button>
+        <button type="button" data-option="d" data-correct="true" data-feedback="Correct. Commit of T3 activates the dangerous structure rule around pivot T2.">It flags pivot T2 as dangerous and aborts a conflicting transaction with 40001.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: SCOPE & FAILURE BOUNDARIES -->
+    <section id="boundaries">
+      <h2>Real PostgreSQL limits create false positives and require careful isolation settings</h2>
+      <div data-register="plain">
+        <p>The graph model above captures the exact core logic of SSI, yet production PostgreSQL operates inside finite shared memory and interacts with external systems outside the database. Knowing these boundaries prevents surprise outages when enabling <code>SERIALIZABLE</code> in live traffic.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Boundary / Limit</th>
+              <th>Textbook SSI model</th>
+              <th>Real PostgreSQL production behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>False-positive aborts</td>
+              <td>Aborts only true non-serializable cycles.</td>
+              <td>Checks dangerous structures (a superset of true cycles) and escalates tuple locks to page or relation locks when <code>max_pred_locks_per_transaction</code> fills up, causing extra <code>40001</code> aborts.</td>
+            </tr>
+            <tr>
+              <td>Isolation level default</td>
+              <td>Assumes every transaction tracks SIREAD locks.</td>
+              <td>PostgreSQL defaults to <code>READ COMMITTED</code>. Even <code>REPEATABLE READ</code> uses pure Snapshot Isolation without SIREAD tracking and still allows write skew.</td>
+            </tr>
+            <tr>
+              <td>External side effects</td>
+              <td>Aborts undo every effect of the transaction.</td>
+              <td>Database rollback undoes only SQL changes. HTTP calls, emails, or queue publishes sent inside the transaction are not rolled back before a retry.</td>
+            </tr>
+            <tr>
+              <td>Long-running reads</td>
+              <td>SIREAD locks vanish after reads finish.</td>
+              <td>SIREAD locks stay pinned until overlapping read-write transactions finish. Long analytics queries should use <code>READ ONLY DEFERRABLE</code> to avoid memory pressure.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="checkpoint" data-quiz="mc">
+        <div class="checkpoint-tag">CHECK 3 · PRODUCTION CONFIGURATION</div>
+        <p class="q-prompt">A team switches their PostgreSQL payment service from <code>READ COMMITTED</code> to <code>REPEATABLE READ</code> to stop write skew. During load tests, two concurrent transfers still violate the balance rule without raising <code>SQLSTATE 40001</code>. What caused this?</p>
+        <button type="button" data-option="a" data-correct="true" data-feedback="Correct. PostgreSQL REPEATABLE READ uses Snapshot Isolation without SIREAD tracking.">REPEATABLE READ in PostgreSQL uses Snapshot Isolation and does not run SSI.</button>
+        <button type="button" data-option="b" data-correct="false" data-feedback="Incorrect. Lock escalation increases false-positive aborts; it never suppresses write skew.">Predicate lock escalation merged the rows and silently dropped the conflict error.</button>
+        <button type="button" data-option="c" data-correct="false" data-feedback="Incorrect. PostgreSQL skips SIREAD locks unless you request SERIALIZABLE isolation.">The shared-memory SIREAD table overflowed and fell back to dirty reads.</button>
+        <button type="button" data-option="d" data-correct="false" data-feedback="Incorrect. PostgreSQL raises 40001 on both single-node and replicated primary writes.">SQLSTATE 40001 triggers only when two read replicas accept concurrent writes.</button>
+        <div class="feedback-box" data-register="ste" data-ste-type="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: STE OPERATIONAL INCIDENT & RETRY PROCEDURE -->
+    <section id="incident">
+      <h2>Diagnose serialization spikes and retry aborted transactions in two five-step phases</h2>
+
+      <div class="warning-card" data-register="ste" data-ste-type="warning">
+        <p><strong>CAUTION:</strong> Before you enable automatic retries, move external side effects outside the transaction. Duplicate attempts send duplicate emails or charges.</p>
+      </div>
+
+      <div class="phase-box" data-register="ste" data-ste-type="procedure">
+        <h3>Phase 1: Diagnose a SQLSTATE 40001 spike (five-step procedure)</h3>
+        <ol class="ste-list">
+          <li>Record the failing query name, transaction duration, and error rate from database logs.</li>
+          <li>Query <code>pg_stat_database</code> to check the total <code>conflicts</code> and abort trend.</li>
+          <li>Query <code>pg_locks</code> where <code>mode = 'SIReadLock'</code> to count active predicate locks.</li>
+          <li>If predicate locks hit page or relation level, increase <code>max_pred_locks_per_transaction</code> carefully.</li>
+          <li>If a long reporting query pins locks, switch that session to <code>READ ONLY DEFERRABLE</code>.</li>
+        </ol>
+      </div>
+
+      <div class="phase-box" data-register="ste" data-ste-type="recovery">
+        <h3>Phase 2: Retry aborted transactions safely (five-step procedure)</h3>
+        <ol class="ste-list">
+          <li>Verify that the database error code equals <code>40001</code>.</li>
+          <li>Execute <code>ROLLBACK</code> on the active database connection.</li>
+          <li>If the retry counter exceeds the maximum limit, return a transient error to the caller.</li>
+          <li>Wait for a bounded random jitter delay before the next attempt.</li>
+          <li>Restart the complete transaction from <code>BEGIN</code> using a fresh snapshot.</li>
+        </ol>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-tag">RECALL 1 · MECHANISM CHECK</div>
+        <p class="q-prompt">In one or two sentences, explain why SIREAD locks do not block readers and why your retry loop must restart the failed transaction from <code>BEGIN</code>.</p>
+        <textarea id="recall-1" placeholder="Write your explanation first, then reveal the model answer..."></textarea>
+        <button type="button" data-reveal="recall-1-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-1-ans" data-register="ste" data-ste-type="feedback">
+          <p>SIREAD locks record read sets in shared memory without blocking readers or writers. A retry restarts from <code>BEGIN</code> because the previous snapshot holds stale data that caused the conflict.</p>
+        </div>
+      </div>
+
+      <div class="checkpoint" data-quiz="recall">
+        <div class="checkpoint-tag">RECALL 2 · INCIDENT SAFETY CHECK</div>
+        <p class="q-prompt">In one or two sentences, state what happens if an application publishes a payment charge inside a <code>SERIALIZABLE</code> transaction that later aborts with <code>SQLSTATE 40001</code>.</p>
+        <textarea id="recall-2" placeholder="Write your explanation first, then reveal the model answer..."></textarea>
+        <button type="button" data-reveal="recall-2-ans">Reveal model answer</button>
+        <div class="feedback-box" id="recall-2-ans" data-register="ste" data-ste-type="feedback">
+          <p>Database rollback cancels only SQL writes and does not undo the external payment charge. A retry sends a duplicate charge unless the application isolates external calls outside the transaction.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Dynamic read-time estimate
+      const main = document.querySelector('main');
+      const words = main ? (main.textContent || '').trim().split(/\s+/).length : 0;
+      const figs = document.querySelectorAll('svg, canvas').length;
+      const rt = document.getElementById('read-time');
+      if (rt) rt.textContent = Math.ceil(words / 180 + 0.75 * figs) + ' min read';
+
+      // Scroll-spy & progress bar
+      const progressFill = document.getElementById('progress-fill');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-bar a'));
+      const sections = tocLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const syncNav = () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        if (progressFill && docH > 0) progressFill.style.width = Math.min(100, (window.scrollY / docH) * 100) + '%';
+        let cur = sections[0] ? sections[0].id : '';
+        for (const s of sections) if (s.getBoundingClientRect().top <= 130) cur = s.id;
+        tocLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+      };
+      window.addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      // POE live echo
+      const predInput = document.getElementById('pred-input');
+      const predEcho = document.getElementById('pred-echo-text');
+      if (predInput && predEcho) {
+        const syncEcho = () => {
+          predEcho.textContent = predInput.value.trim() || 'You skipped the opening prediction.';
+        };
+        predInput.addEventListener('input', syncEcho);
+        syncEcho();
+      }
+
+      // Multiple-choice checkpoints
+      document.querySelectorAll('.checkpoint[data-quiz="mc"]').forEach((box) => {
+        const buttons = Array.from(box.querySelectorAll('button[data-option]'));
+        const fb = box.querySelector('.feedback-box');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            buttons.forEach((b) => b.classList.remove('selected-ok', 'selected-warn'));
+            const ok = btn.getAttribute('data-correct') === 'true';
+            btn.classList.add(ok ? 'selected-ok' : 'selected-warn');
+            if (fb) {
+              fb.innerHTML = '<p>' + (btn.getAttribute('data-feedback') || '') + '</p>';
+              fb.classList.add('visible');
+            }
+          });
+        });
+      });
+
+      // Recall reveal buttons
+      document.querySelectorAll('button[data-reveal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.getAttribute('data-reveal'));
+          if (target) target.classList.toggle('visible');
+        });
+      });
+
+      // Widget 1: Interactive conflict graph explorer
+      let curScenario = 'cycle2';
+      let curOrder = 'last-first';
+      const scenarioBtns = Array.from(document.querySelectorAll('[data-scenario]'));
+      const orderBtns = Array.from(document.querySelectorAll('[data-order]'));
+      const elE1 = document.getElementById('exp-edge-1');
+      const elE2 = document.getElementById('exp-edge-2');
+      const elL1 = document.getElementById('exp-lbl-1');
+      const elL2 = document.getElementById('exp-lbl-2');
+      const elN1B = document.getElementById('exp-n1-box');
+      const elN2B = document.getElementById('exp-n2-box');
+      const elN3B = document.getElementById('exp-n3-box');
+      const elN1T = document.getElementById('exp-n1-t');
+      const elN1S = document.getElementById('exp-n1-s');
+      const elN2T = document.getElementById('exp-n2-t');
+      const elN2S = document.getElementById('exp-n2-s');
+      const elN3T = document.getElementById('exp-n3-t');
+      const elN3S = document.getElementById('exp-n3-s');
+      const outEdges = document.getElementById('exp-edges');
+      const outDanger = document.getElementById('exp-danger');
+      const outAction = document.getElementById('exp-action');
+      const outExplain = document.getElementById('exp-explain');
+
+      const setLbl = (lbl, cx, cy, txt) => {
+        const r = lbl.querySelector('rect');
+        const t = lbl.querySelector('text');
+        const w = Number(r.getAttribute('width')) || 110;
+        r.setAttribute('x', String(cx - w / 2));
+        r.setAttribute('y', String(cy - 12));
+        t.setAttribute('x', String(cx));
+        t.setAttribute('y', String(cy + 5));
+        t.textContent = txt;
+      };
+
+      const renderExplorer = () => {
+        scenarioBtns.forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-scenario') === curScenario));
+        orderBtns.forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-order') === curOrder));
+
+        if (curScenario === 'cycle2') {
+          elN1B.setAttribute('x', '110'); elN1B.setAttribute('width', '132'); elN1B.setAttribute('stroke', 'var(--fb-accent)');
+          elN1T.setAttribute('x', '176'); elN1T.textContent = 'T1 (Alice)';
+          elN1S.setAttribute('x', '176'); elN1S.textContent = 'SIREAD: Bob, Alice';
+
+          elN2B.setAttribute('x', '438'); elN2B.setAttribute('width', '132'); elN2B.setAttribute('stroke', 'var(--fb-warn)');
+          elN2T.setAttribute('x', '504'); elN2T.textContent = 'T2 (Bob)';
+          elN2S.setAttribute('x', '504'); elN2S.textContent = 'Pivot: in & out';
+
+          elN3B.setAttribute('opacity', '0'); elN3T.setAttribute('opacity', '0'); elN3S.setAttribute('opacity', '0');
+          elE1.setAttribute('d', 'M 244 82 C 300 42, 380 42, 434 82');
+          elE1.setAttribute('stroke', 'var(--fb-warn)'); elE1.setAttribute('marker-end', 'url(#f2-arr-warn)'); elE1.setAttribute('opacity', '1');
+          elE2.setAttribute('d', 'M 436 138 C 380 178, 300 178, 246 138');
+          elE2.setAttribute('stroke', 'var(--fb-warn)'); elE2.setAttribute('marker-end', 'url(#f2-arr-warn)'); elE2.setAttribute('opacity', '1');
+          elL1.setAttribute('opacity', '1');
+          setLbl(elL1, 340, 44, 'rw (Bob row)');
+          elL2.setAttribute('opacity', '1');
+          setLbl(elL2, 340, 176, 'rw (Alice row)');
+
+          outEdges.textContent = 'Yes (2 edges: cycle)';
+          outEdges.className = 'readout-val status-warn';
+          outDanger.textContent = 'Active: abort required';
+          outDanger.className = 'readout-val status-warn';
+          outAction.textContent = 'Commit one, abort other (40001)';
+          outExplain.textContent = 'Because T1 and T2 form a mutual cycle, whichever transaction commits second hits the dangerous structure rule regardless of which one tries to commit first.';
+        } else if (curScenario === 'chain3') {
+          const danger = curOrder === 'last-first';
+          elN1B.setAttribute('x', '48'); elN1B.setAttribute('width', '128'); elN1B.setAttribute('stroke', 'var(--fb-accent)');
+          elN1T.setAttribute('x', '112'); elN1T.textContent = 'T1 (Reader)';
+          elN1S.setAttribute('x', '112'); elN1S.textContent = 'outConflict only';
+
+          elN2B.setAttribute('x', '276'); elN2B.setAttribute('width', '128'); elN2B.setAttribute('stroke', danger ? 'var(--fb-warn)' : 'var(--fb-ok)');
+          elN2T.setAttribute('x', '340'); elN2T.textContent = 'T2 (Pivot)';
+          elN2S.setAttribute('x', '340'); elN2S.textContent = 'in & out edges';
+
+          elN3B.setAttribute('x', '504'); elN3B.setAttribute('width', '128'); elN3B.setAttribute('stroke', 'var(--fb-ok)');
+          elN3B.setAttribute('opacity', '1');
+          elN3T.setAttribute('x', '568'); elN3T.textContent = 'T3 (Writer)'; elN3T.setAttribute('opacity', '1');
+          elN3S.setAttribute('x', '568'); elN3S.textContent = danger ? 'commits first' : 'commits last'; elN3S.setAttribute('opacity', '1');
+
+          const c = danger ? 'var(--fb-warn)' : 'var(--fb-ok)';
+          const mk = danger ? 'url(#f2-arr-warn)' : 'url(#f2-arr-ok)';
+          elE1.setAttribute('d', 'M 178 110 L 274 110'); elE1.setAttribute('stroke', c); elE1.setAttribute('marker-end', mk); elE1.setAttribute('opacity', '1');
+          elE2.setAttribute('d', 'M 406 110 L 502 110'); elE2.setAttribute('stroke', c); elE2.setAttribute('marker-end', mk); elE2.setAttribute('opacity', '1');
+          elL1.setAttribute('opacity', '1');
+          setLbl(elL1, 226, 82, 'rw (row X)');
+          elL2.setAttribute('opacity', '1');
+          setLbl(elL2, 454, 82, 'rw (row Y)');
+
+          outEdges.textContent = 'Yes (2 consecutive edges)';
+          outEdges.className = danger ? 'readout-val status-warn' : 'readout-val status-ok';
+          if (danger) {
+            outDanger.textContent = 'Active: T3 committed first';
+            outDanger.className = 'readout-val status-warn';
+            outAction.textContent = 'Abort T2 or T1 (40001)';
+            outExplain.textContent = 'T3 committed while T1 and T2 stayed open. PostgreSQL cannot prove no return edge exists, so it treats pivot T2 as a dangerous structure and aborts one transaction.';
+          } else {
+            outDanger.textContent = 'Safe: T1 committed first';
+            outDanger.className = 'readout-val status-ok';
+            outAction.textContent = 'All three commit safely';
+            outExplain.textContent = 'When T1 commits before T2 and T3 with no incoming conflict edge, the schedule serializes cleanly in order T1 -> T2 -> T3 with zero aborts.';
+          }
+        } else {
+          elN1B.setAttribute('x', '110'); elN1B.setAttribute('width', '132'); elN1B.setAttribute('stroke', 'var(--fb-accent)');
+          elN1T.setAttribute('x', '176'); elN1T.textContent = 'T1 (Reader)';
+          elN1S.setAttribute('x', '176'); elN1S.textContent = 'outConflict only';
+
+          elN2B.setAttribute('x', '438'); elN2B.setAttribute('width', '132'); elN2B.setAttribute('stroke', 'var(--fb-ok)');
+          elN2T.setAttribute('x', '504'); elN2T.textContent = 'T2 (Writer)';
+          elN2S.setAttribute('x', '504'); elN2S.textContent = 'inConflict only';
+
+          elN3B.setAttribute('opacity', '0'); elN3T.setAttribute('opacity', '0'); elN3S.setAttribute('opacity', '0');
+          elE1.setAttribute('d', 'M 244 110 L 434 110');
+          elE1.setAttribute('stroke', 'var(--fb-ok)'); elE1.setAttribute('marker-end', 'url(#f2-arr-ok)'); elE1.setAttribute('opacity', '1');
+          elE2.setAttribute('opacity', '0');
+          elL1.setAttribute('opacity', '1');
+          setLbl(elL1, 340, 82, 'single rw edge');
+          elL2.setAttribute('opacity', '0');
+
+          outEdges.textContent = 'No (only 1 rw edge)';
+          outEdges.className = 'readout-val status-ok';
+          outDanger.textContent = 'None: no pivot exists';
+          outDanger.className = 'readout-val status-ok';
+          outAction.textContent = 'Both commit safely';
+          outExplain.textContent = 'A single rw edge cannot form a cycle. PostgreSQL allows both T1 and T2 to commit immediately because the serial order T1 -> T2 matches the outcome.';
+        }
+      };
+
+      scenarioBtns.forEach((b) => b.addEventListener('click', () => {
+        curScenario = b.getAttribute('data-scenario');
+        renderExplorer();
+      }));
+      orderBtns.forEach((b) => b.addEventListener('click', () => {
+        curOrder = b.getAttribute('data-order');
+        renderExplorer();
+      }));
+      renderExplorer();
+
+      // Widget 2: Step-by-step PostgreSQL SSI timeline stepper (boots at Step 1)
+      const steps = [
+        {
+          x: 120,
+          sql: 'T1: BEGIN ISOLATION LEVEL SERIALIZABLE',
+          locks: 'None yet',
+          flags: 'T1: clear · T2: not started',
+          note: 'Step 1: Transaction T1 starts under SERIALIZABLE isolation and takes snapshot S1 showing both Alice and Bob active. No SIREAD locks exist yet.'
+        },
+        {
+          x: 215,
+          sql: 'T1: SELECT count(*) FROM on_call ... (sees 2)',
+          locks: 'T1 holds SIReadLock on Alice & Bob rows',
+          flags: 'T1: clear · T2: not started',
+          note: 'Step 2: T1 scans the shift rows. PostgreSQL records non-blocking SIREAD locks for T1 on Alice and Bob without pausing any other transaction.'
+        },
+        {
+          x: 310,
+          sql: 'T2: BEGIN; SELECT count(*) ... (sees 2)',
+          locks: 'T1 & T2 both hold SIReadLock on Alice & Bob',
+          flags: 'T1: clear · T2: clear',
+          note: 'Step 3: T2 starts on the same snapshot S1 and reads the active count. Both transactions share non-blocking SIREAD locks on the same two rows.'
+        },
+        {
+          x: 405,
+          sql: 'T1: UPDATE on_call SET active=false WHERE doctor=Alice',
+          locks: 'SIReadLocks stay active (non-blocking)',
+          flags: 'Edge T2 -rw→ T1 (T2 out, T1 in)',
+          note: 'Step 4: T1 updates Alice. PostgreSQL checks SIREAD locks on the Alice row, sees T2 read it earlier, and records rw edge T2 -rw→ T1.'
+        },
+        {
+          x: 500,
+          sql: 'T2: UPDATE on_call SET active=false WHERE doctor=Bob',
+          locks: 'SIReadLocks stay active (non-blocking)',
+          flags: 'Cycle T1 -rw→ T2 -rw→ T1 (both in & out)',
+          note: 'Step 5: T2 updates Bob. PostgreSQL sees T1 holds a SIREAD lock on Bob and records T1 -rw→ T2. Both transactions now have inConflict and outConflict.'
+        },
+        {
+          x: 595,
+          sql: 'T1: COMMIT (ok) · T2: COMMIT → ERROR 40001',
+          locks: 'Cleared after T2 rolls back',
+          flags: 'Dangerous structure detected on T2',
+          note: 'Step 6: T1 commits first. When T2 tries to commit, PostgreSQL detects the dangerous structure around T2 and aborts T2 with SQLSTATE 40001. Alice stays off duty and Bob stays on call.'
+        }
+      ];
+
+      let curStep = 0;
+      const btnPrev = document.getElementById('step-prev');
+      const btnNext = document.getElementById('step-next');
+      const btnReset = document.getElementById('step-reset');
+      const stepMarkerRect = document.getElementById('step-marker-rect');
+      const stepMarkerText = document.getElementById('step-marker-text');
+      const stepTableBody = document.getElementById('step-table-body');
+      const stepExplanation = document.getElementById('step-explanation');
+
+      const renderStep = () => {
+        const s = steps[curStep];
+        stepMarkerRect.setAttribute('x', String(s.x - 34));
+        stepMarkerText.setAttribute('x', String(s.x));
+        stepMarkerText.textContent = 'Step ' + (curStep + 1);
+        stepTableBody.innerHTML =
+          '<tr><td><strong>' + (curStep + 1) + ' of ' + steps.length + '</strong></td>' +
+          '<td><code>' + s.sql + '</code></td>' +
+          '<td>' + s.locks + '</td>' +
+          '<td>' + s.flags + '</td></tr>';
+        stepExplanation.textContent = s.note;
+        btnPrev.disabled = curStep === 0;
+        btnNext.disabled = curStep === steps.length - 1;
+      };
+
+      btnPrev.addEventListener('click', () => { if (curStep > 0) { curStep--; renderStep(); } });
+      btnNext.addEventListener('click', () => { if (curStep < steps.length - 1) { curStep++; renderStep(); } });
+      btnReset.addEventListener('click', () => { curStep = 0; renderStep(); });
+      renderStep();
+    })();
+  </script>
+</body>
+</html>
