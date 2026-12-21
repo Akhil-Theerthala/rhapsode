@@ -2,27 +2,46 @@
 
 Parable keeps lesson generation and refinement with the author model. Reviewers inspect the current candidate and return evidence. The author model resolves findings and builds the next version.
 
-## Modes
+## Review strategies
 
-| Mode | When to use | Reviewer setup |
+| Review strategy | When to use | Reviewer setup |
 |---|---|---|
-| `self-critique` | No reviewer model is named, or the host cannot select another model | The author model runs the review in a fresh context when available. Record the context limit when unavailable. |
+| `self-critique` | The user asks for self-review, or agrees to it as a fallback when the host cannot select another model | The author model runs the review in a fresh context when available. Record the context limit when unavailable. |
 | `advisor` | The user names one reviewer model | One fresh reviewer uses the named model. The model must differ from the author model. |
-| `council` | The user names at least two reviewer models | Each named model runs in its own fresh reviewer. Gather reviews independently before reading any of them. |
+| `council` | The user names reviewer models, or the effort expects a council | Each named model runs in its own fresh reviewer. Gather reviews independently before reading any of them. |
+
+Effort sets the expected council size in [effort.md](effort.md). User-named reviewer models or review strategy override the default. If no reviewer model is named, ask once for model identifiers or use defaults configured on the host. If the host cannot provide the required council or held-out confirmer, disclose the limit and get the user's agreement before using a weaker setup. Label the result provisional.
 
 Use exact model identifiers that the host accepts. Ask for missing model identifiers instead of guessing. If a council reviewer fails or is unavailable, record the failure. Continue with at least two completed reviewers only when the user agrees. Do not replace a named reviewer with the author model silently.
+
+## Plan reviews
+
+Run plan reviews before generating the first version. The effort sets the stages:
+
+1. **Scope and assessment coverage.** Check the selected concepts, exclusions, assessment evidence, and deferred list.
+2. **Prerequisites and misconceptions.** Check the prerequisite order, assumed background, and likely misconceptions.
+3. **Model and boundaries.** Check the reference model, assumptions, invariants, and boundary cases.
+4. **Explanation and practice.** Check the explanation sequence, worked examples, visuals, practice, and transfer.
+
+`low` runs stage 1. `medium` runs stages 1 and 2. `high` runs stages 1 to 4. `ultra` repeats stages 1 to 4 until every stage passes.
+
+Give each plan reviewer the lesson plan, the original request, the supplied sources, the agreed scope and deferred list, and the effort's pass gate. Do not give them author reasoning or later scores. Ask for findings only, with a stable ID, severity, stage, location, evidence, learner consequence, and required change. A stage passes when no Blocker or Major finding remains. Fix accepted findings and rerun a failing stage before generation. Keep plan-review reports in `critiques/` and their outcomes in the iteration log. Lesson reviewers never see plan-review reports.
+
+If a stage still has a Blocker or Major finding at the user or host limit, record the finding and stop for user direction.
 
 ## Reviewer brief
 
 Give every reviewer the same frozen candidate and the same package:
 
 - The original lesson request and learner context.
+- The effort, depth, agreed scope, deferred concepts, and pass gate.
 - Supplied source files or paths.
 - The candidate lesson path or URL, with open or build instructions when needed.
 - The rubric in `references/rubric.md`.
 - The instruction: "Review only. Do not edit the lesson or any project file."
+- For an ultra novice-reader reviewer, the instruction to read with literacy and arithmetic only and flag every unexplained term, symbol, or step.
 
-Do not include the author's lesson plan, self-assessment, verification notes, prior scores, or other reviewer reports. The reviewer builds a private reference map from the request and sources, as the rubric directs.
+Do not include the author's lesson plan, self-assessment, verification notes, plan-review reports, prior scores, or other reviewer reports. The reviewer builds a private reference map from the request and sources, as the rubric directs.
 
 Ask each reviewer to follow these steps:
 
@@ -59,11 +78,9 @@ For a single reviewer, use the reported dimension scores.
 
 For a council, keep every reviewer score. Compute the mean and minimum across reviewers for each dimension. Compute the run mean from all dimension scores across all reviewers. Record each dimension where reviewers differ by two or more points.
 
-Use the default pass gate unless the user overrides it:
+Use the pass gate for the run's effort in [effort.md](effort.md) unless the user overrides it. Every gate keeps the universal rules: no unresolved hard fault, no missing essential capability, and dimensions A, B, D, and I at least 4. For `ultra`, judge each reviewer's total separately, require every dimension at least 4 and D = 5, and require the zero-background novice-reader check.
 
-- No unresolved hard fault.
-- Every dimension scores at least 3. For a council, use the lowest reviewer score for each dimension.
-- The mean is at least 4.0 out of 5.
+When an `ultra` candidate passes the loop gate, freeze it and run a fresh confirmation council in new contexts. Include at least one held-out confirmer that was never used in the loop. Every confirmation reviewer must score at least 48 out of 50, every dimension at least 4, and D = 5. The novice reader reports zero Blocker or Major findings. Any edit to the candidate resets confirmation.
 
 ## Adjudicate findings
 
@@ -82,7 +99,7 @@ Send the author model one refinement brief instead of the raw reviewer reports. 
 - The current version path.
 - Each confirmed hard fault and accepted finding, deduplicated across reviewers. Give its ID, severity, dimension, location, evidence, learner consequence, required change, and the reviewers that reported it.
 - Each rejected finding only when it protects verified content or agreed scope. Give the dismissing evidence.
-- Verified scope and content that must stay unchanged.
+- Verified scope, deferred concepts, and content that must stay unchanged.
 
 Leave raw scores, reviewer preferences, deferred polish, and duplicate reports in `critiques/` and the iteration log.
 
@@ -93,28 +110,30 @@ The author model receives the current version, the refinement brief, and the rub
 1. Read the current lesson and confirm the cause of each accepted finding.
 2. Fix the underlying concept, model, explanation, display, or interaction. Check related places for the same defect instead of patching only the quoted clause.
 3. Update the lesson plan, concept and symbol ledger, and claim records when a fact, symbol, or computed claim changes. Regenerate exports and displayed values from the model.
-4. Preserve verified content and the agreed scope. Expand scope only when an accepted finding requires it, and record the reason.
+4. Preserve verified content, the agreed scope, and the deferred list. Expand scope only when an accepted finding requires it, such as a missing essential capability, and record the reason.
 5. Rerun the Rhapsode verification gates for affected work and for the assembled lesson. A failed Rhapsode gate blocks the next critique until the author fixes it.
 6. Save the complete next version without overwriting earlier versions.
 7. Return a change record that links each change to its finding ID. Parable adds the change record and any triage reasons to the iteration log.
+
+Respect the effort's refinement budget. Stop at the first pass unless the effort requires ultra confirmation. Apply the effort's plateau stop when it applies.
 
 If a refinement cannot pass Rhapsode verification, restore the previous verified version and record the failed attempt. Do not send an unverified lesson to a reviewer.
 
 ## Stop and select the final version
 
-Check the gate after every critique, including the final critique after the refinement budget.
+Check the gate after every critique, including the final critique after the refinement budget. Apply the effort's plateau stop and ultra confirmation rules from [effort.md](effort.md).
 
-- Stop immediately when a version passes the gate. Select that version.
-- If the budget ends without a pass, select from complete versions that passed Rhapsode verification. Prefer fewer unresolved hard faults, then a higher lowest dimension score, then a higher mean, then the later version.
+- Stop immediately when a version passes the gate, except that `ultra` waits for confirmation on the frozen candidate.
+- If the budget ends without a pass, select from complete versions that passed Rhapsode verification. Prefer fewer unresolved hard faults, then a higher lowest dimension score, then a higher mean, then the later version. For `ultra`, also apply the confirmation result when available.
 - State clearly that the threshold was not met. List the remaining hard faults, low-scoring dimensions, and deferred findings.
 
 ## Final report
 
-Complete `assets/iteration-log.md` and report in chat:
+Complete `.parable/<slug>/iteration-log.md` from `assets/iteration-log.md`, write `.parable/<slug>/checkpoint.md` from `assets/checkpoint.md`, and report in chat:
 
 - The selected lesson path and whether the gate passed.
-- The mode, author model, reviewer models, and rounds used.
+- The effort, depth, review strategy, author model, reviewer models, plan-review results, and rounds used.
 - The score history and hard faults across rounds.
-- Accepted changes, rejected findings, and remaining gaps.
+- Accepted changes, rejected findings, deferred concepts, and remaining gaps.
 - Rhapsode verification evidence.
-- Limits such as self-critique bias, same-context review, a reduced council, or checks that could not run.
+- Limits such as self-critique bias, same-context review, a reduced council, provisional fallback, or checks that could not run.

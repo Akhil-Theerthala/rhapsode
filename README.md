@@ -27,13 +27,33 @@ A single draft can still miss a real defect. Parable adds scored critique and co
 
 **Parable** runs the iterative pass:
 
-- Generates one Rhapsode lesson, then critiques it against ten dimensions.
-- Supports three review modes: self-critique, one advisor model, or a council of models.
-- Refines the lesson for up to three rounds by default, stopping early when it passes.
-- Passes a lesson when no hard fault remains, every dimension scores at least 3, and the mean is at least 4.0 out of 5.
+- Generates one Rhapsode lesson at `low`, `medium`, `high`, or `ultra` effort, then critiques it against ten dimensions.
+- `low` builds an exam checkpoint from assessed essentials. `medium` is the default understanding pass. `high` builds a mastery pass in 5 to 10 iterations. `ultra` builds from zero background to expert with a 48 out of 50 confirmation gate.
+- Supports three review strategies: self-critique, one advisor model, or a council of models.
+- Refines the lesson within the effort's budget and pass gate, stopping early when it passes.
+- Writes a checkpoint so the learner can continue later at higher effort or depth.
 - Keeps every version, reviewer report, and change decision in an iteration log.
 
+Full effort definitions are in [`skills/parable/references/effort.md`](skills/parable/references/effort.md).
+
 Both skills are designed for computer science, machine learning, statistics, systems, and adjacent technical fields.
+
+## Dependencies
+
+Rhapsode routes writing and presentation work to installed skills. The default HTML lesson path needs `clear-guide-writing`, `frontend-design`, `diagram-design`, and `anatomy`.
+
+| Skill | Used for | Source |
+|---|---|---|
+| `clear-guide-writing` | Writing rules, strict blocks, and prose linter for every lesson | Bundled in `skills/clear-guide-writing/` |
+| `frontend-design` | HTML layout, typography, interaction states, and visual identity | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `diagram-design` | Explanatory diagrams, charts, state machines, and concept maps | [`cathrynlavery/diagram-design`](https://github.com/cathrynlavery/diagram-design) |
+| `anatomy` | Physical or mechanical interactive models | [`wheresryan22/anatomy`](https://github.com/wheresryan22/anatomy) |
+| `canvas-design` | Posters, static art, and printable handouts | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `pdf` | PDF output and manipulation | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `docx` | Word document output | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `pptx` | Slide-deck output | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `xlsx` | Spreadsheet output | [`anthropics/skills`](https://github.com/anthropics/skills) |
+| `web-artifacts-builder` | Complex React or Tailwind HTML lessons | [`anthropics/skills`](https://github.com/anthropics/skills) |
 
 ## Install
 
@@ -47,13 +67,35 @@ This installs both skills to `~/.agents/skills/rhapsode` and `~/.agents/skills/p
 ./install.sh /path/to/skills
 ```
 
+To install both skills and every dependency skill in the table:
+
+```sh
+./install.sh --with-dependencies
+```
+
+To install only the dependency skills:
+
+```sh
+./install.sh --dependencies-only
+```
+
+Dependency installation copies missing skills into the same skills directory and skips skills already present in common agent skill folders. The installer uses `git` to fetch public dependencies.
+
 You can also use the skills CLI:
 
 ```sh
 npx skills add Akhil-Theerthala/rhapsode
 ```
 
-To install one skill, add `--skill rhapsode` or `--skill parable`.
+To install one skill, add `--skill rhapsode`, `--skill parable`, or `--skill clear-guide-writing`. The repository bundles `clear-guide-writing` as a dependency.
+
+To install the public dependency skills manually with the skills CLI:
+
+```sh
+npx skills add anthropics/skills --skill frontend-design --skill canvas-design --skill pdf --skill docx --skill pptx --skill xlsx --skill web-artifacts-builder
+npx skills add cathrynlavery/diagram-design --skill diagram-design
+npx skills add wheresryan22/anatomy --skill anatomy
+```
 
 The installed skills contain each `SKILL.md`, its references, and its templates. The development record stays out of the installed copies.
 
@@ -71,7 +113,17 @@ For the iterative review loop, name Parable and any reviewer models:
 
 > Use Parable with a council of `<model-a>` and `<model-b>`. Keep iterating until the lesson passes the rubric gate.
 
-If you name no model, Parable uses self-critique. Name one model for advisor mode, or two or more models for council mode.
+Name an effort to override the default `medium`:
+
+> Use Parable at low effort to turn these notes into an exam checkpoint for next week.
+
+> Use Parable at ultra effort to teach this topic from zero background.
+
+If you name no model, Parable asks once for reviewer models or uses host defaults. Name one model for the advisor strategy, or two or more models for a council. If the host cannot provide the effort's council, Parable discloses the limit and asks before using a weaker setup.
+
+To continue a finished lesson later:
+
+> Continue this lesson at medium effort.
 
 ## Workspace layout
 
@@ -79,4 +131,4 @@ Both skills keep working files out of visible folders. Rhapsode stores plans, mo
 
 ## Repository
 
-The production skills live in [`skills/rhapsode/`](skills/rhapsode/SKILL.md) and [`skills/parable/`](skills/parable/SKILL.md). The development record is in [`development/`](development/README.md).
+The production skills live in [`skills/rhapsode/`](skills/rhapsode/SKILL.md) and [`skills/parable/`](skills/parable/SKILL.md). The bundled writing dependency lives in [`skills/clear-guide-writing/`](skills/clear-guide-writing/SKILL.md). The development record is in [`development/`](development/README.md).

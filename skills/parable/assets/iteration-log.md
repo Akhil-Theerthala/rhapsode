@@ -4,13 +4,24 @@
 
 - **Request:** {{Topic, learner, purpose, and delivery format}}
 - **Sources:** {{Source files or materials}}
+- **Effort:** {{low, medium, high, or ultra}}
+- **Depth:** {{Rhapsode depth}}
+- **Review strategy:** {{self-critique, advisor, or council}}
 - **Author model:** {{Model identifier}}
-- **Mode:** {{self-critique, advisor, or council}}
-- **Reviewer models:** {{Exact model identifiers, or the author model for self-critique}}
-- **Round budget:** {{Default: 3 refinement rounds}}
-- **Quality gate:** {{Default: no unresolved hard fault, every dimension at least 3, mean at least 4.0 out of 5}}
+- **Reviewer models:** {{Exact model identifiers, the novice reader and held-out confirmer for ultra, or the author model for self-critique}}
+- **Research allowance:** {{Source cap or question-driven research rule from effort.md}}
+- **Plan reviews:** {{Stages run and result}}
+- **Round budget:** {{Refinement budget from effort.md or user override}}
+- **Quality gate:** {{Gate from effort.md or user override}}
+- **Checkpoint:** {{Path to .parable/<slug>/checkpoint.md}}
 - **Run folder:** {{Path to hidden .parable/<slug>/ folder that holds versions, critiques, and the final selection}}
 - **Rhapsode working files:** {{Path to hidden .rhapsode/<slug>/ folder for plans, models, exports, and verification}}
+
+## Plan reviews
+
+| Stage | Reviewers | Blockers or majors | Resolution | Result |
+|---|---|---|---|---|
+| {{Stage}} | {{Models}} | {{Finding IDs}} | {{What changed}} | {{Pass or fail}} |
 
 ## Version history
 
@@ -38,8 +49,10 @@
 ## Final decision
 
 - **Selected version:** {{Path in lessons/ or requested path}}
-- **Status:** {{Gate passed, or threshold not met}}
-- **Reason:** {{Gate result or best-version ranking}}
+- **Status:** {{Gate passed, confirmed, or threshold not met}}
+- **Reason:** {{Gate result, confirmation result, or best-version ranking}}
 - **Remaining findings:** {{List}}
+- **Deferred concepts:** {{Ledger IDs and names}}
+- **Next recommended task:** {{Next topic, effort, or depth}}
 - **Verification evidence:** {{Model, claim, prose, and browser checks}}
-- **Limitations:** {{Self-critique bias, same context, missing reviewer, or missed browser check}}
+- **Limitations:** {{Self-critique bias, same context, missing reviewer, provisional fallback, or missed browser check}}

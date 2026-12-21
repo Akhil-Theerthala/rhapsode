@@ -2,15 +2,177 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")" && pwd)"
-root="${1:-${HOME}/.agents/skills}"
+root="${HOME}/.agents/skills"
+with_deps=0
+deps_only=0
+root_set=0
 
-for skill in rhapsode parable; do
-  src="$repo/skills/$skill"
-  target="$root/$skill"
+usage() {
+  cat <<'EOF'
+Usage: ./install.sh [options] [skills-directory]
+
+Install Rhapsode and Parable skills.
+
+Options:
+  --with-dependencies  Also install all dependency skills
+  --dependencies-only  Install dependency skills only
+  -h, --help           Show this help
+
+The default skills directory is ~/.agents/skills.
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --with-dependencies|--with-deps) with_deps=1 ;;
+    --dependencies-only|--deps-only) deps_only=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*)
+      printf 'Unknown option: %s\n' "$arg" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      if [ "$root_set" -eq 1 ]; then
+        printf 'Only one skills directory may be given.\n' >&2
+        exit 2
+      fi
+      root="$arg"
+      root_set=1
+      ;;
+  esac
+done
+
+if [ "$with_deps" -eq 1 ] && [ "$deps_only" -eq 1 ]; then
+  printf 'Use --with-dependencies or --dependencies-only, not both.\n' >&2
+  exit 2
+fi
+
+mkdir -p "$root"
+
+tmp=""
+cleanup() {
+  if [ -n "$tmp" ]; then
+    rm -rf "$tmp"
+  fi
+}
+trap cleanup EXIT
+
+install_skill_dir() {
+  local name="$1"
+  local src="$2"
+  local target="$root/$name"
   rm -rf "$target"
   mkdir -p "$target"
-  cp "$src/SKILL.md" "$target/SKILL.md"
-  cp -R "$src/references" "$target/references"
-  cp -R "$src/assets" "$target/assets"
-  printf 'Installed %s to %s\n' "$skill" "$target"
-done
+  cp -R "$src/." "$target/"
+  rm -rf "$target/.git"
+  printf 'Installed %s to %s\n' "$name" "$target"
+}
+
+candidate_roots=(
+  "$HOME/.agents/skills"
+  "$HOME/.config/opencode/skills"
+  "$HOME/.claude/skills"
+  "$HOME/.codex/skills"
+  "$HOME/.gemini/antigravity/skills"
+  "$HOME/.minimax/skills"
+)
+
+existing_dependency() {
+  local name="$1"
+  local base
+  if [ -f "$root/$name/SKILL.md" ]; then
+    printf '%s\n' "$root/$name"
+    return 0
+  fi
+  for base in "${candidate_roots[@]}"; do
+    if [ "$base" = "$root" ]; then
+      continue
+    fi
+    if [ -f "$base/$name/SKILL.md" ]; then
+      printf '%s\n' "$base/$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+copy_dependency() {
+  local name="$1"
+  local src="$2"
+  local existing
+  if existing="$(existing_dependency "$name")"; then
+    printf 'Dependency %s already present at %s\n' "$name" "$existing"
+    return 0
+  fi
+  install_skill_dir "$name" "$src"
+}
+
+ensure_tmp() {
+  if [ -z "$tmp" ]; then
+    tmp="$(mktemp -d)"
+  fi
+}
+
+clone_repo() {
+  if ! command -v git >/dev/null 2>&1; then
+    printf 'git is required to install dependency skills.\n' >&2
+    exit 1
+  fi
+  git clone --depth 1 -q "$1" "$2"
+}
+
+install_core() {
+  local skill
+  for skill in rhapsode parable; do
+    install_skill_dir "$skill" "$repo/skills/$skill"
+  done
+}
+
+install_dependencies() {
+  local anthropic_skills
+  local name
+  local loc
+  local need_anthropic
+
+  copy_dependency "clear-guide-writing" "$repo/skills/clear-guide-writing"
+
+  anthropic_skills=(frontend-design canvas-design pdf docx pptx xlsx web-artifacts-builder)
+  need_anthropic=0
+  for name in "${anthropic_skills[@]}"; do
+    if ! existing_dependency "$name" >/dev/null; then
+      need_anthropic=1
+    fi
+  done
+  if [ "$need_anthropic" -eq 1 ]; then
+    ensure_tmp
+    clone_repo "https://github.com/anthropics/skills.git" "$tmp/anthropics"
+    for name in "${anthropic_skills[@]}"; do
+      copy_dependency "$name" "$tmp/anthropics/skills/$name"
+    done
+  fi
+
+  if loc="$(existing_dependency "diagram-design")"; then
+    printf 'Dependency diagram-design already present at %s\n' "$loc"
+  else
+    ensure_tmp
+    clone_repo "https://github.com/cathrynlavery/diagram-design.git" "$tmp/diagram-design"
+    copy_dependency "diagram-design" "$tmp/diagram-design/skills/diagram-design"
+  fi
+
+  if loc="$(existing_dependency "anatomy")"; then
+    printf 'Dependency anatomy already present at %s\n' "$loc"
+  else
+    ensure_tmp
+    clone_repo "https://github.com/wheresryan22/anatomy.git" "$tmp/anatomy"
+    copy_dependency "anatomy" "$tmp/anatomy"
+  fi
+}
+
+if [ "$deps_only" -eq 0 ]; then
+  install_core
+fi
+
+if [ "$with_deps" -eq 1 ] || [ "$deps_only" -eq 1 ]; then
+  install_dependencies
+fi
