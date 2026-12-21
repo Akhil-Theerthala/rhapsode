@@ -30,8 +30,8 @@ Ask each reviewer to follow these steps:
 2. Build the private reference map described in the rubric.
 3. Test claims, calculations, controls, and states where access permits. Use a real browser when available. Record any check that could not run.
 4. Score each dimension A through J from 0 to 5 in whole numbers.
-5. Record hard faults separately from numeric scores.
-6. Report findings with severity, dimension, location, evidence, learner consequence, and required change.
+5. Record hard faults separately from numeric scores. Give each hard fault a finding ID and repeat that ID in the Hard faults line.
+6. Report findings with a stable ID, severity, dimension, location, evidence, learner consequence, and required change.
 7. Report the lesson's strongest qualities and any generalizable improvement.
 
 Use this report shape:
@@ -43,13 +43,15 @@ Scores: A=__ B=__ C=__ D=__ E=__ F=__ G=__ H=__ I=__ J=__
 Total: __/50
 Mean: __/5
 Minimum dimension: __
-Hard faults: none | <list>
+Hard faults: none | <finding IDs>
 Findings:
-- [Blocker|Major|Minor|Polish] Dimension X, location, evidence, consequence, required change
+- [F1] [Blocker|Major|Minor|Polish] Dimension X, location, evidence, consequence, required change
 Strengths:
 Checks completed:
 Checks not completed:
 ```
+
+Give each finding's full evidence once in Findings. Use the same IDs in the Hard faults line.
 
 ## Score aggregation and gate
 
@@ -73,9 +75,20 @@ For every other finding, record one decision: accepted, rejected, or deferred.
 - Reject a preference-only or factually wrong finding with evidence.
 - Defer low-severity polish when it does not affect the gate. List deferred items in the final report.
 
+## Refinement brief
+
+Send the author model one refinement brief instead of the raw reviewer reports. Include:
+
+- The current version path.
+- Each confirmed hard fault and accepted finding, deduplicated across reviewers. Give its ID, severity, dimension, location, evidence, learner consequence, required change, and the reviewers that reported it.
+- Each rejected finding only when it protects verified content or agreed scope. Give the dismissing evidence.
+- Verified scope and content that must stay unchanged.
+
+Leave raw scores, reviewer preferences, deferred polish, and duplicate reports in `critiques/` and the iteration log.
+
 ## Refine the lesson
 
-The author model receives the current version, the combined review, the rubric, and the iteration log.
+The author model receives the current version, the refinement brief, and the rubric.
 
 1. Read the current lesson and confirm the cause of each accepted finding.
 2. Fix the underlying concept, model, explanation, display, or interaction. Check related places for the same defect instead of patching only the quoted clause.
@@ -83,7 +96,7 @@ The author model receives the current version, the combined review, the rubric, 
 4. Preserve verified content and the agreed scope. Expand scope only when an accepted finding requires it, and record the reason.
 5. Rerun the Rhapsode verification gates for affected work and for the assembled lesson. A failed Rhapsode gate blocks the next critique until the author fixes it.
 6. Save the complete next version without overwriting earlier versions.
-7. Record each change against its finding, and each rejection or deferral with a short reason.
+7. Return a change record that links each change to its finding ID. Parable adds the change record and any triage reasons to the iteration log.
 
 If a refinement cannot pass Rhapsode verification, restore the previous verified version and record the failed attempt. Do not send an unverified lesson to a reviewer.
 

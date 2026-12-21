@@ -10,6 +10,7 @@ The production skills are Rhapsode and Parable at `skills/rhapsode/` and `skills
 - `research/`: foundational research and critique-resolution notes.
 - `studio/`: generated lessons and source packets from the evaluation rounds.
 - `scripts/`: historical validation, packaging, and lesson-evolution tools.
+- `next-step-plan.md`: development plan for the concept research agent.
 - `decisions.tsv`: append-only decision log.
 - `artifacts/`: stray screenshots saved during review.
 

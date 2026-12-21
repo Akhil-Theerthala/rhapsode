@@ -73,6 +73,10 @@ For the iterative review loop, name Parable and any reviewer models:
 
 If you name no model, Parable uses self-critique. Name one model for advisor mode, or two or more models for council mode.
 
+## Workspace layout
+
+Both skills keep working files out of visible folders. Rhapsode stores plans, models, exports, drafts, and verification files in `.rhapsode/<slug>/`. Parable stores versions, reviews, and the iteration log in `.parable/<slug>/`. The only visible output folder is `lessons/`, which holds final lessons unless the user names another path.
+
 ## Repository
 
 The production skills live in [`skills/rhapsode/`](skills/rhapsode/SKILL.md) and [`skills/parable/`](skills/parable/SKILL.md). The development record is in [`development/`](development/README.md).

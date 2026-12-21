@@ -15,6 +15,12 @@ For a new lesson, follow all six stages. For an edit, inspect the existing lesso
 
 This skill owns the lesson plan, concept and symbol ledger, explanation, practice, and accuracy. It does not own visual design. Route presentation work through [Design routing](references/design-routing.md) and follow the installed skills it names.
 
+## Workspace layout
+
+Store working files in `.rhapsode/<slug>/`. Use the work folder a caller names, such as Parable's `.rhapsode/<slug>/v<N>/`. Choose a new suffix when the folder already exists. This folder holds the lesson plan, reference model, exports, draft lesson, build files, and verification evidence.
+
+Write the completed lesson to `lessons/<slug>.<ext>`, or to the file the user names. Keep every other file inside `.rhapsode/`. Do not create other visible files or folders in the workspace.
+
 ## 1. Audit the material and set the scope
 
 Read all supplied material. Inventory what it teaches, assumes, mentions without explaining, contradicts, or leaves unresolved. Length or vocabulary does not establish the depth it supplies.
@@ -25,7 +31,7 @@ Establish the learner's starting point and intended use. When depth is unstated,
 
 ## 2. Build the concept and symbol ledger
 
-Start the ledger in [the lesson plan](assets/lesson-plan.md). Give each domain concept and symbol one row: source status, domain and units, role and links, and boundary or misconception. Include prerequisites the sources assume or omit. Leave the worked case and first section for Stage 3.
+Copy [the lesson plan template](assets/lesson-plan.md) to `.rhapsode/<slug>/lesson-plan.md` and start the ledger there. Give each domain concept and symbol one row: source status, domain and units, role and links, and boundary or misconception. Include prerequisites the sources assume or omit. Leave the worked case and first section for Stage 3.
 
 Use one name and one symbol per quantity. Read [Pedagogy](references/pedagogy.md) for the grounding pattern. A concept that cannot be grounded in scope stays out of the lesson or appears only as an explicit boundary.
 
@@ -55,7 +61,7 @@ Before planning questions, apply [Assessment](references/assessment.md). Derive 
 
 ## 5. Write the plan and direct the build
 
-Complete [the lesson plan](assets/lesson-plan.md). Route presentation work with [Design routing](references/design-routing.md), loading the needed skills sequentially. Give each skill the part of the plan it owns instead of designing its output here. For an HTML lesson, load `frontend-design` for page identity and interaction states, then `diagram-design` or `anatomy` for explanatory visuals. For another format, use the matching installed skill.
+Complete `.rhapsode/<slug>/lesson-plan.md`. Route presentation work with [Design routing](references/design-routing.md), loading the needed skills sequentially. Give each skill the part of the plan it owns instead of designing its output here. For an HTML lesson, load `frontend-design` for page identity and interaction states, then `diagram-design` or `anatomy` for explanatory visuals. For another format, use the matching installed skill.
 
 Inject verified model exports into the built page. For continuous widgets, inline the shared model script and use its state for visible text, controls, live-region messages, and accessible descriptions. Bind each exported claim to the factual clause that expresses it in prose, captions, feedback, and accessible text. Keep motivation, transitions, and intuition handwritten. Apply claim clauses after design labels are settled. Regenerate and reverify affected clauses whenever labels or explanations change. Keep a useful static state and native disclosures for essential content when scripts are unavailable.
 
@@ -68,3 +74,5 @@ Apply [Verification](references/verification.md) after the build. Run its model 
 For audits, record each failure and its effect on the learner. In the delivery note, report the depth, skills used, verification evidence, and any check you could not complete.
 
 **Done when:** The model, explanatory text, interactions, and rendered display agree. Coverage, type, boundary, and browser checks pass. A failed gate blocks completion.
+
+After every gate passes, write the completed lesson to `lessons/<slug>.<ext>` unless the user names another path. Keep drafts and verification evidence in `.rhapsode/<slug>/`.

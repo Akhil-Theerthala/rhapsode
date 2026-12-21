@@ -9,7 +9,8 @@
 - **Reviewer models:** {{Exact model identifiers, or the author model for self-critique}}
 - **Round budget:** {{Default: 3 refinement rounds}}
 - **Quality gate:** {{Default: no unresolved hard fault, every dimension at least 3, mean at least 4.0 out of 5}}
-- **Run folder:** {{Path to versions, critiques, and final lesson}}
+- **Run folder:** {{Path to hidden .parable/<slug>/ folder that holds versions, critiques, and the final selection}}
+- **Rhapsode working files:** {{Path to hidden .rhapsode/<slug>/ folder for plans, models, exports, and verification}}
 
 ## Version history
 
@@ -28,15 +29,15 @@
 ### Round {{N}} on v{{N}}
 
 - **Reviewer report:** {{Path}}
-- **Hard faults:** {{None, or list each with resolution and evidence}}
+- **Hard faults:** {{None, or each finding ID with its resolution and evidence}}
 - **Findings:**
-  - {{Severity, dimension, location, evidence, consequence}} → {{accepted, rejected, or deferred}} because {{reason}}
+  - {{ID, source reviewer, severity, dimension, location, evidence, consequence}} → {{accepted, rejected, or deferred}} because {{reason}}
 - **Refinement:** {{What changed in the next version, or "No refinement needed"}}
 - **Remaining gaps:** {{What could not be resolved}}
 
 ## Final decision
 
-- **Selected version:** {{Path}}
+- **Selected version:** {{Path in lessons/ or requested path}}
 - **Status:** {{Gate passed, or threshold not met}}
 - **Reason:** {{Gate result or best-version ranking}}
 - **Remaining findings:** {{List}}
