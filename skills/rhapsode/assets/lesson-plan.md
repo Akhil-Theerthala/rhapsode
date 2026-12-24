@@ -5,6 +5,7 @@
 - **Learner and starting point:** {{What the learner already knows and where they want to end up}}
 - **Intended use:** {{Journal club, study group, self-study, reference, diagnosis, or another use}}
 - **Chosen depth:** {{Why this depth fits the evidence and the goal}}
+- **Overall frame:** {{The overall idea, scope, process, and exclusions the learner needs before a case study, and where they arrive}}
 - **Delivery format:** {{HTML lesson, PDF, poster, document, or another format}}
 
 ## Source position
@@ -38,6 +39,8 @@
 
 ## Lesson sequence
 
+Each teaching point has one home section. Other sections apply it without re-teaching it.
+
 | Section | Concepts and main claim | Example or worked case | Display or interaction goal | Check or application |
 |---|---|---|---|---|
 | {{Section}} | {{What changes in the learner's understanding}} | {{Inputs and result from the reference model}} | {{What the learner should see or control}} | {{Fresh question or task}} |
@@ -62,4 +65,5 @@
 - **Claim and boundary tests:** {{Which quantifiers, cases, and thresholds were checked}}
 - **Exercise state simulations:** {{Which question and recall initial states were run through the model}}
 - **Ledger and prose linter:** {{How concepts' worked cases and boundaries precede use, plus linter result}}
+- **Reader-load check:** {{Repeated paragraphs removed, overall frame before case study, and deeper treatment adds new work}}
 - **Browser sweep:** {{Screenshots and device widths, presets/modes/slider boundaries, captions, focus, pressed states, no-script, print, offline}}

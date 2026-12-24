@@ -15,7 +15,7 @@ Read `references/style-guide.md` for the full rules, examples, and lint mapping.
 
 ## Workflow
 
-1. **Read the source and its audience.** Identify what the reader is trying to do: follow a step, check an answer, understand a concept, or stay calm under pressure.
+1. **Read the source and its audience.** Identify what the reader is trying to do. They may follow a step, check an answer, understand a concept, or stay calm under pressure.
 2. **Assign a mode to each block.**
    - **Strict technical mode (STE-lite):** procedures, ordered steps, recovery scripts, worst-case moves, definitions, schema or query explanations that must be exact, checkpoint answers, mutation drills, can-do lists, source annotations.
    - **Guide voice (ISO 24495-1:2023 plain language):** chapter openings, scenes, motivation, transitions, worked stories, reflections, hero and section copy.
@@ -43,6 +43,7 @@ Read `references/style-guide.md` for the full rules, examples, and lint mapping.
 - No semicolons, em dashes, spaced en dashes, or prose slashes. Use periods, commas, `and`, or `or`.
 - One name for one thing. Use plain verbs: `use`, not `utilize` or `leverage`.
 - Put a condition before the command it guards.
+- Each paragraph adds a new idea. Do not restate the previous paragraph or repeat a point in a summary.
 - Keep reference-like paragraphs to six sentences or fewer. Narrative scenes may run longer when they need room.
 
 ## Why this works

@@ -4,7 +4,7 @@ Rhapsode creates rigorous interactive lessons from papers, notes, transcripts, a
 
 Parable adds an iterative review loop. It generates a Rhapsode lesson, gets an independent critique against the lesson rubric, and sends accepted findings back for refinement until the lesson passes the quality gate or reaches the round limit.
 
-**Rhapsode 0.1. Parable 0.1.**
+**Rhapsode 0.1.3. Parable 0.1.3.**
 
 ## Why it is needed
 
@@ -21,7 +21,8 @@ A single draft can still miss a real defect. Parable adds scored critique and co
 - Audits supplied material for what it teaches, assumes, omits, or contradicts.
 - Builds a concept and symbol ledger with worked cases and boundaries.
 - Creates an executable reference model for values, scenarios, and claims.
-- Plans explanations, predictions, and practice around the concept map.
+- Plans explanations, predictions, and practice around the concept map, with one teaching home per point and the overall frame before any case study.
+- Minimises reader load at every depth: restatement and filler recaps are removed, and deeper lessons add new explanatory work.
 - Routes page design, diagrams, writing rules, and output formats to installed skills.
 - Verifies math, claim coverage, rendered state, accessibility, and offline use.
 
@@ -119,7 +120,7 @@ Name an effort to override the default `medium`:
 
 > Use Parable at ultra effort to teach this topic from zero background.
 
-If you name no model, Parable asks once for reviewer models or uses host defaults. Name one model for the advisor strategy, or two or more models for a council. If the host cannot provide the effort's council, Parable discloses the limit and asks before using a weaker setup.
+If you name no model, Parable asks for reviewer models and waits. Every advisor, council, and confirmation reviewer model must come from you. If you name a model without a reasoning effort, Parable uses `medium` when the host supports reasoning-effort variants. Parable states the effort, reviewer models, and reasoning effort when it starts. If the host cannot provide the effort's council, Parable discloses the limit and asks before using a weaker setup.
 
 To continue a finished lesson later:
 

@@ -8,7 +8,7 @@
 - **Depth:** {{Rhapsode depth}}
 - **Review strategy:** {{self-critique, advisor, or council}}
 - **Author model:** {{Model identifier}}
-- **Reviewer models:** {{Exact model identifiers, the novice reader and held-out confirmer for ultra, or the author model for self-critique}}
+- **Reviewer models:** {{Exact model identifiers with reasoning effort, the novice reader and held-out confirmer for ultra, or the author model for self-critique}}
 - **Research allowance:** {{Source cap or question-driven research rule from effort.md}}
 - **Plan reviews:** {{Stages run and result}}
 - **Round budget:** {{Refinement budget from effort.md or user override}}

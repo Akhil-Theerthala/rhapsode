@@ -2,6 +2,16 @@
 
 A lesson teaches concepts through use, contrast, and connection. Each core concept needs enough grounding to become usable and connected to the subject.
 
+## Minimise reader load
+
+Reader load is the attention a learner spends holding earlier points in mind while reading the next one. Reduce it without removing grounding the learner needs.
+
+- **Orient before detail.** Give the overall idea before a case study or detailed example applies it. For a method or design practice, state what it is, what it covers, the process for developing it, and what it excludes. A case study applies the frame and must not become the only place where the learner meets the overall idea. Keep the frame short enough to hold in mind.
+- **Give each point one teaching home.** Teach each definition, distinction, rationale, and caution once, where the learner needs it most. Later mentions refer back or apply it. Do not re-explain it in another section.
+- **Make every paragraph work.** A paragraph must add a fact, contrast, consequence, example, or step. Delete a paragraph that only rephrases the previous one or repeats an opening preview.
+- **Make recaps earn their place.** A summary must add a new link, decision rule, or retrieval task. Do not restate the lesson in new words.
+- **Let depth add new work.** A deeper lesson adds mechanism, derivation, or diagnosis. The deeper lesson does not repeat earlier points in more detail.
+
 ## Ground a concept
 
 Use this pattern wherever it fits:

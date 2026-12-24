@@ -2,6 +2,8 @@
 
 Apply one overall profile. Depth is the resolution each concept needs, not the amount of text. Some concepts can receive a lighter treatment inside a deeper lesson.
 
+Depth changes the explanatory work, not how often the lesson repeats a point. At low depth, keep the lesson terse: state each essential point once with one concrete anchor, and omit a recap that only restates it. At medium depth, add the mechanism, contrast, or connecting step between ideas. At high depth, add derivations, implementation, and failure diagnosis. At every depth, cut restatement before adding detail.
+
 When the request does not name a depth, infer the smallest level that supports the stated use and learner. If that use remains unclear, choose a defensible level and state its boundary in the lesson. Do not default to a level without considering the materials.
 
 | Decision | `low` | `medium` | `high` |
@@ -14,7 +16,7 @@ When the request does not name a depth, infer the smallest level that supports t
 | Minimum explanatory figures | 2 | 2 | 3 |
 | Minimum multiple-choice checks | 2 | 2 | 3 |
 | Minimum written recalls | 1 | 1 | 2 |
-Treat these counts as minimum coverage, not a quota to fill with filler. Record the chosen depth in the lesson plan and show it in the lesson's orientation or scope note where useful.
+Treat these counts as minimum coverage, not a quota to fill with filler or repeated explanations. Record the chosen depth in the lesson plan and show it in the lesson's orientation or scope note where useful.
 
 ## Connect prerequisites to concepts
 

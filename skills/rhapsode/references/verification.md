@@ -19,6 +19,9 @@ Execute the saved model from its initial state. Simulate forward. Keep distinct 
 Extract the final lesson prose, wrap each strict block in the fence the `clear-guide-writing` linter expects, and run `lint_style.py --pedantic`. Then read the whole lesson from start through final answer.
 
 - Every taught concept has a grounded passage, worked case, and boundary before any use or check. A concept appearing only in a table, figure, or list must receive a grounding passage or leave the taught scope.
+- The overall frame arrives before a case study applies it. For a method or design practice, the frame states what it is, what it covers, the process for developing it, and what it excludes.
+- Every point has one teaching home. A definition, distinction, rationale, or caution appears once where the learner needs it. Later mentions refer back or apply it without re-explaining. Higher depth adds new explanatory work, not another pass over the same point.
+- Apply the delete test to every paragraph. Each paragraph adds a fact, contrast, consequence, example, or step. Delete a paragraph that only rephrases the previous one. A recap must add a new link, decision rule, or retrieval task.
 - One name and one symbol identify one quantity throughout. Every symbol and metric is defined before use, and each metric connects to what it measures.
 - Every claim about which component or operation produces a value is traced from its named inputs. Check the direction of each implication. Keep distinct execution phases separate.
 - Match every claim record's consumers to the clause bound to it in the lesson, such as a `data-claim` element. Reject missing, unknown, stale, or mismatched bindings. Check the rendered clause against the export. Inspect unbound comparisons and qualifiers by hand; keyword searches only produce review leads.

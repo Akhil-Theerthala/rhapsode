@@ -25,6 +25,7 @@ Rules:
 7. Do not use semicolons, em dashes or prose slashes. Use periods, commas, `and`, or `or`.
 8. Use a vertical list for three or more parallel steps or conditions.
 9. Keep a paragraph to six sentences or fewer when the text is reference-like.
+10. State each fact once. Do not repeat it in a later paragraph or summary.
 
 ## Mode 2: Guide voice (plain-language narrative)
 
@@ -39,12 +40,13 @@ Rules:
 2. Lead with the main point, then give context.
 3. Keep descriptive sentences to 25 words. Break long chains into separate sentences.
 4. One idea per sentence. Vary sentence length for rhythm.
-5. Name the actor when a sentence opens with `This`, `That`, `It`, `These` or `They` and the referent is not obvious from the previous sentence.
+5. Name the actor when a sentence opens with `This`, `That`, `It`, `These` or `They`. Do this when the referent is not obvious from the previous sentence.
 6. A rhetorical question is allowed only when the next sentence answers it directly and completely. Never use a question as a detour before the point.
 7. Active voice by default. Warm second person (`you`) and contractions are welcome.
 8. No semicolons, em dashes or prose slashes. Use periods or commas.
 9. Headings tell the reader what the section will do.
-10. Paragraphs longer than six sentences are allowed when a scene needs room, but split them when a tired reader would lose the thread.
+10. Paragraphs longer than six sentences are allowed when a scene needs room. Split them when a tired reader would lose the thread.
+11. Each paragraph adds a new idea. Do not restate the previous paragraph in new words.
 
 ## How the linter maps modes
 
@@ -90,6 +92,7 @@ After (fact first, 68 words, all sentences under 25 words):
 - What mode is this paragraph: strict or guide?
 - Is the main fact in the first sentence?
 - Does every sentence carry one idea and stay under the word limit?
+- Does every paragraph add something not already said?
 - Does every `this`, `that` or `it` have an obvious noun?
 - Any rhetorical question left unanswered or answered by a fragment?
 - Any semicolon, em dash or slash in prose?

@@ -9,7 +9,7 @@ description: >-
 
 # Rhapsode
 
-Plan and direct the lesson around a coherent set of concepts. A learner should understand the material, connect its ideas, and apply them to fresh cases. Keep the result independent of chat preferences and external files.
+Plan and direct the lesson around a coherent set of concepts. Minimise the load on the reader: give the overall idea before a case study applies it, and teach each point once in its best place. A learner should understand the material, connect its ideas, and apply them to fresh cases. Keep the result independent of chat preferences and external files.
 
 For a new lesson, follow all six stages. For an edit, inspect the existing lesson first, apply the relevant stages, and verify the whole result. For an audit, evaluate the existing page against the stages and report findings with locations. Leave the file unchanged.
 
@@ -33,7 +33,7 @@ Establish the learner's starting point and intended use. When depth is unstated,
 
 Copy [the lesson plan template](assets/lesson-plan.md) to `.rhapsode/<slug>/lesson-plan.md` and start the ledger there. Give each domain concept and symbol one row: source status, domain and units, role and links, and boundary or misconception. Include prerequisites the sources assume or omit. Leave the worked case and first section for Stage 3.
 
-Use one name and one symbol per quantity. Read [Pedagogy](references/pedagogy.md) for the grounding pattern. A concept that cannot be grounded in scope stays out of the lesson or appears only as an explicit boundary.
+Use one name and one symbol per quantity. A concept that cannot be grounded in scope stays out of the lesson or appears only as an explicit boundary.
 
 **Ready when:** Every taught concept has a row and a role, and the path starts from the learner's existing knowledge.
 
@@ -45,19 +45,19 @@ Audit the model rules against the sources now, with a fresh reviewer when one is
 
 Have the model export fixed and preset values as JSON or a checked table. Also export a claim record for each distinct essential computational conclusion: a comparison, change, cancellation, direction, algebraic factor, or procedural guard. Evaluate claims on unrounded operands and record their domain, tolerance, tie rule, and counterexample in the ledger. Plan to inject exports at build time into static HTML and embedded data so figures and worked traces consume the same values without a runtime fetch. Do not copy values by hand. For a continuous widget, inline a shared script implementing the same equations and assert its DOM output against the reference model. For a non-executable subject, use a checked state table with independently calculated entries.
 
-Order concepts so each rests on earlier ideas. Complete the worked case and first section columns in the ledger.
+Order concepts so each rests on earlier ideas, and place the overall frame before a case study applies it. Complete the worked case and first section columns in the ledger.
 
 **Ready when:** The model or table passes assertions and source audit. Every planned example comes from its exports. Every concept appears after the concepts it needs.
 
 ## 4. Plan explanations and checks
 
-Load `clear-guide-writing` for the writing rules. Use its plain language mode for context and explanation, and its strict technical mode for definitions, procedures, warnings, and feedback.
+Load `clear-guide-writing` for the writing rules. Use its plain language mode for context and explanation, and its strict technical mode for definitions, procedures, warnings, and feedback. Read [Pedagogy](references/pedagogy.md) for the grounding pattern and the reader-load rules.
 
-For each concept, plan a concrete instance or contrast, a definition, a mechanism or relation, and a condition or common mistake. A concept that appears only in a table, figure, or list is named rather than taught. Give it a grounding passage or remove it from scope.
+For each concept, plan a concrete instance or contrast, a definition, a mechanism or relation, and a condition or common mistake. A concept that appears only in a table, figure, or list is named rather than taught. Give it a grounding passage or remove it from scope. Give each definition, distinction, rationale, and caution one teaching home. Later sections refer back or apply it without re-teaching it. Remove restatement instead of adding a recap.
 
 Before planning questions, apply [Assessment](references/assessment.md). Derive each exercise from a legal origin or assert its initial state invariants. Then feed that state into the reference model and simulate forward. Re-export the checked states and model answers for the lesson text, diagrams, and answers. If an initial state is unreachable, fix the state or the model first.
 
-**Ready when:** Every graded idea has grounding and a reachable, model-derived state. Every question has a unique answer and plausible distractors.
+**Ready when:** Every graded idea has grounding, one teaching home, and a reachable, model-derived state. The overall frame precedes any case study that applies it. Every question has a unique answer and plausible distractors.
 
 ## 5. Write the plan and direct the build
 
