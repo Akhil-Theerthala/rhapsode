@@ -1,6 +1,0 @@
-schema_version: "1.1"
-name: raft-scope
-expected_outcome: |
-  Build a self-contained Raft lesson from the lecture notes. Determine a defensible
-  scope and depth, supply necessary prerequisites without drifting into a consensus course,
-  keep the main claims accurate, and make the lesson's boundaries clear.

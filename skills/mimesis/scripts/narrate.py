@@ -12,6 +12,7 @@ Usage:
   python3 narrate.py plan.json --env-file /path/to/.env --voice-id voice-id
   python3 narrate.py plan.json --env-file /path/to/.env --force
   python3 narrate.py plan.json --env-file /path/to/.env --sample-text "Test phrase" --sample-out voice-sample.mp3
+  python3 narrate.py plan.json --sync-cues
   python3 narrate.py --self-test
 """
 from __future__ import annotations
@@ -33,16 +34,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from check_plan import (
+    cue_ms_from_alignment,
     cue_occurrences,
-    normalize,
     path_is_inside,
     sha256_text,
     voice_config_hash,
-    word_tokens,
 )
 
 ENV_LINE = re.compile(r"^\s*(?:export\s+)?ELEVENLABS_API_KEY\s*=\s*(.*?)\s*$")
@@ -55,6 +56,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--line", action="append", default=[], help="Line ID to generate; repeat for more")
     parser.add_argument("--voice-id", help="Voice ID to use and record in the plan")
     parser.add_argument("--force", action="store_true", help="Regenerate lines even when current audio exists")
+    parser.add_argument("--sync-cues", action="store_true", help="Recompute cueMs from existing alignment files without API calls")
     parser.add_argument("--sample-text", help="Generate one voice sample without changing plan lines")
     parser.add_argument("--sample-out", default="voice-sample.mp3", help="Output path for --sample-text")
     parser.add_argument("--api-base", default="https://api.elevenlabs.io", help=argparse.SUPPRESS)
@@ -151,29 +153,6 @@ def alignment_arrays(response: dict) -> tuple[dict, dict | None]:
     return primary, normalized_valid
 
 
-def cue_ms_from_alignment(alignment: dict, cue: str, occurrence: int) -> int:
-    characters = alignment["characters"]
-    aligned = "".join(characters)
-    spans = [(match.group(0), match.start(), match.end()) for match in re.finditer(r"\w+(?:['’-]\w+)*", aligned, re.UNICODE)]
-    words = [item[0].casefold() for item in spans]
-    cue_words = [token.casefold() for token in word_tokens(cue)]
-    if not cue_words or len(cue_words) > len(words):
-        raise ValueError(f"cue {cue!r} is missing from the alignment")
-    endings = []
-    width = len(cue_words)
-    for index in range(len(words) - width + 1):
-        if words[index:index + width] == cue_words:
-            endings.append(spans[index + width - 1][2])
-    if not endings:
-        raise ValueError(f"cue {cue!r} is missing from the alignment")
-    if occurrence < 1 or occurrence > len(endings):
-        raise ValueError(f"cueOccurrence {occurrence} exceeds {len(endings)} occurrences of {cue!r}")
-    char_end = endings[occurrence - 1]
-    if char_end > len(alignment["character_end_times_seconds"]):
-        raise ValueError("cue alignment index exceeds the timestamp array")
-    return round(alignment["character_end_times_seconds"][char_end - 1] * 1000)
-
-
 def audio_duration_ms(audio_bytes: bytes, suffix: str) -> int | None:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
@@ -212,18 +191,20 @@ def scan_for_key(plan_dir: Path, key: str) -> list[str]:
     hits: list[str] = []
     needle = key.encode("utf-8")
     for root in scan_roots(plan_dir):
-        for path in root.rglob("*"):
-            if any(part in SKIP_DIRS for part in path.parts):
-                continue
-            if not path.is_file() or path.suffix.lower() in SKIP_SUFFIXES:
-                continue
-            try:
-                if path.stat().st_size > 2_000_000:
+        for current, dirnames, filenames in os.walk(root, topdown=True):
+            dirnames[:] = [name for name in dirnames if name not in SKIP_DIRS]
+            current_path = Path(current)
+            for filename in filenames:
+                path = current_path / filename
+                if path.suffix.lower() in SKIP_SUFFIXES:
                     continue
-                if needle in path.read_bytes():
-                    hits.append(str(path.relative_to(root)))
-            except OSError:
-                continue
+                try:
+                    if path.stat().st_size > 2_000_000:
+                        continue
+                    if needle in path.read_bytes():
+                        hits.append(str(path.relative_to(root)))
+                except OSError:
+                    continue
     return hits
 
 
@@ -233,20 +214,45 @@ def save_plan(plan_path: Path, plan: dict) -> None:
     os.replace(temp_path, plan_path)
 
 
+def encode_audio(output_format: str, audio_bytes: bytes) -> tuple[str, bytes]:
+    if output_format.startswith("pcm"):
+        match = re.search(r"(\d+)", output_format)
+        rate = int(match.group(1)) if match else 16000
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(rate)
+            handle.writeframes(audio_bytes)
+        return "wav", buffer.getvalue()
+    if output_format.startswith("mp3"):
+        return "mp3", audio_bytes
+    if output_format.startswith("wav"):
+        return "wav", audio_bytes
+    return "bin", audio_bytes
+
+
 def line_is_current(line: dict, narration: dict, plan_dir: Path, config_hash: str) -> bool:
     record = line.get("narration")
     if not isinstance(record, dict):
         return False
     tts_text = line.get("ttsText", line.get("text", ""))
     audio_rel = record.get("audioFile")
+    align_rel = record.get("alignmentFile")
     if not isinstance(audio_rel, str) or not audio_rel:
         return False
+    if not isinstance(align_rel, str) or not align_rel:
+        return False
     audio_path = plan_dir / audio_rel
-    if not audio_path.is_file():
+    align_path = plan_dir / align_rel
+    if not audio_path.is_file() or not align_path.is_file():
         return False
     try:
         audio_bytes = audio_path.read_bytes()
-    except OSError:
+        alignment_doc = json.loads(align_path.read_text(encoding="utf-8"))
+        alignment = alignment_doc.get("alignment") if isinstance(alignment_doc, dict) else None
+        expected_cue = cue_ms_from_alignment(alignment, line.get("cue", ""), line.get("cueOccurrence", 1))
+    except (OSError, json.JSONDecodeError, ValueError):
         return False
     if not audio_bytes:
         return False
@@ -257,6 +263,7 @@ def line_is_current(line: dict, narration: dict, plan_dir: Path, config_hash: st
         and isinstance(record.get("measuredMs"), int)
         and record["measuredMs"] > 0
         and isinstance(record.get("cueMs"), int)
+        and record.get("cueMs") == expected_cue
         and 0 <= record["cueMs"] <= record["measuredMs"]
     )
 
@@ -343,7 +350,6 @@ def generate(
         selected = [line for line in lines_in_order if line.get("id") in wanted]
 
     output_format = narration["outputFormat"]
-    extension = "mp3" if output_format.startswith("mp3") else "wav" if output_format.startswith("pcm") else "bin"
     narration_dir = plan_dir / "narration"
     narration_dir.mkdir(exist_ok=True)
     previous_request_ids: list[str] = []
@@ -352,6 +358,7 @@ def generate(
     for line in selected:
         line_id = line["id"]
         if not force and not line_ids and line_is_current(line, narration, plan_dir, config_hash):
+            previous_request_ids = []
             summary.append(f"{line_id}: current, skipped")
             continue
         tts_text = line.get("ttsText", line["text"])
@@ -362,17 +369,18 @@ def generate(
         payload = _request_payload(narration, tts_text, previous_request_ids)
         response, request_id = request_tts(api_base, voice_id, output_format, payload, key)
         audio_bytes, alignment, normalized_alignment = _decode_audio(response, line_id)
+        extension, stored_audio = encode_audio(output_format, audio_bytes)
 
         audio_rel = f"narration/{line_id}.{extension}"
         alignment_rel = f"narration/{line_id}.alignment.json"
-        (plan_dir / audio_rel).write_bytes(audio_bytes)
+        (plan_dir / audio_rel).write_bytes(stored_audio)
         alignment_doc = {"alignment": alignment}
         if normalized_alignment is not None:
             alignment_doc["normalized_alignment"] = normalized_alignment
         (plan_dir / alignment_rel).write_text(json.dumps(alignment_doc, indent=2) + "\n", encoding="utf-8")
 
         alignment_end_ms = round(max(alignment["character_end_times_seconds"]) * 1000)
-        probed_ms = audio_duration_ms(audio_bytes, f".{extension}") or 0
+        probed_ms = audio_duration_ms(stored_audio, f".{extension}") or 0
         measured_ms = max(probed_ms, alignment_end_ms)
         if measured_ms <= 0:
             raise ValueError(f"{line_id}: measured audio duration is not positive")
@@ -387,7 +395,7 @@ def generate(
             "cueMs": cue_ms,
             "textSha256": sha256_text(tts_text),
             "voiceConfigHash": config_hash,
-            "audioSha256": hashlib.sha256(audio_bytes).hexdigest(),
+            "audioSha256": hashlib.sha256(stored_audio).hexdigest(),
         }
         if request_id:
             previous_request_ids.append(request_id)
@@ -426,19 +434,53 @@ def generate_sample(
     if not sample_text.strip():
         raise ValueError("--sample-text cannot be empty")
     output_format = narration["outputFormat"]
-    extension = "mp3" if output_format.startswith("mp3") else "wav" if output_format.startswith("pcm") else "bin"
     payload = _request_payload(narration, sample_text.strip(), [])
     response, _ = request_tts(api_base, voice_id, output_format, payload, key)
     audio_bytes, alignment, _ = _decode_audio(response, "sample")
+    extension, stored_audio = encode_audio(output_format, audio_bytes)
     target = output_file if output_file.is_absolute() else plan_dir / output_file
-    if target.suffix.lower() not in (".mp3", ".wav", ".bin"):
+    if target.suffix.lower() != f".{extension}":
         target = target.with_suffix(f".{extension}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(audio_bytes)
+    target.write_bytes(stored_audio)
     alignment_end = round(max(alignment["character_end_times_seconds"]) * 1000)
-    probed = audio_duration_ms(audio_bytes, f".{extension}") or 0
+    probed = audio_duration_ms(stored_audio, f".{extension}") or 0
     measured = max(probed, alignment_end)
     return f"sample: {measured} ms -> {target}"
+
+
+def sync_cues(plan_path: Path) -> list[str]:
+    plan_path = plan_path.resolve()
+    plan_dir = plan_path.parent
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    changed: list[str] = []
+    for scene in plan.get("scenes", []):
+        for line in scene.get("lines", []):
+            record = line.get("narration")
+            if not isinstance(record, dict):
+                continue
+            line_id = line.get("id", "?")
+            align_rel = record.get("alignmentFile")
+            if not isinstance(align_rel, str) or not align_rel:
+                raise ValueError(f"{line_id}: narration.alignmentFile is missing")
+            align_path = plan_dir / align_rel
+            if not align_path.is_file():
+                raise ValueError(f"{line_id}: alignment file not found: {align_rel}")
+            try:
+                doc = json.loads(align_path.read_text(encoding="utf-8"))
+                alignment = doc.get("alignment") if isinstance(doc, dict) else None
+                expected = cue_ms_from_alignment(
+                    alignment, line.get("cue", ""), line.get("cueOccurrence", 1)
+                )
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
+                raise ValueError(f"{line_id}: cannot sync cue: {exc}") from None
+            old = record.get("cueMs")
+            if old != expected:
+                record["cueMs"] = expected
+                changed.append(f"{line_id}: cueMs {old} -> {expected}")
+    if changed:
+        save_plan(plan_path, plan)
+    return changed
 
 
 def self_test() -> None:
@@ -592,11 +634,24 @@ def main(argv: list[str] | None = None) -> int:
         self_test()
         print("self-test passed")
         return 0
+    if args.sync_cues:
+        if not args.plan:
+            print("FAIL: plan is required with --sync-cues", file=sys.stderr)
+            return 2
+        try:
+            changed = sync_cues(Path(args.plan))
+        except (OSError, ValueError) as exc:
+            print(f"FAIL: {exc}", file=sys.stderr)
+            return 2
+        for item in changed:
+            print(item)
+        print(f"Synced {len(changed)} cue time(s).")
+        return 0
     if not args.plan or not args.env_file:
-        print("FAIL: plan and --env-file are required unless --self-test is used", file=sys.stderr)
+        print("FAIL: plan and --env-file are required unless --self-test or --sync-cues is used", file=sys.stderr)
         return 2
     try:
-        if args.sample_text:
+        if args.sample_text is not None:
             print(generate_sample(
                 Path(args.plan), Path(args.env_file), args.sample_text, args.voice_id,
                 Path(args.sample_out), args.api_base,

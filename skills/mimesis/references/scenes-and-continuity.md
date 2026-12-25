@@ -79,7 +79,7 @@ In `plan.json`, each scene after the first has one `transitionIn` record with `k
 Keep two relations outside `transitionIn.kind`:
 
 - **Type label:** A term arrives on the anchor as a line-level visual action timed to its cue word. A type label is not a scene overlap.
-- **Sound bridge:** A non-speech narration bed or room tone crossfades across a boundary for `audioOverlapMs`. A hard cut can have an audio bridge. The timeline emits `audioBridgeStartMs` and `audioBridgeEndMs` centered on the transition midpoint. The bridge never moves speech starts, captions, or scene timing.
+- **Sound bridge:** A non-speech narration bed or room tone crossfades across a boundary for `audioOverlapMs`. A hard cut can have an audio bridge. The timeline emits `audioBridgeStartMs` and `audioBridgeEndMs` centered on the transition midpoint. Keep the bridge within both adjacent scene durations and inside the video timeline. The bridge never moves speech starts, captions, or scene timing.
 
 Accept a transition only when all five checks pass:
 

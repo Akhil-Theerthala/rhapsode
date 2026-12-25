@@ -65,7 +65,7 @@ Choose one spine and record one rejected alternative.
 | Mystery or puzzle | Surprising results | The answer must not depend on withheld definitions. |
 | Formal derivation | Advanced mathematics and proofs | Use direct instruction when motivation adds little. |
 
-Ground tension in a real discrimination, constraint, or failed prediction. Use a puzzle to delay the name of an idea, never a definition the learner needs to reason.
+Ground tension in a real discrimination, constraint, or failed prediction. Use a puzzle to delay the name of an idea, never a definition the learner needs to reason. Avoid riddle hooks that withhold definitions, wait-for-it delays, mystery-box teasing, and invented villains.
 
 ## Opening frame
 
@@ -73,7 +73,7 @@ Open with a concrete puzzle or case, then state the one-sentence through-line im
 
 ## Feynman checks
 
-Feynman's usable tone is prepared informality. The lectures were carefully structured and edited, then delivered in direct, conversational language. Use your own voice with the same structure, direct address, and respect for the learner.
+Feynman's usable tone is prepared informality. The lectures were carefully structured and edited, then delivered in direct, conversational language. Use your own voice with the same structure, direct address, and respect for the learner. Avoid copied catchphrases, faux-naivety, accent coaching, and appeals to authority.
 
 The encodable cycle runs in eight beats:
 
@@ -200,7 +200,7 @@ Never cut a core insight to hit a runtime. Remove restatement, then split the le
 
 ## Checks before Stage 3
 
-- Run `check_plan.py --script-prose script.md --extract-prose script-prose.md`.
+- From the run folder, run `"$MIMESIS/scripts/check_plan.py" --script-prose script.md --extract-prose script-prose.md`.
 - Run the `clear-guide-writing` linter on `script-prose.md` with `--pedantic`.
 - Ask a fresh context to retell the through-line and each chapter check from the Spoken column alone.
 - When audio exists, listen to the narration without the picture and mark every rewind point.

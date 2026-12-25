@@ -45,7 +45,7 @@ The agent runs every deterministic and inspectable check. The agent does not cla
 - Audit the coverage matrix against every supplied resource.
 - Audit every promise in the promise ledger against real line IDs.
 - Audit every label in rendered frames against the notation contract.
-- Inspect the contact sheet: one representative frame per scene plus each transition midpoint.
+- Inspect the contact sheet from `sampleFrames`: every scene start frame, every transition midpoint, and the final frame. Add a settled frame after each non-cut transition.
 - Inspect boundary stills: last frame of scene A, transition midpoint, first frame of scene B.
 - Run `ffprobe` on audio and video. Confirm codecs, duration, frame count, fps, and audio stream.
 - Measure loudness and true peak with `ffmpeg ebur128`.
@@ -79,7 +79,7 @@ For every promise in the promise ledger, confirm `plan.promises` carries its ID,
 
 For each non-cut boundary, inspect three frames: last frame of the previous scene, transition midpoint, and first frame of the next scene. The carrier keeps identity and position. The stated relation is visible. No text moves while being read.
 
-Build a contact sheet with one representative frame per scene and one frame at each transition midpoint. Check label truth, overlap, clipping, caption collisions, and unreadable values. Do not extract a frame at every line landing.
+Build a contact sheet from `sampleFrames`: every scene start frame, every transition midpoint, and the final frame. Add one settled frame after each non-cut transition. Check label truth, overlap, clipping, caption collisions, and unreadable values. Do not extract a frame at every line landing.
 
 ## Audio QA
 

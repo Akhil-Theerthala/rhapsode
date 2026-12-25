@@ -125,7 +125,7 @@ python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env
 python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage lock --write-captions
 ```
 
-`narrate.py` reads the key in its own process and saves audio, alignment, cue time, measured duration, and hashes after each line. The helper skips lines that are already current and sets `timing.mode: "locked"` only when every line is current. The helper also scans the run folder and outputs for a key leak. Use `--line ID` to regenerate one line, `--force` for every line, or `--voice-id ID` to lock a supplied voice.
+`narrate.py` reads the key in its own process and saves audio, alignment, cue time, measured duration, and hashes after each line. The helper skips lines that are already current and sets `timing.mode: "locked"` only when every line is current. The helper also scans the run folder and outputs for a key leak. Use `--line ID` to regenerate one line, `--force` for every line, or `--voice-id ID` to lock a supplied voice. For a cue-only edit, use `--sync-cues` to recompute cue times from existing alignment with no API calls.
 
 **Ready when:** The lock-stage checker passes. Narration files are current and hashed when ElevenLabs is on. Captions match the spoken text verbatim, fit the timing, and match the SRT sidecar. The key scan reports no leak.
 

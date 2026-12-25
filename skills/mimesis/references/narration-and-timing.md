@@ -15,11 +15,13 @@ Enable ElevenLabs only when the user asks for it and names an `.env` file.
 
 The agent never opens the env file. Use `scripts/narrate.py` for every API call. The script reads the key in its own process and calls ElevenLabs. The script writes audio and alignment files, updates `plan.json`, and scans the run folder for the literal key.
 
+From the run folder, `$MIMESIS` names the installed Mimesis skill folder.
+
 ```bash
-python3 scripts/narrate.py plan.json --env-file /path/to/.env
-python3 scripts/narrate.py plan.json --env-file /path/to/.env --line S02-L03
-python3 scripts/narrate.py plan.json --env-file /path/to/.env --voice-id VOICE_ID
-python3 scripts/narrate.py plan.json --env-file /path/to/.env --force
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --line S02-L03
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --voice-id VOICE_ID
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --force
 ```
 
 By default the helper skips lines whose audio is already current. `--line ID` regenerates specific lines, and `--force` regenerates every selected line. The helper saves `plan.json` after each successful line, so a failed run resumes without rebilling finished lines. The helper sets `timing.mode: "locked"` only when every line is current and valid.
@@ -62,8 +64,8 @@ If the user supplies a voice ID, skip the full audition. Verify rights and avail
 Use sample mode so the test never edits plan lines:
 
 ```bash
-python3 scripts/narrate.py plan.json --env-file /path/to/.env --voice-id VOICE_ID \
-  --sample-text "The candidate key is unique and minimal." --sample-out voice-sample.mp3
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --voice-id VOICE_ID \
+  --sample-text "The active window shrinks by half each step." --sample-out voice-sample.mp3
 ```
 
 ### New narrator shortlist
@@ -150,8 +152,9 @@ Changing a voice setting, normalization, or dictionary version stales every line
 
 Edit mode works once narration exists.
 
-- For a wording change, update `text` and `ttsText` in the plan and matching `script.md`. Run `narrate.py plan.json --env-file /path/to/.env --line S02-L03`. The helper regenerates only that line, keeps timing estimated until every line is current, and locks automatically when the set is complete. Then run `check_plan.py plan.json --stage lock --write-captions`.
-- For a hold, lead-in, cue, or transition change, leave audio alone. Rerun `check_plan.py plan.json --stage plan`, then `--stage lock --write-captions`. The derived timeline updates from the new plan.
+- For a wording change, update `text` and `ttsText` in the plan and matching `script.md`. Run `"$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --line S02-L03`. The helper regenerates only that line, keeps timing estimated until every line is current, and locks automatically when the set is complete. Then run `check_plan.py plan.json --stage lock --write-captions`.
+- For a hold, lead-in, or transition change, leave audio alone. Rerun `check_plan.py plan.json --stage plan`, then `--stage lock --write-captions`. The derived timeline updates from the new plan.
+- For a cue word or cue occurrence change, leave audio alone and run `"$MIMESIS/scripts/narrate.py" plan.json --sync-cues`. The helper reads the existing alignment files, updates `cueMs` with no API calls, and saves the plan. Then rerun `--stage lock --write-captions`.
 - For a voice, normalization, or dictionary change, regenerate all lines with `--force` after warning about credit cost.
 
 ## Audio files in Remotion
@@ -173,7 +176,7 @@ Captions are always delivered. `captions.json` is a JSON list of cues in the Rem
 ]
 ```
 
-Generate captions with `check_plan.py --write-captions`. The writer balances cue chunks, uses up to two lines of 42 characters, and uses the 500 ms display tail when speech is fast. Cue ends stop before the next speech start and any transition midpoint. The writer then enforces these rules:
+Generate captions with `check_plan.py --write-captions`. The writer balances cue chunks, uses up to two lines of 42 characters, and uses the 500 ms display tail when speech is fast. Cue ends stop before the next speech start, any transition midpoint, and the video end. The writer then enforces these rules:
 
 - Every spoken line has at least one cue.
 - Cues are ordered, do not overlap, and stay inside the speech window plus at most 500 ms.

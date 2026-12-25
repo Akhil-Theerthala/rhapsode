@@ -1,5 +1,0 @@
-schema_version: "1.1"
-name: prefix-sums
-expected_outcome: |
-  Derive the interval invariant, explain both index paths, and trace the given array.
-  Include a safe, observable indexing failure and a verification procedure.

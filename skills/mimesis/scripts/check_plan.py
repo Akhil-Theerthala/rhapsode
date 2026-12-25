@@ -36,6 +36,23 @@ TOP_LEVEL_KEYS = {
     "version", "meta", "narration", "timing", "claims", "ledger", "sources",
     "insights", "promises", "continuity", "chapters", "captions", "scenes",
 }
+META_KEYS = {"slug", "title", "compositionId", "effort", "fps", "width", "height", "planningWpm"}
+INSIGHT_KEYS = {"id", "text", "status", "reason"}
+PROMISE_KEYS = {"id", "text", "spokenBy", "deliveredBy"}
+CONTINUITY_KEYS = {"id", "label", "symbols", "visualToken"}
+CHAPTER_KEYS = {"id", "title", "question", "mainIdea", "insightIds", "checkLineIds"}
+CAPTIONS_KEYS = {"json", "srt"}
+SCENE_KEYS = {"id", "title", "purpose", "chapter", "enter", "exit", "reset", "tailMs", "transitionIn", "lines"}
+TRANSITION_KEYS = {"kind", "meaning", "carrier", "ms", "audioOverlapMs"}
+LINE_KEYS = {
+    "id", "text", "ttsText", "kind", "evidence", "onScreen", "onScreenEvidence",
+    "cue", "cueOccurrence", "visual", "anchors", "stateChange", "invariant",
+    "role", "leadInMs", "holdAfterMs", "framing", "narration",
+}
+NARRATION_RECORD_KEYS = {
+    "audioFile", "alignmentFile", "measuredMs", "cueMs",
+    "textSha256", "voiceConfigHash", "audioSha256",
+}
 CHECK_MIN_HOLD_MS = 3000
 CAPTION_MIN_MS = 700
 CAPTION_MAX_TAIL_MS = 500
@@ -99,6 +116,43 @@ def estimate_cue_ms(text: str, cue: str, occurrence: int, speech_ms: int) -> int
         return 0
     chosen = occurrences[min(max(occurrence, 1), len(occurrences)) - 1]
     return round(speech_ms * chosen / total)
+
+
+def cue_ms_from_alignment(alignment: dict, cue: str, occurrence: int) -> int:
+    if not isinstance(alignment, dict):
+        raise ValueError("alignment must be an object")
+    characters = alignment.get("characters")
+    starts = alignment.get("character_start_times_seconds")
+    ends = alignment.get("character_end_times_seconds")
+    if not all(isinstance(item, list) for item in (characters, starts, ends)):
+        raise ValueError("alignment arrays are missing")
+    if not characters or not (len(characters) == len(starts) == len(ends)):
+        raise ValueError("alignment arrays have unequal or empty lengths")
+    aligned = "".join(str(item) for item in characters)
+    spans = [
+        (match.group(0), match.start(), match.end())
+        for match in re.finditer(r"\w+(?:['’-]\w+)*", aligned, re.UNICODE)
+    ]
+    words = [item[0].casefold() for item in spans]
+    cue_words = [token.casefold() for token in word_tokens(cue)]
+    if not cue_words or len(cue_words) > len(words):
+        raise ValueError(f"cue {cue!r} is missing from the alignment")
+    endings = []
+    width = len(cue_words)
+    for index in range(len(words) - width + 1):
+        if words[index:index + width] == cue_words:
+            endings.append(spans[index + width - 1][2])
+    if not endings:
+        raise ValueError(f"cue {cue!r} is missing from the alignment")
+    if occurrence < 1 or occurrence > len(endings):
+        raise ValueError(f"cueOccurrence {occurrence} exceeds {len(endings)} occurrences of {cue!r}")
+    char_end = endings[occurrence - 1]
+    if char_end > len(ends):
+        raise ValueError("cue alignment index exceeds the timestamp array")
+    value = ends[char_end - 1]
+    if not isinstance(value, (int, float)) or value < 0:
+        raise ValueError("cue alignment time is invalid")
+    return round(value * 1000)
 
 
 def split_table_row(line: str) -> list[str]:
@@ -411,7 +465,7 @@ def make_captions(plan: dict, timeline: dict) -> list[dict]:
         speech_start = line["speechStartMs"]
         speech_end = line["speechEndMs"]
         speech_ms = speech_end - speech_start
-        window_end = speech_end + CAPTION_MAX_TAIL_MS
+        window_end = min(speech_end + CAPTION_MAX_TAIL_MS, timeline["durationMs"])
         if index + 1 < len(flat_lines):
             window_end = min(window_end, flat_lines[index + 1]["speechStartMs"])
         for midpoint in midpoints:
@@ -525,6 +579,12 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     def err(message: str) -> None:
         errors.append(message)
 
+    def check_keys(obj, allowed: set[str], where: str) -> None:
+        if isinstance(obj, dict):
+            for key in obj:
+                if key not in allowed:
+                    err(f"{where}.{key} is not an allowed field")
+
     plan_path = plan_path.resolve()
     base = plan_path.parent
     if script_path is None:
@@ -548,6 +608,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     if not isinstance(meta, dict):
         err("plan.meta must be an object")
         meta = {}
+    check_keys(meta, META_KEYS, "meta")
     for key in ("slug", "title", "compositionId"):
         if not isinstance(meta.get(key), str) or not meta[key].strip():
             err(f"meta.{key} must be a non-empty string")
@@ -556,6 +617,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     for key in ("fps", "width", "height", "planningWpm"):
         if not is_int(meta.get(key)) or meta[key] <= 0:
             err(f"meta.{key} must be a positive integer")
+    planning_wpm = meta["planningWpm"] if is_int(meta.get("planningWpm")) and meta["planningWpm"] > 0 else 140
 
     if re.search(r"ELEVENLABS_API_KEY\s*=", raw_plan) or '"apiKey"' in raw_plan:
         err("plan: secret-like API key content is not allowed")
@@ -664,6 +726,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(insight, dict):
             err(f"insights[{index}] must be an object")
             continue
+        check_keys(insight, INSIGHT_KEYS, f"insights[{index}]")
         insight_id = insight.get("id")
         if not isinstance(insight_id, str) or not insight_id.strip():
             err(f"insights[{index}].id must be a non-empty string")
@@ -699,6 +762,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(entity, dict):
             err(f"continuity[{index}] must be an object")
             continue
+        check_keys(entity, CONTINUITY_KEYS, f"continuity[{index}]")
         entity_id = entity.get("id")
         if not isinstance(entity_id, str) or not entity_id.strip():
             err(f"continuity[{index}].id must be a non-empty string")
@@ -726,6 +790,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(chapter, dict):
             err(f"chapters[{index}] must be an object")
             continue
+        check_keys(chapter, CHAPTER_KEYS, f"chapters[{index}]")
         chapter_id = chapter.get("id")
         if not isinstance(chapter_id, str) or not chapter_id.strip():
             err(f"chapters[{index}].id must be a non-empty string")
@@ -750,6 +815,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         for insight_id in insight_ids:
             if insight_id not in insight_status:
                 err(f"chapter {chapter_id}: insight {insight_id!r} is not listed in plan.insights")
+            elif insight_status[insight_id] != "core":
+                err(f"chapter {chapter_id}: insight {insight_id!r} is deferred and cannot be mapped to a chapter")
             else:
                 mapped_insights.add(insight_id)
     for insight_id, status in insight_status.items():
@@ -763,6 +830,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(captions_cfg, dict):
             err("captions must be null or an object")
             captions_cfg = {}
+        check_keys(captions_cfg, CAPTIONS_KEYS, "captions")
         caption_json_path = safe_relative(base, captions_cfg.get("json"))
         if caption_json_path is None:
             err("captions.json must be a relative path inside the run folder")
@@ -799,6 +867,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(scene, dict):
             err(f"{where} must be an object")
             continue
+        check_keys(scene, SCENE_KEYS, where)
         scene_id = scene.get("id")
         if not isinstance(scene_id, str) or not scene_id.strip():
             err(f"{where}.id must be a non-empty string")
@@ -846,9 +915,11 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         elif not isinstance(transition, dict):
             err(f"{scene_id}: later scenes need a transitionIn object")
         else:
+            check_keys(transition, TRANSITION_KEYS, f"{scene_id}.transitionIn")
             transition_kind = transition.get("kind")
             if not isinstance(transition_kind, str) or transition_kind not in TRANSITIONS:
                 err(f"{scene_id}: unknown transition kind {transition_kind!r}")
+                transition_kind = None
             meaning = transition.get("meaning")
             if not isinstance(meaning, str) or not meaning.strip():
                 err(f"{scene_id}: transitionIn.meaning must state the relation")
@@ -902,6 +973,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             if not isinstance(line, dict):
                 err(f"{line_where} must be an object")
                 continue
+            check_keys(line, LINE_KEYS, line_where)
             line_id = line.get("id")
             if not isinstance(line_id, str) or not line_id.strip():
                 err(f"{line_where}.id must be a non-empty string")
@@ -926,8 +998,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             if tts_text != text:
                 text_numbers = re.findall(r"\d+(?:\.\d+)?", text)
                 tts_numbers = re.findall(r"\d+(?:\.\d+)?", tts_text)
-                if text_numbers and tts_numbers and set(text_numbers) != set(tts_numbers):
-                    err(f"{line_id}: numeric values differ between text and ttsText")
+                if text_numbers and tts_numbers and not set(tts_numbers).issubset(set(text_numbers)):
+                    err(f"{line_id}: ttsText contains a number absent from text")
             evidence = check_evidence_list(line.get("evidence", []), f"{line_id}.evidence")
             if line_kind == "claim" and not evidence:
                 err(f"{line_id}: a claim line needs at least one evidence tag")
@@ -991,6 +1063,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 elif not isinstance(line_narration, dict):
                     err(f"{line_id}: narration must be an object or null")
                 else:
+                    check_keys(line_narration, NARRATION_RECORD_KEYS, f"{line_id}.narration")
                     audio_rel = line_narration.get("audioFile")
                     audio_path = safe_relative(base, audio_rel)
                     if audio_path is None:
@@ -1003,12 +1076,21 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         err(f"{line_id}: narration.audioFile is reused by another line")
                     else:
                         audio_paths.add(audio_path)
-                    if "alignmentFile" in line_narration and line_narration["alignmentFile"] is not None:
-                        align_path = safe_relative(base, line_narration["alignmentFile"])
-                        if align_path is None:
-                            err(f"{line_id}: narration.alignmentFile must stay inside the run folder")
-                        elif not align_path.is_file():
-                            err(f"{line_id}: alignment file not found: {line_narration['alignmentFile']}")
+                    alignment_value = None
+                    align_path = safe_relative(base, line_narration.get("alignmentFile"))
+                    if align_path is None:
+                        err(f"{line_id}: narration.alignmentFile must be a relative path inside the run folder")
+                    elif not align_path.is_file():
+                        err(f"{line_id}: alignment file not found: {line_narration.get('alignmentFile')}")
+                    else:
+                        try:
+                            alignment_doc = json.loads(align_path.read_text(encoding="utf-8"))
+                            alignment_value = alignment_doc.get("alignment") if isinstance(alignment_doc, dict) else None
+                            if not isinstance(alignment_value, dict):
+                                raise ValueError("alignment object is missing")
+                        except (OSError, json.JSONDecodeError, ValueError) as exc:
+                            err(f"{line_id}: alignment file is invalid: {exc}")
+                            alignment_value = None
                     measured_ms = line_narration.get("measuredMs")
                     if not is_int(measured_ms) or measured_ms <= 0:
                         err(f"{line_id}: narration.measuredMs must be a positive integer")
@@ -1019,6 +1101,17 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         cue_ms = None
                     elif measured_ms is not None and cue_ms > measured_ms:
                         err(f"{line_id}: narration.cueMs cannot exceed measuredMs")
+                    if alignment_value is not None and cue_ms is not None and cue.strip():
+                        try:
+                            expected_cue = cue_ms_from_alignment(alignment_value, cue, occurrence)
+                        except ValueError as exc:
+                            err(f"{line_id}: alignment cannot resolve cue {cue!r}: {exc}")
+                        else:
+                            if cue_ms != expected_cue:
+                                err(
+                                    f"{line_id}: narration.cueMs {cue_ms} does not match alignment "
+                                    f"{expected_cue} for cue {cue!r}; run narrate.py --sync-cues"
+                                )
                     text_hash = line_narration.get("textSha256")
                     if not isinstance(text_hash, str) or not HEX64.fullmatch(text_hash):
                         err(f"{line_id}: narration.textSha256 must be a lowercase SHA-256 digest")
@@ -1040,7 +1133,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 speech_ms = measured_ms
                 cue_rel = cue_ms if cue_ms is not None else estimate_cue_ms(tts_text, cue, occurrence, speech_ms)
             else:
-                speech_ms = max(500, round(len(word_tokens(tts_text)) * 60000 / max(1, meta.get("planningWpm", 140))))
+                speech_ms = max(500, round(len(word_tokens(tts_text)) * 60000 / planning_wpm))
                 cue_rel = estimate_cue_ms(tts_text, cue, occurrence, speech_ms)
             speech_start = cursor + lead_in
             speech_end = speech_start + speech_ms
@@ -1093,6 +1186,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                     "ms": overlap,
                     "audioOverlapMs": audio_overlap,
                     "previousEndMs": prev_end,
+                    "previousDurationMs": prev_duration,
+                    "sceneDurationMs": scene_duration,
                 })
         scene_records.append({
             "id": scene_id,
@@ -1131,6 +1226,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(promise, dict):
             err(f"{where} must be an object")
             continue
+        check_keys(promise, PROMISE_KEYS, where)
         promise_id = promise.get("id")
         if not isinstance(promise_id, str) or not promise_id.strip():
             err(f"{where}.id must be a non-empty string")
@@ -1160,13 +1256,21 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     for previous, current in zip(ordered_speech, ordered_speech[1:]):
         if current[0] < previous[1]:
             err(f"{current[2]} speech overlaps {previous[2]}; add more holdAfterMs or leadInMs")
+    total_ms = scene_records[-1]["endMs"] if scene_records else 0
     for transition in transitions:
+        midpoint = transition["previousEndMs"] - transition["ms"] // 2
         if transition["kind"] == "cut":
             continue
-        midpoint = transition["previousEndMs"] - transition["ms"] // 2
         for start, end, line_id in speech_records:
             if start < midpoint < end:
                 err(f"{line_id} speech straddles transition midpoint {midpoint} ms")
+        bridge_ms = transition["audioOverlapMs"]
+        bridge_start = midpoint - bridge_ms // 2
+        bridge_end = bridge_start + bridge_ms
+        if bridge_ms > min(transition["previousDurationMs"], transition["sceneDurationMs"]):
+            err(f"{transition['sceneId']}: audioOverlapMs must not exceed either adjacent scene duration")
+        if bridge_start < 0 or bridge_end > total_ms:
+            err(f"{transition['sceneId']}: audio bridge must stay inside the video timeline")
 
     timeline = build_timeline(plan, meta, scene_records, transitions) if scene_records else None
 
@@ -1254,6 +1358,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 line = lines_timeline[line_id]
                 if cue_start < line["speechStartMs"] or cue_end > line["speechEndMs"] + CAPTION_MAX_TAIL_MS:
                     err(f"{where}: cue lies outside the speech window plus {CAPTION_MAX_TAIL_MS} ms for {line_id}")
+                if timeline is not None and cue_end > timeline["durationMs"]:
+                    err(f"{where}: cue ends after video duration {timeline['durationMs']} ms")
                 if previous_end is not None and cue_start < previous_end:
                     err(f"{where}: cues overlap or are out of order")
                 previous_end = cue_end
@@ -1342,7 +1448,28 @@ def self_test() -> None:
         bad = copy.deepcopy(example_plan)
         bad["scenes"][0]["lines"][1]["text"] = "A linear scan turns over 32 cards one at a time."
         bad["scenes"][0]["lines"][1]["ttsText"] = "A linear scan turns over 16 cards, one at a time."
-        assert any("numeric values differ" in item for item in check_plan(bad, "number_mismatch.json"))
+        assert any("number absent from text" in item for item in check_plan(bad, "number_mismatch.json"))
+
+        bad = copy.deepcopy(example_plan)
+        bad["scenes"][1]["transitionIn"]["kind"] = ["match"]
+        assert any("unknown transition kind" in item for item in check_plan(bad, "list_transition.json"))
+
+        bad = copy.deepcopy(example_plan)
+        bad["meta"]["planningWpm"] = "140"
+        assert any("meta.planningWpm" in item for item in check_plan(bad, "bad_wpm.json"))
+
+        bad = copy.deepcopy(example_plan)
+        bad["scenes"][1]["transitionIn"]["audioOverlapMs"] = 999999
+        assert any("audio bridge" in item or "audioOverlapMs" in item for item in check_plan(bad, "huge_bridge.json"))
+
+        bad = copy.deepcopy(example_plan)
+        bad["scenes"][0]["lines"][0]["tts_text"] = "typo"
+        assert any("not an allowed field" in item for item in check_plan(bad, "nested_typo.json"))
+
+        bad = copy.deepcopy(example_plan)
+        bad["insights"].append({"id": "I03", "text": "Optional extension.", "status": "deferred", "reason": "Non-core."})
+        bad["chapters"][0]["insightIds"].append("I03")
+        assert any("is deferred and cannot be mapped" in item for item in check_plan(bad, "deferred_mapped.json"))
 
         bad = copy.deepcopy(example_plan)
         bad["scenes"][1]["lines"][2]["role"] = "recap"
@@ -1385,6 +1512,16 @@ def self_test() -> None:
         audio = b"ID3fake-audio-bytes"
         (folder / "narration" / "S01-L01.mp3").write_bytes(audio)
         text = "What is two plus two?"
+        starts = [round(index * 0.1, 3) for index in range(len(text))]
+        ends = [round((index + 1) * 0.1, 3) for index in range(len(text))]
+        alignment = {
+            "characters": list(text),
+            "character_start_times_seconds": starts,
+            "character_end_times_seconds": ends,
+        }
+        (folder / "narration" / "S01-L01.alignment.json").write_text(
+            json.dumps({"alignment": alignment}), encoding="utf-8"
+        )
         narration = {
             "provider": "elevenlabs",
             "envFile": "/tmp/mimesis-test.env",
@@ -1425,7 +1562,9 @@ def self_test() -> None:
                     "stateChange": "covered cards become visible pairs", "invariant": "The count stays four.",
                     "role": "check", "leadInMs": 200, "holdAfterMs": 3500, "framing": "anchor",
                     "narration": {
-                        "audioFile": "narration/S01-L01.mp3", "measuredMs": 2000, "cueMs": 800,
+                        "audioFile": "narration/S01-L01.mp3",
+                        "alignmentFile": "narration/S01-L01.alignment.json",
+                        "measuredMs": 2000, "cueMs": 1100,
                         "textSha256": sha256_text(text), "voiceConfigHash": voice_config_hash(narration),
                         "audioSha256": hashlib.sha256(audio).hexdigest(),
                     },
@@ -1448,7 +1587,13 @@ def self_test() -> None:
         (folder / "captions.srt").write_text(srt, encoding="utf-8")
         errors, timeline = validate(folder / "plan.json", stage="deliver")
         assert errors == [], errors
-        assert timeline and timeline["durationMs"] == 6700 and timeline["scenes"][0]["lines"][0]["cueLandMs"] == 1000
+        assert timeline and timeline["durationMs"] == 6700 and timeline["scenes"][0]["lines"][0]["cueLandMs"] == 1300
+
+        stale_cue = copy.deepcopy(plan)
+        stale_cue["scenes"][0]["lines"][0]["cue"] = "What"
+        (folder / "plan.json").write_text(json.dumps(stale_cue, indent=2), encoding="utf-8")
+        assert any("does not match alignment" in item for item in validate(folder / "plan.json", stage="deliver")[0])
+        (folder / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
 
         bad_cues = [{"lineId": "S01-L01", "text": "What is two plus three?", "startMs": 200, "endMs": 2600}]
         (folder / "captions.json").write_text(json.dumps(bad_cues), encoding="utf-8")
@@ -1474,7 +1619,11 @@ def main() -> int:
     if args.script_prose:
         prose_md, prose_errors = extract_script_prose(Path(args.script_prose))
         if args.extract_prose:
-            Path(args.extract_prose).write_text(prose_md, encoding="utf-8")
+            target = Path(args.extract_prose)
+            if not target.is_absolute():
+                target = Path(args.script_prose).resolve().parent / target
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(prose_md, encoding="utf-8")
         if prose_errors:
             for item in prose_errors:
                 print(f"FAIL: {item}", file=sys.stderr)
@@ -1527,6 +1676,8 @@ def main() -> int:
             else:
                 try:
                     cues = make_captions(plan_obj, timeline)
+                    json_path.parent.mkdir(parents=True, exist_ok=True)
+                    srt_path.parent.mkdir(parents=True, exist_ok=True)
                     json_path.write_text(json.dumps(cues, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
                     srt_path.write_text(render_srt(cues), encoding="utf-8")
                 except (OSError, ValueError) as exc:

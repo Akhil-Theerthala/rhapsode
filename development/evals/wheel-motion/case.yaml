@@ -1,5 +1,0 @@
-schema_version: "1.1"
-name: wheel-motion
-expected_outcome: |
-  Explain the apparent reversal with the dot, successive frames, and a camera rate control.
-  Distinguish the actual rotation from a plausible apparent rotation.

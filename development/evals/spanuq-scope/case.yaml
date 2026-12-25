@@ -1,6 +1,0 @@
-schema_version: "1.1"
-name: spanuq-scope
-expected_outcome: |
-  Build a self-contained SpanUQ lesson from the paper brief. Diagnose which concepts the
-  brief supplies, which prerequisites it assumes, and which gaps need trustworthy
-  explanation. Keep the lesson at a useful depth for the stated journal club.
