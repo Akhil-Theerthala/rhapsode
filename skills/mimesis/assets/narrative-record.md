@@ -2,7 +2,8 @@
 
 ## Run options
 
-- **Effort & tier:** {{low | medium | high | ultra}} (no length limit) | Tier {{A | B | C}} | **Spine:** {{`../spine/spine.json` or `null` (standalone)}}
+- **Effort, `entry_profile` & tier:** {{low | medium | high | ultra}} (no length limit) | `entry_profile`: {{novice | course_baseline | advanced}} | Tier {{A | B | C}} | **Spine:** {{`../spine/spine.json` or `null` (standalone)}}
+- **Manifest pointer:** `.lesson/<slug>/manifest.json` (`modalities.video.{activeVersion,planPath,deliveredPath,captionsPath,parableDir}`)
 - **Sources & SHA-256:** {{inherited from `spine.json`, or paths and hashes for all supplied resources}}
 - **Learner floor & objective:** {{who watches, assumed background (`ultra`: literacy + everyday arithmetic only), and target capability}}
 - **Format & presentation:** `1920x1080 @ 30fps` | `chrome: "none"` | `captionsMode: "{{sidecar | burned}}"`

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import difflib
 import hashlib
 import json
 import math
@@ -52,16 +53,34 @@ VISUAL_BEATS = {
 EVIDENCE_PREFIXES = {"claim": "claims", "ledger": "ledger", "source": "sources"}
 
 TOP_LEVEL_KEYS = {
-    "version", "spinePath", "meta", "presentation", "narration", "soundDesign", "timing",
+    "version", "spinePath", "spineRef", "meta", "presentation", "narration", "soundDesign", "timing",
     "claims", "ledger", "sources", "insights", "promises", "continuity",
     "chapters", "captions", "scenes",
 }
+SPINE_REF_KEYS = {"sha256", "exportsSha256"}
 META_KEYS = {"slug", "title", "compositionId", "effort", "fps", "width", "height", "planningWpm"}
 PRESENTATION_KEYS = {"chrome", "captionsMode", "styleBrief"}
 NARRATION_KEYS = {
     "provider", "envFile", "voiceId", "voiceName", "voiceNotes", "modelId",
     "languageCode", "outputFormat", "settings", "normalization", "pronunciationDictionary",
     "stitching", "audioEffects",
+}
+NARRATION_SETTINGS_KEYS = {
+    "stability", "similarity_boost", "clone_strength", "style", "speed", "use_speaker_boost",
+}
+NARRATION_SETTINGS_CAMEL_HINTS = {
+    "similarityBoost": "similarity_boost",
+    "cloneStrength": "clone_strength",
+    "useSpeakerBoost": "use_speaker_boost",
+}
+AUDIO_EFFECTS_KEYS = {
+    "filter_preset_id", "distance", "environment_id", "send_level", "background_noise_id", "pan",
+}
+AUDIO_EFFECTS_CAMEL_HINTS = {
+    "filterPresetId": "filter_preset_id",
+    "environmentId": "environment_id",
+    "sendLevel": "send_level",
+    "backgroundNoiseId": "background_noise_id",
 }
 SOUND_DESIGN_KEYS = {"mode", "roomTone", "kit"}
 ROOM_TONE_KEYS = {"prompt", "modelId", "file", "volumeDb", "loop", "durationSeconds", "promptInfluence"}
@@ -100,11 +119,60 @@ SFX_ANTICIPATION_FRAMES = 6
 DELIVERY_MONOTONY_RUN_WARN = 6
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+LINE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 SCENE_HEADING = re.compile(r"^##\s+([A-Za-z0-9_-]+)\s*:\s*(.+?)\s*$")
 SRT_TIME = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})")
-TTS_TAG_RE = re.compile(r"\[[^\[\]]*\]")
-DISPLAY_AUDIO_TAG_RE = re.compile(r"(?:^|(?<=\s))\[[A-Za-z][A-Za-z\s-]{1,30}\]")
+
+# Expressive ElevenLabs audio-tag vocabulary (lowercase stage directions & vocal cues).
+# Deliberately excludes math intervals ([0, 1]), array indices (array[i]), units ([meters]),
+# vectors ([a b]), and uppercase ML tokens ([CLS], [MASK], [SEP], [PAD]).
+AUDIO_TAG_CORE_WORDS: frozenset[str] = frozenset({
+    "amazed", "amused", "angry", "annoyed", "astonished", "awed", "beat",
+    "breath", "breathes", "bright", "brisk", "calm", "cheerful", "chuckle",
+    "chuckles", "chuckling", "clears", "confident", "cough", "coughs", "crisp",
+    "curious", "deadpan", "deliberate", "dramatic", "dry", "emphatic",
+    "encouraging", "energetic", "enthusiastic", "excited", "exhale", "exhales",
+    "faster", "firm", "frustrated", "gasp", "gasping", "gasps", "gentle",
+    "giggle", "giggles", "giggling", "groan", "groans", "grounded", "happy",
+    "hesitant", "humming", "hums", "hushed", "inhale", "inhales", "intimate",
+    "intrigued", "laugh", "laughing", "laughs", "leaning", "matter-of-fact",
+    "measured", "murmur", "murmuring", "murmurs", "mutter", "muttering",
+    "mutters", "nervous", "pace", "pause", "playful", "proud", "quiet",
+    "reassuring", "reflective", "relieved", "reverent", "rushed", "sad",
+    "sarcastic", "scoffs", "serious", "sharp", "shouting", "shouts", "sigh",
+    "sighing", "sighs", "sincere", "skeptical", "slow", "slower", "smile",
+    "smiling", "snickers", "snorts", "soft", "solemn", "speaking",
+    "surprised", "suspenseful", "tender", "thoughtful", "throat", "tone",
+    "upbeat", "urgent", "voice", "warm", "whisper", "whispered", "whispering",
+    "whispers", "wistful", "wondering", "wry", "yawn", "yawns", "yelling",
+    "yells",
+})
+AUDIO_TAG_MODIFIERS: frozenset[str] = frozenset({
+    "a", "bit", "brief", "deep", "fact", "in", "light", "long", "low", "high",
+    "matter", "more", "of", "short", "slightly", "takes", "very",
+})
+_AUDIO_TAG_NON_ADVERB_LY: frozenset[str] = frozenset({
+    "anomaly", "apply", "assembly", "belly", "comply", "family", "fly",
+    "imply", "italy", "jelly", "multiply", "only", "poly", "rally", "rely",
+    "reply", "silly", "supply", "tally",
+})
+AUDIO_TAG_CANDIDATE_RE = re.compile(r"(?:^|(?<=[\s—–(\"'“‘,:;.!?]))\[([^\[\]]{2,40})\]")
+TTS_TAG_RE = AUDIO_TAG_CANDIDATE_RE
+DISPLAY_AUDIO_TAG_RE = AUDIO_TAG_CANDIDATE_RE
 SSML_BREAK_RE = re.compile(r"<break\b[^>]*>", re.IGNORECASE)
+
+URL_RE = re.compile(r"https?://[^\s)>\]\"']+", re.IGNORECASE)
+DISPLAY_MATH_RE = re.compile(r"\$\$[^$]+\$\$")
+# Pandoc-style inline math: never swallows currency pairs like "$5) ... ($10)".
+INLINE_MATH_RE = re.compile(
+    r"(?<!\\)(?<!\$)\$(?!\s)(?!\d+(?:,\d{3})*(?:\.\d+)?(?:\s|\)|$|[,;:]))([^$\n]+?)(?<!\s)\$(?!\d)"
+)
+_ABBREV_PATTERNS = (
+    r"\b(?:Dr|Mr|Mrs|Ms|Prof|Fig|Eq|Thm|Lem|Def|Prop|Cor|Alg|Tab|App|St|vs|approx|e\.g|i\.e|w\.r\.t|Ph\.D|U\.S)\.",
+    r"\b(?:No|pp?)\.(?=\s+\d)",
+)
+_ABBREV_RE = re.compile("|".join(_ABBREV_PATTERNS))
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])(?:[\"'”’)\]]+)?\s+")
 
 # Zero-FP Tier-1 slop patterns aligned with clear-guide-writing (dossier 03):
 # exempts noun utilization/utilisation and removes domain collisions (underscore, landscape, pivotal, leverage).
@@ -114,40 +182,31 @@ TIER1_SLOP_PATTERNS: tuple[str, ...] = (
     r"\btestament\b",
     r"\butili[sz](?:e|es|ed|ing)\b",
     r"\bvibrant\b",
-    r"\bboast(?:s|ing)?\b",
+    r"\bboast(?:s|ed|ing)?\b",
     r"\bseamlessly\b",
     r"\bever-evolving\b",
     r"\bgame-chang(?:er|ing)\b",
-    r"\bit is important to note(?: that)?\b",
-    r"\bit is worth noting(?: that)?\b",
-    r"\bit should be noted(?: that)?\b",
-    r"\bneedless to say\b",
-    r"\bat the end of the day\b",
-    r"\bin today'?s (?:fast-paced|modern|digital) (?:world|era|landscape)\b",
-    r"\bembark on a journey\b",
-    r"\bserves as a (?:testament|reminder|beacon)\b",
-    r"\bstands as a (?:testament|reminder|beacon)\b",
+    r"\bit(?:\s+is|['’]s)\s+important\s+to\s+note(?:\s+that)?\b",
+    r"\bit(?:\s+is|['’]s)\s+worth\s+noting(?:\s+that)?\b",
+    r"\bit\s+should\s+be\s+noted(?:\s+that)?\b",
+    r"\bneedless\s+to\s+say\b",
+    r"\bat\s+the\s+end\s+of\s+the\s+day\b",
+    r"\bin\s+today['’]s\s+(?:fast-paced|modern|digital)\s+(?:world|era|landscape)\b",
+    r"\bembark\s+on\s+a\s+journey\b",
+    r"\b(?:serves?|served|stands?|stood)\s+as\s+a\s+(?:testament|reminder|beacon)\b",
 )
 TIER1_SPOKEN_PATTERNS: tuple[str, ...] = (
     r"\bfurthermore\b",
     r"\bmoreover\b",
     r"\badditionally\b",
-    r"\bin conclusion\b",
-    r"\bto summarize\b",
+    r"\bin\s+conclusion\b",
+    r"\bto\s+summarize\b",
 )
 AI_SLOP_RE = re.compile(
     "(?:" + "|".join(TIER1_SLOP_PATTERNS + TIER1_SPOKEN_PATTERNS) + ")",
     re.IGNORECASE,
 )
 
-SKILL_SEARCH_SUBDIRS = (
-    ".agents/skills",
-    ".claude/skills",
-    ".codex/skills",
-    ".cursor/skills",
-    ".gemini/skills",
-    ".opencode/skills",
-)
 GLOBAL_SKILL_ROOTS = (
     Path.home() / ".agents" / "skills",
     Path.home() / ".claude" / "skills",
@@ -159,6 +218,74 @@ GLOBAL_SKILL_ROOTS = (
 )
 
 
+def _is_audio_tag_inner(inner: str) -> bool:
+    """Return True only for expressive ElevenLabs audio tags (not math, indices, units, or ML tokens)."""
+    raw = inner.strip()
+    if len(raw) < 2 or len(raw) > 40:
+        return False
+    # Reject digits, math/code operators, and ALL-CAPS tokens ([CLS], [MASK], [SEP], [PAD]).
+    if any(ch.isdigit() for ch in raw) or raw.isupper():
+        return False
+    if not re.fullmatch(r"[A-Za-z][A-Za-z\s,'-]{1,39}", raw):
+        return False
+    low = raw.lower()
+    if low in AUDIO_TAG_CORE_WORDS:
+        return True
+    parts = [p for p in re.split(r"[\s,]+", low) if p]
+    if not parts:
+        return False
+    has_core = False
+    for part in parts:
+        # Reject single-letter tokens like [a b] unless 'a' inside a known multi-word phrase.
+        if len(part) < 2 and not (part == "a" and len(parts) >= 3):
+            return False
+        if part in AUDIO_TAG_CORE_WORDS:
+            has_core = True
+        elif (
+            len(part) >= 5
+            and part.endswith("ly")
+            and part.isalpha()
+            and part not in _AUDIO_TAG_NON_ADVERB_LY
+        ):
+            has_core = True
+        elif part in AUDIO_TAG_MODIFIERS:
+            continue
+        else:
+            # Handle hyphenated phrases like "matter-of-fact" or "low-voice"
+            subparts = [sp for sp in part.split("-") if sp]
+            if subparts and all(
+                sp in AUDIO_TAG_CORE_WORDS
+                or sp in AUDIO_TAG_MODIFIERS
+                or (len(sp) >= 5 and sp.endswith("ly") and sp not in _AUDIO_TAG_NON_ADVERB_LY)
+                for sp in subparts
+            ):
+                if any(
+                    sp in AUDIO_TAG_CORE_WORDS
+                    or (len(sp) >= 5 and sp.endswith("ly") and sp not in _AUDIO_TAG_NON_ADVERB_LY)
+                    for sp in subparts
+                ):
+                    has_core = True
+            else:
+                return False
+    return has_core
+
+
+def _has_display_audio_tag(text: str) -> bool:
+    for match in AUDIO_TAG_CANDIDATE_RE.finditer(text):
+        if _is_audio_tag_inner(match.group(1)):
+            return True
+    return False
+
+
+def _mask_tts_tags(text: str) -> str:
+    """Replace only valid expressive audio tags with equal-length spaces to preserve char offsets."""
+    def _repl(match: re.Match) -> str:
+        if _is_audio_tag_inner(match.group(1)):
+            return " " * len(match.group(0))
+        return match.group(0)
+    return AUDIO_TAG_CANDIDATE_RE.sub(_repl, text)
+
+
 def find_peer_script(
     peer_skill: str,
     rel_script: str,
@@ -167,21 +294,25 @@ def find_peer_script(
     env_var: str | None = None,
     anchor_file: Path | None = None,
 ) -> Path | None:
-    """Locate a peer skill's executable script without assuming sibling install layout."""
-    candidates: list[Path] = []
+    """Locate a peer skill's executable script from trusted roots only (NEVER CWD)."""
     if explicit:
-        candidates.append(Path(explicit).expanduser())
+        exp_path = Path(explicit).expanduser()
+        try:
+            resolved = exp_path.resolve()
+        except OSError:
+            return None
+        return resolved if resolved.is_file() else None
+
+    candidates: list[Path] = []
     if env_var and os.environ.get(env_var):
         candidates.append(Path(os.environ[env_var]).expanduser())
+    rhapsode_skills_dir = os.environ.get("RHAPSODE_SKILLS_DIR")
+    if rhapsode_skills_dir:
+        candidates.append(Path(rhapsode_skills_dir).expanduser() / peer_skill / rel_script)
     if anchor_file is not None:
-        for base in (anchor_file.parent.parent.parent, anchor_file.resolve().parents[2]):
-            candidates.append(base / peer_skill / rel_script)
-    cur = Path.cwd().resolve()
-    for parent in (cur, *cur.parents):
-        for sub in SKILL_SEARCH_SUBDIRS:
-            candidates.append(parent / sub / peer_skill / rel_script)
-        if (parent / ".git").exists():
-            break
+        for base_anchor in (anchor_file, anchor_file.resolve()):
+            if len(base_anchor.parents) >= 3:
+                candidates.append(base_anchor.parents[2] / peer_skill / rel_script)
     for root in GLOBAL_SKILL_ROOTS:
         candidates.append(root / peer_skill / rel_script)
     seen: set[Path] = set()
@@ -210,9 +341,13 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _normalize_quotes(text: str) -> str:
+    return re.sub(r"[\u2018\u2019\u02bc]", "'", text)
+
+
 def strip_tts_tags(text: str) -> str:
-    """Strip bracketed [...] ElevenLabs audio tags and collapse extra spaces cleanly."""
-    cleaned = TTS_TAG_RE.sub(" ", text)
+    """Strip expressive ElevenLabs [...] audio tags while preserving math intervals, indices, units, and ML tokens."""
+    cleaned = _mask_tts_tags(text)
     cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
@@ -222,11 +357,16 @@ def _strip_non_spoken(text: str) -> str:
 
 
 def word_tokens(text: str) -> list[str]:
-    return re.findall(r"\w+(?:['’-]\w+)*", text, re.UNICODE)
+    """Tokenize spoken words, normalizing curly apostrophes and splitting optional hyphens."""
+    return re.findall(r"\w+(?:'\w+)*", _normalize_quotes(text), re.UNICODE)
 
 
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def voice_config_hash(narration: dict) -> str:
@@ -250,17 +390,17 @@ def voice_config_hash(narration: dict) -> str:
     return sha256_text(raw)
 
 
-def _cue_word_end_indices(text: str, cue: str) -> list[int]:
-    """Return 1-based word end indexes of each cue occurrence in tag-stripped spoken words."""
+def _cue_word_spans_indices(text: str, cue: str) -> list[tuple[int, int]]:
+    """Return (0-based start word index, 1-based end word index) of each cue occurrence."""
     words = [token.casefold() for token in word_tokens(_strip_non_spoken(text))]
     cue_words = [token.casefold() for token in word_tokens(_strip_non_spoken(cue))]
     if not words or not cue_words or len(cue_words) > len(words):
         return []
-    found: list[int] = []
+    found: list[tuple[int, int]] = []
     width = len(cue_words)
     for index in range(len(words) - width + 1):
         if words[index:index + width] == cue_words:
-            found.append(index + width)
+            found.append((index, index + width))
     return found
 
 
@@ -268,19 +408,26 @@ def cue_occurrences(text: str, cue: str) -> int:
     """Count whole-word occurrences of cue in text after stripping [...] audio tags."""
     if not isinstance(text, str) or not isinstance(cue, str):
         return 0
-    return len(_cue_word_end_indices(text, cue))
+    return len(_cue_word_spans_indices(text, cue))
+
+
+def estimate_cue_span_ms(text: str, cue: str, occurrence: int, speech_ms: int) -> tuple[int, int]:
+    occurrences = _cue_word_spans_indices(text, cue)
+    total = len(word_tokens(_strip_non_spoken(text)))
+    if not occurrences or not total:
+        return (0, 0)
+    start_idx, end_idx = occurrences[min(max(occurrence, 1), len(occurrences)) - 1]
+    start_ms = round(speech_ms * start_idx / total)
+    end_ms = round(speech_ms * end_idx / total)
+    return (min(start_ms, end_ms), end_ms)
 
 
 def estimate_cue_ms(text: str, cue: str, occurrence: int, speech_ms: int) -> int:
-    occurrences = _cue_word_end_indices(text, cue)
-    total = len(word_tokens(_strip_non_spoken(text)))
-    if not occurrences or not total:
-        return 0
-    chosen = occurrences[min(max(occurrence, 1), len(occurrences)) - 1]
-    return round(speech_ms * chosen / total)
+    return estimate_cue_span_ms(text, cue, occurrence, speech_ms)[1]
 
 
-def _resolve_single_alignment(alignment: dict, cue: str, occurrence: int) -> int | None:
+def _alignment_word_spans(alignment: dict) -> list[tuple[str, int, int]] | None:
+    """Extract normalized (casefolded_word, start_ms, end_ms) spans from a single alignment object."""
     if not isinstance(alignment, dict):
         return None
     characters = alignment.get("characters")
@@ -292,59 +439,81 @@ def _resolve_single_alignment(alignment: dict, cue: str, occurrence: int) -> int
         return None
 
     aligned_parts: list[str] = []
+    char_starts: list = []
     char_ends: list = []
-    for ch, end_val in zip(characters, ends):
+    for ch, start_val, end_val in zip(characters, starts, ends):
         piece = str(ch)
         if not piece:
             continue
         aligned_parts.append(piece)
+        char_starts.extend([start_val] * len(piece))
         char_ends.extend([end_val] * len(piece))
     aligned = "".join(aligned_parts)
     if not aligned:
         return None
 
-    # Mask bracketed [...] audio tags with equal-length spaces so character indices stay aligned.
-    masked = TTS_TAG_RE.sub(lambda match: " " * len(match.group(0)), aligned)
+    # Mask expressive audio tags and SSML breaks with equal-length spaces; normalize curly apostrophes 1-to-1.
+    masked = _mask_tts_tags(aligned)
     masked = SSML_BREAK_RE.sub(lambda match: " " * len(match.group(0)), masked)
+    masked = _normalize_quotes(masked)
 
-    spans = [
-        (match.group(0), match.start(), match.end())
-        for match in re.finditer(r"\w+(?:['’-]\w+)*", masked, re.UNICODE)
-    ]
-    words = [item[0].casefold() for item in spans]
+    word_spans: list[tuple[str, int, int]] = []
+    for match in re.finditer(r"\w+(?:'\w+)*", masked, re.UNICODE):
+        c_start = match.start()
+        c_end = match.end()
+        if c_start < 0 or c_end <= 0 or c_end > len(char_ends):
+            continue
+        s_val = char_starts[c_start]
+        e_val = char_ends[c_end - 1]
+        if not is_number(s_val) or not is_number(e_val) or s_val < 0 or e_val < 0:
+            continue
+        s_ms = round(s_val * 1000)
+        e_ms = round(e_val * 1000)
+        word_spans.append((match.group(0).casefold(), min(s_ms, e_ms), max(s_ms, e_ms)))
+    return word_spans
+
+
+def _resolve_single_alignment_span(alignment: dict, cue: str, occurrence: int) -> tuple[int, int] | None:
+    word_spans = _alignment_word_spans(alignment)
+    if not word_spans:
+        return None
+    words = [item[0] for item in word_spans]
     cue_words = [token.casefold() for token in word_tokens(_strip_non_spoken(cue))]
     if not cue_words or len(cue_words) > len(words):
         return None
 
-    endings: list[int] = []
+    matches: list[tuple[int, int]] = []
     width = len(cue_words)
     for index in range(len(words) - width + 1):
         if words[index:index + width] == cue_words:
-            endings.append(spans[index + width - 1][2])
-    if not endings or occurrence < 1 or occurrence > len(endings):
+            s_ms = word_spans[index][1]
+            e_ms = word_spans[index + width - 1][2]
+            matches.append((min(s_ms, e_ms), max(s_ms, e_ms)))
+    if not matches or occurrence < 1 or occurrence > len(matches):
         return None
-
-    char_end = endings[occurrence - 1]
-    if char_end <= 0 or char_end > len(char_ends):
-        return None
-    value = char_ends[char_end - 1]
-    if not is_number(value) or value < 0:
-        return None
-    return round(value * 1000)
+    return matches[occurrence - 1]
 
 
-def cue_ms_from_alignment(alignment_data: dict, cue: str, occurrence: int = 1) -> int | None:
-    """Resolve cue end timestamp (ms) from raw alignment or {alignment, normalized_alignment}."""
+def cue_span_ms_from_alignment(
+    alignment_data: dict, cue: str, occurrence: int = 1
+) -> tuple[int, int] | None:
+    """Resolve cue (start_ms, end_ms) from raw alignment or {alignment, normalized_alignment}."""
     if not isinstance(alignment_data, dict) or not isinstance(cue, str) or not cue.strip():
         return None
     if not is_int(occurrence) or occurrence < 1:
         return None
     if "alignment" in alignment_data or "normalized_alignment" in alignment_data:
-        primary = _resolve_single_alignment(alignment_data.get("alignment"), cue, occurrence)
+        primary = _resolve_single_alignment_span(alignment_data.get("alignment"), cue, occurrence)
         if primary is not None:
             return primary
-        return _resolve_single_alignment(alignment_data.get("normalized_alignment"), cue, occurrence)
-    return _resolve_single_alignment(alignment_data, cue, occurrence)
+        return _resolve_single_alignment_span(alignment_data.get("normalized_alignment"), cue, occurrence)
+    return _resolve_single_alignment_span(alignment_data, cue, occurrence)
+
+
+def cue_ms_from_alignment(alignment_data: dict, cue: str, occurrence: int = 1) -> int | None:
+    """Resolve cue end timestamp (ms) from raw alignment or {alignment, normalized_alignment}."""
+    span = cue_span_ms_from_alignment(alignment_data, cue, occurrence)
+    return span[1] if span is not None else None
 
 
 def split_table_row(line: str) -> list[str]:
@@ -549,6 +718,75 @@ def parse_srt(path: Path) -> tuple[list[dict], list[str]]:
     return cues, errors
 
 
+def _mask_urls_and_math(text: str) -> str:
+    """Mask URLs and valid LaTeX math spans (without eating currency pairs) for parity with lint_style."""
+    cleaned = URL_RE.sub(" URL ", text)
+    cleaned = DISPLAY_MATH_RE.sub(" MATH ", cleaned)
+    cleaned = INLINE_MATH_RE.sub(" MATH ", cleaned)
+    return cleaned
+
+
+def _split_spoken_sentences(text: str) -> list[str]:
+    """Split spoken prose into sentences while protecting CS/math abbreviations and closing quotes."""
+    protected = _ABBREV_RE.sub(lambda m: m.group(0).replace(".", "\u0000"), text.strip())
+    parts = [p.replace("\u0000", ".").strip() for p in _SENT_SPLIT_RE.split(protected) if p.strip()]
+    return parts
+
+
+def _spoken_prose_issues(
+    text: str,
+    where: str,
+    *,
+    is_tts: bool = False,
+    model_id: str | None = None,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Return ([(rule, msg), ...], [(rule, warn_msg), ...]) for spoken prose checks."""
+    errors: list[tuple[str, str]] = []
+    warnings: list[tuple[str, str]] = []
+    plain = re.sub(r"`([^`]*)`", r"\1", text)
+    lower = plain.lower()
+
+    if "<speak" in lower:
+        errors.append(("ssml", f"{where}: raw <speak> SSML is not allowed"))
+    if "<break" in lower:
+        if not is_tts:
+            errors.append(("ssml", f"{where}: raw <break> SSML is not allowed in display text"))
+        elif isinstance(model_id, str) and (
+            model_id.startswith("eleven_v4") or model_id.startswith("eleven_v3")
+        ):
+            errors.append(("ssml", f"{where}: <break> SSML is unsupported on {model_id}; use [pause] or punctuation"))
+
+    if not is_tts and _has_display_audio_tag(plain):
+        errors.append(("display-audio-tag", f"{where}: bracketed audio tags belong in ttsText, not display text"))
+
+    # Strip SSML <break ...> before slash checks so self-closing <break time='1s'/> never triggers a bogus slash error.
+    check_body = _strip_non_spoken(plain) if is_tts else SSML_BREAK_RE.sub(" ", plain)
+    masked_body = _mask_urls_and_math(check_body)
+
+    if ";" in masked_body:
+        errors.append(("semicolon", f"{where}: replace the semicolon with a period, comma, or em dash"))
+
+    for match in re.finditer(r"(?:\S+/\S+|\b\w+\s+/\s+\w+\b)", masked_body):
+        token = match.group(0).strip(".,:;!?()\"'")
+        if "/" in token:
+            errors.append(("slash", f"{where}: replace slash token {token!r} with spoken words"))
+
+    slop_body = re.sub(r"\s+", " ", masked_body)
+    for hit in AI_SLOP_RE.finditer(slop_body):
+        errors.append(("tier1-slop", f"{where}: replace AI-slop phrase {hit.group(0)!r} with plain spoken language"))
+
+    if not is_tts:
+        for sentence in _split_spoken_sentences(masked_body):
+            count = len(word_tokens(sentence))
+            if count > MAX_SPOKEN_SENTENCE_WARN:
+                preview = sentence[:70]
+                warnings.append((
+                    "sentence-length",
+                    f"{where}: sentence has {count} words (soft target <= {MAX_SPOKEN_SENTENCE_WARN}): {preview}",
+                ))
+    return errors, warnings
+
+
 def spoken_prose_errors(
     text: str,
     where: str,
@@ -557,46 +795,8 @@ def spoken_prose_errors(
     model_id: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Validate spoken presenter prose. Returns (hard_errors, soft_warnings)."""
-    errors: list[str] = []
-    warnings: list[str] = []
-    plain = re.sub(r"`([^`]*)`", r"\1", text)
-    lower = plain.lower()
-
-    if "<speak" in lower:
-        errors.append(f"{where}: raw <speak> SSML is not allowed")
-    if "<break" in lower:
-        if not is_tts:
-            errors.append(f"{where}: raw <break> SSML is not allowed in display text")
-        elif isinstance(model_id, str) and (
-            model_id.startswith("eleven_v4") or model_id.startswith("eleven_v3")
-        ):
-            errors.append(f"{where}: <break> SSML is unsupported on {model_id}; use [pause] or punctuation")
-
-    if not is_tts and DISPLAY_AUDIO_TAG_RE.search(plain):
-        errors.append(f"{where}: bracketed audio tags belong in ttsText, not display text")
-
-    check_body = _strip_non_spoken(plain) if is_tts else plain
-
-    if ";" in check_body:
-        errors.append(f"{where}: replace the semicolon with a period, comma, or em dash")
-
-    for match in re.finditer(r"\S+/\S+", check_body):
-        token = match.group(0).strip(".,:;!?()\"'")
-        if "/" in token:
-            errors.append(f"{where}: replace slash token {token!r} with spoken words")
-
-    for hit in AI_SLOP_RE.finditer(check_body):
-        errors.append(f"{where}: replace AI-slop phrase {hit.group(0)!r} with plain spoken language")
-
-    if not is_tts:
-        for sentence in re.split(r"(?<=[.!?])\s+", check_body.strip()):
-            count = len(word_tokens(sentence))
-            if count > MAX_SPOKEN_SENTENCE_WARN:
-                preview = sentence[:70]
-                warnings.append(
-                    f"{where}: sentence has {count} words (soft target <= {MAX_SPOKEN_SENTENCE_WARN}): {preview}"
-                )
-    return errors, warnings
+    errs, warns = _spoken_prose_issues(text, where, is_tts=is_tts, model_id=model_id)
+    return [m for _, m in errs], [m for _, m in warns]
 
 
 def extract_prose(plan: dict) -> str:
@@ -615,18 +815,32 @@ def extract_prose(plan: dict) -> str:
     return "\n".join(lines)
 
 
-def extract_script_prose(script_path: Path) -> tuple[str, list[str], list[str]]:
-    order, scenes, errors = parse_script(script_path)
-    warnings: list[str] = []
+def _extract_script_prose_detailed(
+    script_path: Path,
+) -> tuple[str, list[str], list[tuple[int, str, str]], list[tuple[int, str, str]]]:
+    """Return (prose_md, parse_errors, [(prose_line, rule, msg)], [(prose_line, rule, warn_msg)])."""
+    order, scenes, parse_errors = parse_script(script_path)
+    tagged_errors: list[tuple[int, str, str]] = []
+    tagged_warnings: list[tuple[int, str, str]] = []
     lines = ["# Spoken prose check", ""]
     for scene_id in order:
         for row in scenes.get(scene_id, {}).get("lines", []):
+            prose_line_no = len(lines) + 1
             where = f"script:{row['line']} {row['id']}"
-            row_errors, row_warnings = spoken_prose_errors(row["text"], where, is_tts=False)
-            errors.extend(row_errors)
-            warnings.extend(row_warnings)
+            row_errs, row_warns = _spoken_prose_issues(row["text"], where, is_tts=False)
+            for rule, msg in row_errs:
+                tagged_errors.append((prose_line_no, rule, msg))
+            for rule, msg in row_warns:
+                tagged_warnings.append((prose_line_no, rule, msg))
             lines.extend([row["text"].strip(), ""])
-    return "\n".join(lines), errors, warnings
+    return "\n".join(lines), parse_errors, tagged_errors, tagged_warnings
+
+
+def extract_script_prose(script_path: Path) -> tuple[str, list[str], list[str]]:
+    prose_md, parse_errors, tagged_errors, tagged_warnings = _extract_script_prose_detailed(script_path)
+    errors = list(parse_errors) + [msg for _, _, msg in tagged_errors]
+    warnings = [msg for _, _, msg in tagged_warnings]
+    return prose_md, errors, warnings
 
 
 def wrap_caption(text: str) -> list[str] | None:
@@ -741,8 +955,136 @@ def caption_durations(chunks: list[list[str]], speech_ms: int, available_ms: int
     return durations
 
 
-def make_captions(plan: dict, timeline: dict) -> list[dict]:
+def _alignment_word_spans_from_doc(alignment_doc: dict) -> list[tuple[str, int, int]] | None:
+    if not isinstance(alignment_doc, dict):
+        return None
+    if "alignment" in alignment_doc or "normalized_alignment" in alignment_doc:
+        primary = _alignment_word_spans(alignment_doc.get("alignment"))
+        if primary:
+            return primary
+        return _alignment_word_spans(alignment_doc.get("normalized_alignment"))
+    return _alignment_word_spans(alignment_doc)
+
+
+def _chunk_intervals_from_alignment(
+    chunks: list[list[str]],
+    alignment_doc: dict,
+    speech_start: int,
+    speech_ms: int,
+    window_end: int,
+) -> list[tuple[int, int]] | None:
+    """Map caption chunks to exact [startMs, endMs] intervals from ElevenLabs alignment word spans."""
+    spans = _alignment_word_spans_from_doc(alignment_doc)
+    if not spans or not chunks:
+        return None
+
+    chunk_word_lists = [[w.casefold() for w in word_tokens(" ".join(chunk))] for chunk in chunks]
+    all_text_words = [w for wl in chunk_word_lists for w in wl]
+    if not all_text_words:
+        return None
+
+    # Build a mapping from each text-word index -> (start_ms, end_ms) relative to speech_start.
+    align_words = [w for w, _, _ in spans]
+    word_times: list[tuple[int, int] | None] = [None] * len(all_text_words)
+
+    if len(all_text_words) == len(align_words):
+        for idx, (_, s_ms, e_ms) in enumerate(spans):
+            word_times[idx] = (s_ms, e_ms)
+    else:
+        matcher = difflib.SequenceMatcher(None, all_text_words, align_words, autojunk=False)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                for k in range(i2 - i1):
+                    word_times[i1 + k] = (spans[j1 + k][1], spans[j1 + k][2])
+            elif tag == "replace" and (i2 - i1) > 0 and (j2 - j1) > 0:
+                seg_start = spans[j1][1]
+                seg_end = spans[j2 - 1][2]
+                seg_dur = max(1, seg_end - seg_start)
+                n_sub = i2 - i1
+                for k in range(n_sub):
+                    sub_s = seg_start + round(seg_dur * k / n_sub)
+                    sub_e = seg_start + round(seg_dur * (k + 1) / n_sub)
+                    word_times[i1 + k] = (sub_s, max(sub_s + 1, sub_e))
+
+    # Fill any unmatched text words by interpolating between nearest neighbors.
+    if not any(wt is not None for wt in word_times):
+        return None
+    for idx in range(len(word_times)):
+        if word_times[idx] is not None:
+            continue
+        prev_end = 0
+        for p in range(idx - 1, -1, -1):
+            if word_times[p] is not None:
+                prev_end = word_times[p][1]
+                break
+        next_start = speech_ms
+        for n in range(idx + 1, len(word_times)):
+            if word_times[n] is not None:
+                next_start = word_times[n][0]
+                break
+        word_times[idx] = (prev_end, max(prev_end, next_start))
+
+    raw_intervals: list[tuple[int, int]] = []
+    cursor_idx = 0
+    for wl in chunk_word_lists:
+        if not wl:
+            prev_e = raw_intervals[-1][1] if raw_intervals else speech_start
+            raw_intervals.append((prev_e, min(window_end, prev_e + 1)))
+            continue
+        c_first = word_times[cursor_idx]
+        c_last = word_times[cursor_idx + len(wl) - 1]
+        cursor_idx += len(wl)
+        assert c_first is not None and c_last is not None
+        abs_s = speech_start + c_first[0]
+        abs_e = speech_start + c_last[1]
+        raw_intervals.append((abs_s, max(abs_s + 1, abs_e)))
+
+    # Clamp cleanly inside [speech_start, window_end], keep monotonic, and satisfy min_cue_floor.
+    min_floor = min(CAPTION_MIN_MS, max(1, speech_ms))
+    adjusted: list[list[int]] = []
+    for idx, (s_ms, e_ms) in enumerate(raw_intervals):
+        s_clamped = max(speech_start, min(s_ms, window_end - 1))
+        if idx > 0 and s_clamped < adjusted[idx - 1][1]:
+            s_clamped = adjusted[idx - 1][1]
+        e_clamped = max(s_clamped + 1, min(e_ms, window_end))
+        adjusted.append([s_clamped, e_clamped])
+
+    # Gently extend any chunk shorter than min_floor into available gap/tail without overlapping next chunk.
+    for idx in range(len(adjusted)):
+        dur = adjusted[idx][1] - adjusted[idx][0]
+        if dur < min_floor:
+            next_limit = adjusted[idx + 1][0] if idx + 1 < len(adjusted) else window_end
+            needed = min_floor - dur
+            grow_right = min(needed, max(0, next_limit - adjusted[idx][1]))
+            adjusted[idx][1] += grow_right
+            needed -= grow_right
+            if needed > 0 and idx > 0:
+                prev_min_end = adjusted[idx - 1][0] + min_floor
+                avail_left = max(0, adjusted[idx][0] - prev_min_end)
+                grow_left = min(needed, avail_left)
+                adjusted[idx][0] -= grow_left
+                if adjusted[idx - 1][1] > adjusted[idx][0]:
+                    adjusted[idx - 1][1] = adjusted[idx][0]
+
+    # If any chunk is still below min_floor (extremely dense multi-chunk line), redistribute proportionally.
+    if any(b - a < min_floor for a, b in adjusted):
+        return None
+    if any(adjusted[i][1] > adjusted[i + 1][0] for i in range(len(adjusted) - 1)):
+        return None
+    return [(a, b) for a, b in adjusted]
+
+
+def make_captions(plan: dict, timeline: dict, base: Path | None = None) -> list[dict]:
     flat_lines = [line for scene in timeline["scenes"] for line in scene["lines"]]
+    # Index raw plan lines for optional alignmentFile lookup when locked.
+    plan_line_lookup: dict[str, dict] = {}
+    if isinstance(plan, dict) and isinstance(plan.get("scenes"), list):
+        for sc in plan["scenes"]:
+            if isinstance(sc, dict) and isinstance(sc.get("lines"), list):
+                for pl in sc["lines"]:
+                    if isinstance(pl, dict) and isinstance(pl.get("id"), str):
+                        plan_line_lookup[pl["id"]] = pl
+
     blocking_midpoints = sorted(
         item["midpointMs"]
         for item in timeline["transitions"]
@@ -761,19 +1103,49 @@ def make_captions(plan: dict, timeline: dict) -> list[dict]:
                 window_end = min(window_end, midpoint)
         available_ms = max(speech_ms, window_end - speech_start)
         chunks = split_caption_chunks(line["text"])
-        durations = caption_durations(chunks, speech_ms, available_ms)
-        cursor = speech_start
-        for chunk, duration in zip(chunks, durations):
-            wrapped = wrap_caption(" ".join(chunk)) or [" ".join(chunk)]
-            cues.append({
-                "lineId": line["id"],
-                "text": "\n".join(wrapped),
-                "startMs": cursor,
-                "endMs": cursor + duration,
-                "timestampMs": cursor,
-                "confidence": None,
-            })
-            cursor += duration
+
+        # Prefer exact ElevenLabs alignment word spans when alignmentFile exists.
+        intervals: list[tuple[int, int]] | None = None
+        if base is not None:
+            pl = plan_line_lookup.get(line["id"])
+            pl_narr = pl.get("narration") if isinstance(pl, dict) else None
+            align_rel = pl_narr.get("alignmentFile") if isinstance(pl_narr, dict) else None
+            align_path = safe_relative(base, align_rel) if align_rel else None
+            if align_path is not None and align_path.is_file():
+                try:
+                    align_doc = json.loads(align_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    align_doc = None
+                if isinstance(align_doc, dict):
+                    intervals = _chunk_intervals_from_alignment(
+                        chunks, align_doc, speech_start, speech_ms, window_end
+                    )
+
+        if intervals is not None:
+            for chunk, (start_ms, end_ms) in zip(chunks, intervals):
+                wrapped = wrap_caption(" ".join(chunk)) or [" ".join(chunk)]
+                cues.append({
+                    "lineId": line["id"],
+                    "text": "\n".join(wrapped),
+                    "startMs": start_ms,
+                    "endMs": end_ms,
+                    "timestampMs": start_ms,
+                    "confidence": None,
+                })
+        else:
+            durations = caption_durations(chunks, speech_ms, available_ms)
+            cursor = speech_start
+            for chunk, duration in zip(chunks, durations):
+                wrapped = wrap_caption(" ".join(chunk)) or [" ".join(chunk)]
+                cues.append({
+                    "lineId": line["id"],
+                    "text": "\n".join(wrapped),
+                    "startMs": cursor,
+                    "endMs": cursor + duration,
+                    "timestampMs": cursor,
+                    "confidence": None,
+                })
+                cursor += duration
     return cues
 
 
@@ -803,6 +1175,7 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
     duration_frames = frame(total_ms)
     last_frame = max(0, duration_frames - 1)
     samples = {0, last_frame}
+    boundary_frames: list[list[int]] = []
     sfx_events: list[dict] = []
 
     def add_sfx_event(sfx_id: str | None, base_frame: int, settle_frame: int, source: str) -> None:
@@ -816,39 +1189,57 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
             event_frame = max(0, settle_frame)
         else:
             event_frame = max(0, base_frame)
+        file_ref = kit_item.get("file")
         sfx_events.append({
             "id": sfx_id,
-            "file": kit_item.get("file"),
+            "file": file_ref,
+            "audioFile": file_ref,
             "volumeDb": kit_item.get("volumeDb", -18),
             "frame": event_frame,
+            "startFrame": event_frame,
             "timing": timing,
             "source": source,
         })
 
     scenes_out = []
+    flat_lines_out = []
     for scene in scene_records:
+        scene_start_f = frame(scene["startMs"])
+        scene_end_f = frame(scene["endMs"])
         scene_copy = {key: scene[key] for key in ("id", "title", "chapter", "purpose", "startMs", "endMs")}
-        scene_copy["startFrame"] = frame(scene["startMs"])
-        scene_copy["endFrame"] = frame(scene["endMs"])
+        scene_copy["startFrame"] = scene_start_f
+        scene_copy["endFrame"] = scene_end_f
+        scene_copy["durationFrames"] = max(0, scene_end_f - scene_start_f)
         scene_copy["lines"] = []
         for line in scene["lines"]:
+            line_start_f = frame(line["startMs"])
+            line_end_f = frame(line["endMs"])
+            speech_start_f = frame(line["speechStartMs"])
+            speech_end_f = frame(line["speechEndMs"])
+            line_last_f = max(line_start_f, line_end_f - 1)
             line_copy = {
                 key: line[key]
                 for key in (
-                    "id", "text", "ttsText", "kind", "role", "delivery", "visualBeat",
-                    "anchors", "startMs", "endMs", "speechStartMs", "speechEndMs",
-                    "cueLandMs", "leadInMs", "holdAfterMs",
+                    "id", "sceneId", "chapter", "text", "ttsText", "kind", "role",
+                    "delivery", "visualBeat", "onScreen", "audioFile", "anchors",
+                    "startMs", "endMs", "speechStartMs", "speechEndMs",
+                    "cueStartMs", "cueStartLandMs", "cueMs", "cueLandMs",
+                    "leadInMs", "holdAfterMs",
                 )
             }
             if line.get("sfx"):
                 line_copy["sfx"] = line["sfx"]
             cues_out = []
             for cue_idx, cue_item in enumerate(line["cues"]):
+                cue_start_f = frame(cue_item["cueStartLandMs"])
                 cue_frame_val = frame(cue_item["cueLandMs"])
                 cue_entry = {
                     "word": cue_item["word"],
                     "occurrence": cue_item["occurrence"],
                     "visual": cue_item["visual"],
+                    "cueStartMs": cue_item["cueStartMs"],
+                    "cueStartLandMs": cue_item["cueStartLandMs"],
+                    "cueStartFrame": cue_start_f,
                     "cueMs": cue_item["cueMs"],
                     "cueLandMs": cue_item["cueLandMs"],
                     "cueFrame": cue_frame_val,
@@ -857,27 +1248,50 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
                     cue_entry["sfx"] = cue_item["sfx"]
                     add_sfx_event(cue_item["sfx"], cue_frame_val, cue_frame_val, f"{line['id']}.cues[{cue_idx}]")
                 cues_out.append(cue_entry)
+                samples.add(min(line_last_f, cue_frame_val + 15))
             line_copy["cues"] = cues_out
-            line_cue_frame = frame(line["cueLandMs"]) if line["cueLandMs"] is not None else None
+            line_cue_start_frame = frame(line["cueStartLandMs"]) if line.get("cueStartLandMs") is not None else None
+            line_cue_frame = frame(line["cueLandMs"]) if line.get("cueLandMs") is not None else None
+            latest_cue_f = (
+                max(c["cueFrame"] for c in cues_out)
+                if cues_out
+                else line_cue_frame
+            )
+            if latest_cue_f is not None:
+                settled_frame = min(line_last_f, max(latest_cue_f + 15, speech_end_f))
+            else:
+                settled_frame = min(line_last_f, max(speech_end_f, line_start_f))
+            settled_frame = min(max(0, settled_frame), last_frame)
+            samples.add(settled_frame)
+
             line_copy.update({
-                "startFrame": frame(line["startMs"]),
-                "endFrame": frame(line["endMs"]),
-                "speechStartFrame": frame(line["speechStartMs"]),
-                "speechEndFrame": frame(line["speechEndMs"]),
+                "startFrame": line_start_f,
+                "endFrame": line_end_f,
+                "durationFrames": max(0, line_end_f - line_start_f),
+                "speechStartFrame": speech_start_f,
+                "speechEndFrame": speech_end_f,
+                "cueStartFrame": line_cue_start_frame,
                 "cueFrame": line_cue_frame,
+                "settledFrame": settled_frame,
             })
             if line.get("sfx"):
-                base_f = line_cue_frame if line_cue_frame is not None else frame(line["speechStartMs"])
-                add_sfx_event(line["sfx"], base_f, frame(line["speechEndMs"]), line["id"])
+                base_f = line_cue_frame if line_cue_frame is not None else speech_start_f
+                add_sfx_event(line["sfx"], base_f, speech_end_f, line["id"])
             scene_copy["lines"].append(line_copy)
+            flat_lines_out.append(line_copy)
         scenes_out.append(scene_copy)
-        samples.add(frame(scene["startMs"]))
+
     transitions_out = []
     for transition in transitions:
+        t_start_ms = transition["previousEndMs"] - transition["ms"]
+        t_end_ms = transition["previousEndMs"]
         midpoint_ms = transition["previousEndMs"] - transition["ms"] // 2
         bridge_ms = transition["audioOverlapMs"]
         bridge_start_ms = midpoint_ms - bridge_ms // 2
         bridge_end_ms = bridge_start_ms + bridge_ms
+        t_start_f = frame(t_start_ms)
+        t_end_f = frame(t_end_ms)
+        t_mid_f = min(max(0, frame(midpoint_ms)), last_frame)
         t_out = {
             "sceneId": transition["sceneId"],
             "kind": transition["kind"],
@@ -885,10 +1299,13 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
             "ms": transition["ms"],
             "audioOverlapMs": bridge_ms,
             "allowSpeechBridge": transition["allowSpeechBridge"],
-            "startMs": transition["previousEndMs"] - transition["ms"],
-            "endMs": transition["previousEndMs"],
+            "startMs": t_start_ms,
+            "endMs": t_end_ms,
             "midpointMs": midpoint_ms,
-            "midpointFrame": frame(midpoint_ms),
+            "startFrame": t_start_f,
+            "endFrame": t_end_f,
+            "durationFrames": max(0, t_end_f - t_start_f),
+            "midpointFrame": t_mid_f,
             "audioBridgeStartMs": bridge_start_ms,
             "audioBridgeEndMs": bridge_end_ms,
         }
@@ -896,29 +1313,56 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
             t_out["sfx"] = transition["sfx"]
             add_sfx_event(
                 transition["sfx"],
-                frame(midpoint_ms),
-                frame(transition["previousEndMs"]),
+                t_mid_f,
+                t_end_f,
                 f"{transition['sceneId']}.transitionIn",
             )
         transitions_out.append(t_out)
-        samples.add(frame(midpoint_ms))
+        boundary_frames.append([max(0, t_mid_f - 1), t_mid_f, min(last_frame, t_mid_f + 1)])
+
     samples = {min(max(0, value), last_frame) for value in samples}
     sfx_events.sort(key=lambda item: (item["frame"], item["source"]))
     meta_out = {
         key: meta.get(key)
         for key in ("slug", "title", "compositionId", "effort", "fps", "width", "height", "planningWpm")
     }
+    raw_cap_mode = presentation_out.get("captionsMode")
+    if raw_cap_mode == "burned":
+        caption_mode_top = "burned_in"
+    elif raw_cap_mode == "sidecar":
+        caption_mode_top = "sidecar"
+    else:
+        caption_mode_top = "off"
+    captions_cfg = plan.get("captions") if isinstance(plan, dict) else None
+    captions_file = (
+        captions_cfg.get("json")
+        if isinstance(captions_cfg, dict) and isinstance(captions_cfg.get("json"), str)
+        else None
+    )
+    room_tone_top = sound_design_out.get("roomTone") if isinstance(sound_design_out, dict) else None
+
     return {
+        "schemaVersion": 3,
         "version": 3,
+        "slug": meta_out.get("slug"),
+        "fps": fps,
+        "width": meta_out.get("width"),
+        "height": meta_out.get("height"),
+        "totalFrames": duration_frames,
+        "durationMs": total_ms,
+        "durationFrames": duration_frames,
+        "captionMode": caption_mode_top,
+        "captionsFile": captions_file,
+        "roomTone": room_tone_top,
         "meta": meta_out,
         "presentation": presentation_out,
         "soundDesign": sound_design_out,
         "sfxEvents": sfx_events,
-        "durationMs": total_ms,
-        "durationFrames": duration_frames,
+        "sampleFrames": sorted(samples),
+        "boundaryFrames": boundary_frames,
         "scenes": scenes_out,
         "transitions": transitions_out,
-        "sampleFrames": sorted(samples),
+        "lines": flat_lines_out,
     }
 
 
@@ -980,7 +1424,12 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             err(f"meta.{key} must be a positive integer")
     planning_wpm = meta["planningWpm"] if is_int(meta.get("planningWpm")) and meta["planningWpm"] > 0 else 150
 
-    if re.search(r"ELEVENLABS_API_KEY\s*=", raw_plan) or '"apiKey"' in raw_plan:
+    if (
+        re.search(r"ELEVENLABS_API_KEY\s*=", raw_plan)
+        or '"apiKey"' in raw_plan
+        or re.search(r"xi-api-key", raw_plan, re.IGNORECASE)
+        or re.search(r"\bsk_[A-Za-z0-9]{20,}\b", raw_plan)
+    ):
         err("plan: secret-like API key content is not allowed")
 
     narration = plan.get("narration")
@@ -1009,13 +1458,25 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(env_raw, str) or not Path(env_raw).is_absolute():
             err("narration.envFile must be an absolute path to the user-named .env file")
         else:
-            env_path = Path(env_raw).resolve()
-            if path_is_inside(env_path, base) or path_is_inside(env_path, base / "video" / "public"):
+            env_logical = Path(os.path.abspath(env_raw))
+            env_resolved = Path(env_raw).resolve()
+            public_dir = base / "video" / "public"
+            if (
+                path_is_inside(env_resolved, base)
+                or path_is_inside(env_resolved, public_dir)
+                or path_is_inside(env_logical, base)
+                or path_is_inside(env_logical, public_dir)
+                or any(
+                    str(env_logical).startswith(str(p.resolve()) + os.sep) or str(env_logical) == str(p.resolve())
+                    for p in (base, public_dir)
+                )
+            ):
                 err("narration.envFile must stay outside the run folder and Remotion public folder")
         for key in ("modelId", "outputFormat"):
             if not isinstance(narration.get(key), str) or not narration[key].strip():
                 err(f"narration.{key} must be a non-empty string")
         model_id = narration.get("modelId") if isinstance(narration.get("modelId"), str) else None
+        output_fmt = (narration.get("outputFormat") or "").strip().lower() if isinstance(narration.get("outputFormat"), str) else ""
         if narration.get("normalization") not in ("auto", "on", "off"):
             err("narration.normalization must be 'auto', 'on', or 'off'")
         for opt_key in ("voiceName", "voiceNotes", "languageCode"):
@@ -1026,8 +1487,39 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if stitching is not None and (not isinstance(stitching, str) or stitching not in STITCHING_MODES):
             err("narration.stitching must be 'auto', 'text', 'off', or null")
         audio_effects = narration.get("audioEffects")
-        if audio_effects is not None and not isinstance(audio_effects, dict):
-            err("narration.audioEffects must be an object or null")
+        if audio_effects is not None:
+            if not isinstance(audio_effects, dict):
+                err("narration.audioEffects must be an object or null")
+            else:
+                for ae_key, ae_val in audio_effects.items():
+                    if ae_key not in AUDIO_EFFECTS_KEYS:
+                        hint = AUDIO_EFFECTS_CAMEL_HINTS.get(ae_key)
+                        if hint:
+                            err(f"narration.audioEffects.{ae_key} is not allowed (did you mean snake_case '{hint}'?)")
+                        else:
+                            err(f"narration.audioEffects.{ae_key} is not an allowed field")
+                        continue
+                    if ae_val is None:
+                        continue
+                    if ae_key in ("filter_preset_id", "environment_id", "background_noise_id"):
+                        if not isinstance(ae_val, str) or not ae_val.strip():
+                            err(f"narration.audioEffects.{ae_key} must be a non-empty string or null")
+                    elif ae_key in ("distance", "send_level"):
+                        if not is_number(ae_val) or ae_val < 0.0 or ae_val > 1.0:
+                            err(f"narration.audioEffects.{ae_key} must be a number between 0.0 and 1.0")
+                    elif ae_key == "pan":
+                        if not is_number(ae_val) or ae_val < -1.0 or ae_val > 1.0:
+                            err("narration.audioEffects.pan must be a number between -1.0 and 1.0")
+                if output_fmt.startswith(("pcm", "ulaw", "alaw")):
+                    has_stereo_fx = (
+                        bool(audio_effects.get("environment_id"))
+                        or (is_number(audio_effects.get("pan")) and audio_effects.get("pan") != 0)
+                        or (is_number(audio_effects.get("send_level")) and audio_effects.get("send_level") > 0)
+                    )
+                    if has_stereo_fx:
+                        err(
+                            f"narration.audioEffects reverb/pan requires a stereo outputFormat (mp3_*, wav_*, opus_*), not {output_fmt!r}"
+                        )
         dictionary = narration.get("pronunciationDictionary")
         if dictionary is not None:
             if (
@@ -1038,8 +1530,29 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 or not dictionary["versionId"].strip()
             ):
                 err("narration.pronunciationDictionary needs id and versionId strings, or null")
-        if not isinstance(narration.get("settings"), dict):
+        settings = narration.get("settings")
+        if not isinstance(settings, dict):
             err("narration.settings must be an object")
+        else:
+            for s_key, s_val in settings.items():
+                if s_key not in NARRATION_SETTINGS_KEYS:
+                    hint = NARRATION_SETTINGS_CAMEL_HINTS.get(s_key)
+                    if hint:
+                        err(f"narration.settings.{s_key} is not allowed (did you mean snake_case '{hint}'?)")
+                    else:
+                        err(f"narration.settings.{s_key} is not an allowed field")
+                    continue
+                if s_val is None:
+                    continue
+                if s_key in ("stability", "similarity_boost", "clone_strength", "style"):
+                    if not is_number(s_val) or s_val < 0.0 or s_val > 1.0:
+                        err(f"narration.settings.{s_key} must be a number between 0.0 and 1.0")
+                elif s_key == "speed":
+                    if not is_number(s_val) or s_val < 0.5 or s_val > 2.0:
+                        err("narration.settings.speed must be a number between 0.5 and 2.0")
+                elif s_key == "use_speaker_boost":
+                    if not isinstance(s_val, bool):
+                        err("narration.settings.use_speaker_boost must be true or false")
         voice_id = narration.get("voiceId")
         if voice_id is not None and (not isinstance(voice_id, str) or not voice_id.strip()):
             err("narration.voiceId must be null or a non-empty string")
@@ -1129,6 +1642,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                     if sound_design_mode == "minimal":
                         sound_design_out["roomTone"] = {
                             "file": rt_file,
+                            "audioFile": rt_file,
                             "volumeDb": rt_vol,
                             "loop": rt_loop,
                         }
@@ -1236,11 +1750,26 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             err(f"{name} contains duplicate IDs")
         registries[name] = set(values)
 
-    # Optional canonical Knowledge Spine linkage (spinePath -> spine.json + linked exports.json)
+    # Optional canonical Knowledge Spine linkage (spinePath -> spine.json + linked exports.json + spineRef)
     spine_claims: dict[str, dict] | None = None
     spine_concepts: set[str] | None = None
     spine_sources: set[str] | None = None
+    spine_symbol_tokens: set[str] | None = None
     exports_claims: dict[str, dict] | None = None
+    spine_file: Path | None = None
+    exp_file: Path | None = None
+
+    spine_ref = plan.get("spineRef")
+    if spine_ref is not None:
+        if not isinstance(spine_ref, dict):
+            err("plan.spineRef must be an object or null")
+        else:
+            check_keys(spine_ref, SPINE_REF_KEYS, "spineRef")
+            for ref_key in ("sha256", "exportsSha256"):
+                ref_val = spine_ref.get(ref_key)
+                if ref_val is not None and (not isinstance(ref_val, str) or not HEX64.fullmatch(ref_val)):
+                    err(f"spineRef.{ref_key} must be a lowercase SHA-256 digest or null")
+
     spine_path_raw = plan.get("spinePath")
     if spine_path_raw is not None:
         if not isinstance(spine_path_raw, str) or not spine_path_raw.strip():
@@ -1259,6 +1788,28 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                     if not isinstance(spine_doc, dict) or spine_doc.get("version") != SPINE_VERSION:
                         err(f"spinePath: spine.json must be an object with version {SPINE_VERSION}")
                     else:
+                        actual_spine_sha = sha256_file(spine_file)
+                        if isinstance(spine_ref, dict) and spine_ref.get("sha256") is not None:
+                            if spine_ref["sha256"] != actual_spine_sha:
+                                err(
+                                    "spineRef.sha256 does not match spine.json; "
+                                    "rerun check_plan.py --sync-hashes after reviewing spine changes"
+                                )
+                        # Warn on sibling manifest.json hash mismatch if present.
+                        manifest_path = base.parent / "manifest.json"
+                        if manifest_path.is_file():
+                            try:
+                                m_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+                            except (OSError, json.JSONDecodeError):
+                                m_doc = None
+                            if isinstance(m_doc, dict):
+                                m_spine = m_doc.get("spine")
+                                m_sha = m_spine.get("sha256") if isinstance(m_spine, dict) else None
+                                if isinstance(m_sha, str) and HEX64.fullmatch(m_sha) and m_sha != actual_spine_sha:
+                                    warn(
+                                        "manifest.json: spine.sha256 differs from live spine.json; "
+                                        "confirm rollback/revision state before delivery"
+                                    )
                         spine_claims = {
                             c["id"]: c
                             for c in spine_doc.get("claims", [])
@@ -1278,29 +1829,74 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                             for s in spine_doc.get("sources", [])
                             if isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"].strip()
                         }
+                        spine_symbol_tokens = {
+                            sym["symbol"]
+                            for sym in spine_doc.get("symbols", [])
+                            if isinstance(sym, dict) and isinstance(sym.get("symbol"), str) and sym["symbol"].strip()
+                        }
                         model_cfg = spine_doc.get("model")
-                        if isinstance(model_cfg, dict) and isinstance(model_cfg.get("exportsPath"), str) and model_cfg["exportsPath"].strip():
-                            exp_raw = Path(model_cfg["exportsPath"].strip())
-                            exp_file = exp_raw.resolve() if exp_raw.is_absolute() else (spine_file.parent / exp_raw).resolve()
-                            if exp_file.is_file():
-                                try:
-                                    exp_doc = json.loads(exp_file.read_text(encoding="utf-8"))
-                                except (OSError, json.JSONDecodeError) as exc:
-                                    err(f"spinePath: cannot read exports.json: {exc}")
+                        model_mode = model_cfg.get("mode") if isinstance(model_cfg, dict) else "none"
+                        exports_rel = model_cfg.get("exportsPath") if isinstance(model_cfg, dict) else None
+                        needs_exports_file = model_mode not in (None, "none") or bool(exports_rel)
+                        if needs_exports_file:
+                            if not isinstance(exports_rel, str) or not exports_rel.strip():
+                                err("spinePath: spine.json model.exportsPath is missing for non-none model mode")
+                            else:
+                                exp_file = safe_relative(spine_file.parent, exports_rel.strip())
+                                if exp_file is None:
+                                    err(
+                                        f"spinePath: spine.json model.exportsPath {exports_rel!r} must be a relative path inside the spine folder"
+                                    )
+                                elif not exp_file.is_file():
+                                    err(f"spinePath: exports.json not found: {exports_rel}")
                                 else:
-                                    raw_exp_claims = exp_doc.get("claims") if isinstance(exp_doc, dict) else None
-                                    if isinstance(raw_exp_claims, dict):
-                                        exports_claims = {
-                                            k: v if isinstance(v, dict) else {}
-                                            for k, v in raw_exp_claims.items()
-                                            if isinstance(k, str)
-                                        }
-                                    elif isinstance(raw_exp_claims, list):
-                                        exports_claims = {
-                                            item["id"]: item
-                                            for item in raw_exp_claims
-                                            if isinstance(item, dict) and isinstance(item.get("id"), str)
-                                        }
+                                    if isinstance(spine_ref, dict) and spine_ref.get("exportsSha256") is not None:
+                                        if spine_ref["exportsSha256"] != sha256_file(exp_file):
+                                            err(
+                                                "spineRef.exportsSha256 does not match exports.json; "
+                                                "rerun check_plan.py --sync-hashes after reviewing export changes"
+                                            )
+                                    try:
+                                        exp_doc = json.loads(exp_file.read_text(encoding="utf-8"))
+                                    except (OSError, json.JSONDecodeError) as exc:
+                                        err(f"spinePath: cannot read exports.json: {exc}")
+                                    else:
+                                        raw_exp_claims = exp_doc.get("claims") if isinstance(exp_doc, dict) else None
+                                        if isinstance(raw_exp_claims, dict):
+                                            exports_claims = {
+                                                k: v if isinstance(v, dict) else {}
+                                                for k, v in raw_exp_claims.items()
+                                                if isinstance(k, str)
+                                            }
+                                        elif isinstance(raw_exp_claims, list):
+                                            exports_claims = {
+                                                item["id"]: item
+                                                for item in raw_exp_claims
+                                                if isinstance(item, dict) and isinstance(item.get("id"), str)
+                                            }
+                                        else:
+                                            err("spinePath: exports.json claims must be an object")
+
+                        # Verify top-level registries against spine.json (matches validate_spine --plan).
+                        for cid in sorted(registries["claims"]):
+                            if cid not in spine_claims:
+                                err(f"claims: {cid!r} is not listed in spine.json claims")
+                            elif exports_claims is not None:
+                                c_obj = spine_claims[cid]
+                                exp_key = c_obj.get("exportKey") or cid
+                                needs_export = bool(c_obj.get("exportKey")) or c_obj.get("kind") == "computed"
+                                if needs_export and exp_key not in exports_claims:
+                                    err(f"claims: {cid!r} (exportKey {exp_key!r}) is missing from exports.json claims")
+                                elif exp_key in exports_claims and exports_claims[exp_key].get("passed") is not True:
+                                    err(f"claims: {cid!r} did not pass verification in exports.json (passed must be true)")
+                        for lid in sorted(registries["ledger"]):
+                            if lid not in spine_concepts:
+                                err(f"ledger: {lid!r} is not listed in spine.json concepts or symbols")
+                        for sid in sorted(registries["sources"]):
+                            if sid not in spine_sources:
+                                err(f"sources: {sid!r} is not listed in spine.json sources")
+    elif isinstance(spine_ref, dict):
+        err("plan.spineRef requires a non-null spinePath")
 
     def check_evidence_list(values, where: str) -> list[str]:
         if not isinstance(values, list):
@@ -1327,8 +1923,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         needs_export = bool(c_obj.get("exportKey")) or c_obj.get("kind") == "computed"
                         if needs_export and exp_key not in exports_claims:
                             err(f"{where}: {token!r} (exportKey {exp_key!r}) is missing from exports.json claims")
-                        elif exp_key in exports_claims and exports_claims[exp_key].get("passed") is False:
-                            err(f"{where}: {token!r} failed verification in exports.json")
+                        elif exp_key in exports_claims and exports_claims[exp_key].get("passed") is not True:
+                            err(f"{where}: {token!r} failed verification in exports.json (passed must be true)")
                 elif prefix == "ledger" and spine_concepts is not None and value not in spine_concepts:
                     err(f"{where}: {token!r} is not listed in spine.json concepts or symbols")
                 elif prefix == "source" and spine_sources is not None and value not in spine_sources:
@@ -1397,8 +1993,13 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         symbols = entity.get("symbols")
         if not isinstance(symbols, list) or any(not isinstance(item, str) for item in symbols):
             err(f"continuity {entity_id}.symbols must be a list of strings")
-        elif len(set(symbols)) != len(symbols):
-            err(f"continuity {entity_id}.symbols contains duplicates")
+        else:
+            if len(set(symbols)) != len(symbols):
+                err(f"continuity {entity_id}.symbols contains duplicates")
+            if spine_symbol_tokens is not None:
+                for sym_tok in symbols:
+                    if sym_tok not in spine_symbol_tokens:
+                        err(f"continuity {entity_id}.symbols: {sym_tok!r} is not listed in spine.json symbols")
 
     chapters = plan.get("chapters")
     chapter_ids: set[str] = set()
@@ -1619,6 +2220,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             if not isinstance(line_id, str) or not line_id.strip():
                 err(f"{line_where}.id must be a non-empty string")
                 line_id = line_where
+            elif not LINE_ID_RE.fullmatch(line_id) or line_id in (".", "..") or ".." in line_id:
+                err(f"{line_where}.id {line_id!r} must match ^[A-Za-z0-9._-]+$ with no path traversal")
             elif line_id in line_map:
                 err(f"duplicate line id {line_id}")
             scene_ids_list.append(line_id)
@@ -1784,7 +2387,11 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             line_narration = line.get("narration")
             measured_ms = None
             cue_ms = None
+            cue_start_ms_resolved: int | None = None
             cue_ms_list: list[int] | None = None
+            cue_start_ms_list: list[int | None] | None = None
+            line_audio_file: str | None = None
+            alignment_doc = None
             if provider == "off":
                 if line_narration is not None:
                     err(f"{line_id}: narration must be null when provider is 'off'")
@@ -1809,8 +2416,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         err(f"{line_id}: narration.audioFile is reused by another line")
                     else:
                         audio_paths.add(audio_path)
+                        line_audio_file = audio_rel
 
-                    alignment_doc = None
                     align_path = safe_relative(base, line_narration.get("alignmentFile"))
                     if align_path is None:
                         err(f"{line_id}: narration.alignmentFile must be a relative path inside the run folder")
@@ -1821,6 +2428,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                             loaded_doc = json.loads(align_path.read_text(encoding="utf-8"))
                             if not isinstance(loaded_doc, dict) or (
                                 not isinstance(loaded_doc.get("alignment"), dict)
+                                and not isinstance(loaded_doc.get("normalized_alignment"), dict)
                                 and not isinstance(loaded_doc.get("characters"), list)
                             ):
                                 raise ValueError("alignment object is missing")
@@ -1850,14 +2458,16 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         else:
                             cue_ms = raw_cue_ms
                         if alignment_doc is not None and cue_ms is not None:
-                            expected_cue = cue_ms_from_alignment(alignment_doc, cue, occurrence)
-                            if expected_cue is None:
+                            expected_span = cue_span_ms_from_alignment(alignment_doc, cue, occurrence)
+                            if expected_span is None:
                                 err(f"{line_id}: alignment cannot resolve cue {cue!r}")
-                            elif cue_ms != expected_cue:
-                                err(
-                                    f"{line_id}: narration.cueMs {cue_ms} does not match alignment "
-                                    f"{expected_cue} for cue {cue!r}; run narrate.py --sync-cues"
-                                )
+                            else:
+                                cue_start_ms_resolved = expected_span[0]
+                                if cue_ms != expected_span[1]:
+                                    err(
+                                        f"{line_id}: narration.cueMs {cue_ms} does not match alignment "
+                                        f"{expected_span[1]} for cue {cue!r}; run narrate.py --sync-cues"
+                                    )
                     elif raw_cue_ms is not None:
                         err(f"{line_id}: narration.cueMs must be null or omitted when line.cue is empty")
 
@@ -1867,26 +2477,33 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                             err(f"{line_id}: narration.cueMsList must have {len(parsed_cues)} entries matching line.cues")
                         else:
                             valid_list: list[int] = []
+                            valid_starts: list[int | None] = []
                             for c_idx, (c_val, c_spec) in enumerate(zip(raw_cue_ms_list, parsed_cues)):
                                 if not is_int(c_val) or c_val < 0:
                                     err(f"{line_id}: narration.cueMsList[{c_idx}] must be a non-negative integer")
                                     valid_list.append(0)
+                                    valid_starts.append(None)
                                     continue
                                 if measured_ms is not None and c_val > measured_ms:
                                     err(f"{line_id}: narration.cueMsList[{c_idx}] cannot exceed measuredMs")
                                 valid_list.append(c_val)
+                                c_start_val: int | None = None
                                 if alignment_doc is not None:
-                                    expected_multi = cue_ms_from_alignment(
+                                    expected_span = cue_span_ms_from_alignment(
                                         alignment_doc, c_spec["word"], c_spec["occurrence"]
                                     )
-                                    if expected_multi is None:
+                                    if expected_span is None:
                                         err(f"{line_id}: alignment cannot resolve cues[{c_idx}] {c_spec['word']!r}")
-                                    elif c_val != expected_multi:
-                                        err(
-                                            f"{line_id}: narration.cueMsList[{c_idx}] {c_val} does not match alignment "
-                                            f"{expected_multi} for {c_spec['word']!r}; run narrate.py --sync-cues"
-                                        )
+                                    else:
+                                        c_start_val = expected_span[0]
+                                        if c_val != expected_span[1]:
+                                            err(
+                                                f"{line_id}: narration.cueMsList[{c_idx}] {c_val} does not match alignment "
+                                                f"{expected_span[1]} for {c_spec['word']!r}; run narrate.py --sync-cues"
+                                            )
+                                valid_starts.append(c_start_val)
                             cue_ms_list = valid_list
+                            cue_start_ms_list = valid_starts
                     elif raw_cue_ms_list is not None and raw_cue_ms_list != []:
                         err(f"{line_id}: narration.cueMsList must be empty or omitted when line.cues is empty")
 
@@ -1909,15 +2526,24 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
 
             if measured_ms is not None:
                 speech_ms = measured_ms
-                cue_rel = (
-                    cue_ms
-                    if cue and cue_ms is not None
-                    else (estimate_cue_ms(tts_text, cue, occurrence, speech_ms) if cue else None)
-                )
+                if cue and cue_ms is not None:
+                    cue_rel = cue_ms
+                    if cue_start_ms_resolved is not None:
+                        cue_start_rel = min(cue_start_ms_resolved, cue_rel)
+                    else:
+                        est_s, _ = estimate_cue_span_ms(tts_text, cue, occurrence, speech_ms)
+                        cue_start_rel = min(est_s, cue_rel)
+                elif cue:
+                    cue_start_rel, cue_rel = estimate_cue_span_ms(tts_text, cue, occurrence, speech_ms)
+                else:
+                    cue_start_rel = cue_rel = None
             else:
                 spoken_words = len(word_tokens(_strip_non_spoken(tts_text)))
                 speech_ms = max(400, round(spoken_words * 60000 / planning_wpm))
-                cue_rel = estimate_cue_ms(tts_text, cue, occurrence, speech_ms) if cue else None
+                if cue:
+                    cue_start_rel, cue_rel = estimate_cue_span_ms(tts_text, cue, occurrence, speech_ms)
+                else:
+                    cue_start_rel = cue_rel = None
 
             speech_start = cursor + lead_in
             speech_end = speech_start + speech_ms
@@ -1933,13 +2559,27 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             for c_idx, c_spec in enumerate(parsed_cues):
                 if cue_ms_list is not None and c_idx < len(cue_ms_list):
                     c_rel = cue_ms_list[c_idx]
+                    c_start_candidate = (
+                        cue_start_ms_list[c_idx]
+                        if cue_start_ms_list is not None and c_idx < len(cue_start_ms_list)
+                        else None
+                    )
+                    if c_start_candidate is not None:
+                        c_start_rel = min(c_start_candidate, c_rel)
+                    else:
+                        est_s, _ = estimate_cue_span_ms(tts_text, c_spec["word"], c_spec["occurrence"], speech_ms)
+                        c_start_rel = min(est_s, c_rel)
                 else:
-                    c_rel = estimate_cue_ms(tts_text, c_spec["word"], c_spec["occurrence"], speech_ms)
+                    c_start_rel, c_rel = estimate_cue_span_ms(
+                        tts_text, c_spec["word"], c_spec["occurrence"], speech_ms
+                    )
                 resolved_cues.append({
                     "word": c_spec["word"],
                     "occurrence": c_spec["occurrence"],
                     "visual": c_spec["visual"],
                     "sfx": c_spec.get("sfx"),
+                    "cueStartMs": c_start_rel,
+                    "cueStartLandMs": speech_start + c_start_rel,
                     "cueMs": c_rel,
                     "cueLandMs": speech_start + c_rel,
                 })
@@ -1952,6 +2592,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 "role": role,
                 "delivery": delivery,
                 "visualBeat": visual_beat,
+                "onScreen": on_screen,
+                "audioFile": line_audio_file,
                 "sfx": line_sfx,
                 "anchors": anchors,
                 "cues": resolved_cues,
@@ -1961,6 +2603,9 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 "endMs": line_end,
                 "speechStartMs": speech_start,
                 "speechEndMs": speech_end,
+                "cueStartMs": cue_start_rel,
+                "cueStartLandMs": speech_start + cue_start_rel if cue_start_rel is not None else None,
+                "cueMs": cue_rel,
                 "cueLandMs": speech_start + cue_rel if cue_rel is not None else None,
                 "leadInMs": lead_in,
                 "holdAfterMs": hold_after,
@@ -2075,7 +2720,19 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     ordered_speech = sorted(speech_records)
     for previous, current in zip(ordered_speech, ordered_speech[1:]):
         if current[0] < previous[1]:
-            err(f"{current[2]} speech overlaps {previous[2]}; add more holdAfterMs or leadInMs")
+            deficit = previous[1] - current[0]
+            prev_sc = line_map.get(previous[2], {}).get("sceneId")
+            curr_sc = line_map.get(current[2], {}).get("sceneId")
+            if prev_sc and curr_sc and prev_sc != curr_sc:
+                err(
+                    f"{current[2]} speech overlaps {previous[2]} by {deficit} ms; "
+                    f"need +{deficit} ms across {prev_sc}.tailMs / {previous[2]}.holdAfterMs / {current[2]}.leadInMs"
+                )
+            else:
+                err(
+                    f"{current[2]} speech overlaps {previous[2]} by {deficit} ms; "
+                    f"need +{deficit} ms across {previous[2]}.holdAfterMs / {current[2]}.leadInMs"
+                )
     total_ms = scene_records[-1]["endMs"] if scene_records else 0
     for transition in transitions:
         midpoint = transition["previousEndMs"] - transition["ms"] // 2
@@ -2251,8 +2908,26 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 word_count = len(re.findall(r"\S+", cue_text))
                 if word_count >= 3:
                     wpm = word_count * 60000 / duration
+                    locked_sidecar = (
+                        provider == "elevenlabs"
+                        and mode == "locked"
+                        and captions_mode == "sidecar"
+                    )
                     if word_count >= 4 and wpm > CAPTION_MAX_WPM:
-                        err(f"{where}: reading rate ({wpm:.0f} WPM) exceeds {CAPTION_MAX_WPM} WPM")
+                        line_words = len(re.findall(r"\S+", line["text"]))
+                        spoken_wpm = (line_words * 60000 / line_speech_ms) if line_speech_ms > 0 else CAPTION_MAX_WPM
+                        # In locked ElevenLabs sidecar mode, never deadlock fast energetic hooks that match real voice pace.
+                        # Still catch artificially compressed/truncated captions whose rate far exceeds the actual spoken pace.
+                        if locked_sidecar and (
+                            wpm <= spoken_wpm * 1.15
+                            or (duration >= line_speech_ms * 0.9)
+                        ):
+                            warn(
+                                f"{where}: fast sidecar reading rate ({wpm:.0f} WPM > {CAPTION_MAX_WPM} WPM; "
+                                f"matches locked voice ~{spoken_wpm:.0f} WPM)"
+                            )
+                        else:
+                            err(f"{where}: reading rate ({wpm:.0f} WPM) exceeds {CAPTION_MAX_WPM} WPM")
                     elif wpm > CAPTION_WARN_WPM:
                         warn(f"{where}: brisk reading rate ({wpm:.0f} WPM > {CAPTION_WARN_WPM} WPM)")
                 by_line.setdefault(line_id, []).append(cue_item)
@@ -2438,24 +3113,30 @@ def self_test() -> None:
         assert u_errs == [], u_errs
         assert any("ultra:" in w and "analogy/boundary" in w for w in u_warns), u_warns
 
-        # Canonical spinePath linkage verifies claims, concepts, sources, and exports.json
+        # Canonical spinePath linkage verifies claims, concepts, sources, symbols, spineRef, and exports.json
         spine_dir = work / "spine_case" / "spine"
         video_dir = work / "spine_case" / "video"
         spine_dir.mkdir(parents=True)
         video_dir.mkdir(parents=True)
-        (spine_dir / "spine.json").write_text(json.dumps({
+        spine_obj = {
             "version": 1, "slug": "binary-search", "title": "Test", "depth": "medium",
             "entryState": [{"id": "E01", "label": "Counting"}],
             "sources": [{"id": "SRC01", "label": "Book", "kind": "citation"}],
             "concepts": [{"id": "K01", "name": "Halving", "status": "core", "sourceStatus": "explicit", "summary": "S", "boundary": "B", "sourceRefs": ["SRC01"]}],
-            "edges": [], "symbols": [],
+            "edges": [],
+            "symbols": [
+                {"id": "SYM01", "symbol": "lo", "quantity": "low", "domainUnits": "idx", "spokenForm": "low", "onScreen": "lo", "conceptId": "K01"},
+                {"id": "SYM02", "symbol": "hi", "quantity": "high", "domainUnits": "idx", "spokenForm": "high", "onScreen": "hi", "conceptId": "K01"},
+                {"id": "SYM03", "symbol": "mid", "quantity": "mid", "domainUnits": "idx", "spokenForm": "mid", "onScreen": "mid", "conceptId": "K01"},
+            ],
             "claims": [
                 {"id": "C01", "kind": "computed", "statement": "S1", "epistemic": "verified", "scope": "n=16", "exportKey": "C01", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
                 {"id": "C02", "kind": "computed", "statement": "S2", "epistemic": "verified", "scope": "n=16", "exportKey": "C02", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
                 {"id": "C03", "kind": "computed", "statement": "S3", "epistemic": "verified", "scope": "n=16", "exportKey": "C03", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
             ],
             "model": {"mode": "executable", "exportsPath": "exports.json"},
-        }), encoding="utf-8")
+        }
+        (spine_dir / "spine.json").write_text(json.dumps(spine_obj), encoding="utf-8")
         (spine_dir / "exports.json").write_text(json.dumps({
             "version": 1, "spineSlug": "binary-search", "values": {},
             "claims": {
@@ -2466,18 +3147,67 @@ def self_test() -> None:
         }), encoding="utf-8")
         linked_plan = copy.deepcopy(example_plan)
         linked_plan["spinePath"] = "../spine/spine.json"
+        linked_plan["spineRef"] = {
+            "sha256": sha256_file(spine_dir / "spine.json"),
+            "exportsSha256": sha256_file(spine_dir / "exports.json"),
+        }
         (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
         (video_dir / "script.md").write_text(example_script, encoding="utf-8")
         sp_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
         assert sp_errs == [], sp_errs
+
+        # Missing exports.json MUST fail (not silently skip!)
+        (spine_dir / "exports.json").unlink()
+        sp_miss_exp, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("exports.json not found" in e for e in sp_miss_exp), sp_miss_exp
+
+        # Non-True passed (null / "false" / omitted) MUST fail!
+        (spine_dir / "exports.json").write_text(json.dumps({
+            "version": 1, "spineSlug": "binary-search", "values": {},
+            "claims": {"C01": {"passed": None}, "C02": {"passed": True}, "C03": {"passed": True}},
+        }), encoding="utf-8")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
+        sp_null_pass, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("passed must be true" in e for e in sp_null_pass), sp_null_pass
+
+        # Ghost top-level claim & ghost continuity symbol MUST fail against spine.json
+        (spine_dir / "exports.json").write_text(json.dumps({
+            "version": 1, "spineSlug": "binary-search", "values": {},
+            "claims": {"C01": {"passed": True}, "C02": {"passed": True}, "C03": {"passed": True}},
+        }), encoding="utf-8")
+        ghost_plan = copy.deepcopy(linked_plan)
+        ghost_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        ghost_plan["claims"].append("C99_FAKE")
+        ghost_plan["continuity"][0]["symbols"].append("GHOST_SYM")
+        (video_dir / "plan.json").write_text(json.dumps(ghost_plan, indent=2), encoding="utf-8")
+        sp_ghost, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("C99_FAKE" in e for e in sp_ghost), sp_ghost
+        assert any("GHOST_SYM" in e for e in sp_ghost), sp_ghost
 
         # Mutated exports.json claim ID is rejected by check_plan.py
         (spine_dir / "exports.json").write_text(json.dumps({
             "version": 1, "spineSlug": "binary-search", "values": {},
             "claims": {"C01": {"passed": True}, "C99": {"passed": True}, "C03": {"passed": True}},
         }), encoding="utf-8")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
         sp_bad_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
         assert any("missing from exports.json" in e for e in sp_bad_errs), sp_bad_errs
+
+        # --sync-hashes updates stale spineRef cleanly
+        (spine_dir / "exports.json").write_text(json.dumps({
+            "version": 1, "spineSlug": "binary-search", "values": {},
+            "claims": {"C01": {"passed": True}, "C02": {"passed": True}, "C03": {"passed": True}},
+        }), encoding="utf-8")
+        stale_plan = copy.deepcopy(linked_plan)
+        stale_plan["spineRef"] = {"sha256": "0" * 64, "exportsSha256": "0" * 64}
+        (video_dir / "plan.json").write_text(json.dumps(stale_plan, indent=2), encoding="utf-8")
+        stale_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("spineRef.sha256" in e for e in stale_errs), stale_errs
+        assert sync_plan_hashes(video_dir / "plan.json") is True
+        synced_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert synced_errs == [], synced_errs
 
         # Zero-FP technical terms pass cleanly in spoken prose
         tech_ok = copy.deepcopy(five_plan)
@@ -2811,6 +3541,222 @@ def self_test() -> None:
         assert d_errs == [], d_errs
         assert any("exceeds 7000 ms with zero cues" in w for w in d_warns), d_warns
 
+        # --- Wave 1 + 2 Regression Tests ---
+
+        # 1. find_peer_script() NEVER searches CWD (.agents/skills/... in untrusted repo)
+        untrusted = work / "untrusted_repo"
+        evil = untrusted / ".agents" / "skills" / "fake-peer" / "scripts" / "evil.py"
+        evil.parent.mkdir(parents=True)
+        evil.write_text("print('pwned')\n", encoding="utf-8")
+        old_cwd = Path.cwd()
+        try:
+            os.chdir(untrusted)
+            assert find_peer_script("fake-peer", "scripts/evil.py", anchor_file=Path(__file__)) is None
+            # Explicit nonexistent path returns None (never falls back)
+            assert find_peer_script("clear-guide-writing", "scripts/lint_style.py", explicit=untrusted / "nope.py") is None
+        finally:
+            os.chdir(old_cwd)
+
+        # 2. Curly apostrophes, optional hyphens & cue_span_ms_from_alignment()
+        curly_align = {
+            "characters": list("You don't guess twenty-four times."),
+            "character_start_times_seconds": [round(i * 0.05, 3) for i in range(34)],
+            "character_end_times_seconds": [round((i + 1) * 0.05, 3) for i in range(34)],
+        }
+        assert cue_span_ms_from_alignment({"alignment": curly_align}, "don’t") == (200, 450)
+        assert cue_ms_from_alignment({"alignment": curly_align}, "don’t") == 450
+        assert cue_span_ms_from_alignment({"alignment": curly_align}, "twenty four") == (800, 1350)
+
+        # 3. Audio-tag matcher preserves math intervals, array indices, units, vectors, ML tokens; catches real tags
+        assert strip_tts_tags("Check interval [0, 1] and array[i] in [meters].") == "Check interval [0, 1] and array[i] in [meters]."
+        assert strip_tts_tags("[warmly] Feed [CLS] and [MASK] into BERT [short pause].") == "Feed [CLS] and [MASK] into BERT."
+        ok_math_errs, _ = spoken_prose_errors(
+            "Feed [CLS] and [MASK] with interval [0, 1], array[i], vector [a b], and [meters].",
+            "math_ok",
+        )
+        assert ok_math_errs == [], ok_math_errs
+        bad_tag_errs1, _ = spoken_prose_errors("Wait—[pause] watch.", "dash_tag")
+        assert any("audio tags belong in ttsText" in e for e in bad_tag_errs1), bad_tag_errs1
+        bad_tag_errs2, _ = spoken_prose_errors("[warmly, softly] listen closely.", "comma_tag")
+        assert any("audio tags belong in ttsText" in e for e in bad_tag_errs2), bad_tag_errs2
+
+        # 4. Spoken prose parity: URLs/LaTeX masked, curly apostrophe & multi-space slop caught, spaced slash caught
+        url_math_errs, _ = spoken_prose_errors("Visit https://example.com/docs and compute $a/b$ or $x; y$.", "url_math")
+        assert url_math_errs == [], url_math_errs
+        curly_slop_errs, _ = spoken_prose_errors("In today’s fast-paced world, it’s important to  note this.", "curly_slop")
+        assert len(curly_slop_errs) >= 2, curly_slop_errs
+        spaced_slash_errs, _ = spoken_prose_errors("Use input / output cleanly.", "spaced_slash")
+        assert any("slash token" in e for e in spaced_slash_errs), spaced_slash_errs
+
+        # 5. Enriched timeline.json fields + settled sampleFrames + boundaryFrames triplets
+        assert example_timeline["schemaVersion"] == 3
+        assert example_timeline["slug"] == "binary-search"
+        assert example_timeline["fps"] == 30
+        assert example_timeline["width"] == 1920
+        assert example_timeline["height"] == 1080
+        assert example_timeline["totalFrames"] == example_timeline["durationFrames"]
+        assert example_timeline["captionMode"] == "burned_in"
+        assert len(example_timeline["lines"]) == 8
+        assert all("settledFrame" in ln and "durationFrames" in ln and "onScreen" in ln and "audioFile" in ln for ln in example_timeline["lines"])
+        assert example_timeline["lines"][0]["cueStartFrame"] is not None
+        assert example_timeline["lines"][0]["cueStartFrame"] <= example_timeline["lines"][0]["cueFrame"]
+        assert len(example_timeline["sampleFrames"]) >= 8
+        assert len(example_timeline["boundaryFrames"]) == 1
+        b_trip = example_timeline["boundaryFrames"][0]
+        assert len(b_trip) == 3 and b_trip[1] == example_timeline["transitions"][0]["midpointFrame"]
+        assert example_timeline["scenes"][0]["durationFrames"] == (
+            example_timeline["scenes"][0]["endFrame"] - example_timeline["scenes"][0]["startFrame"]
+        )
+        assert example_timeline["transitions"][0]["durationFrames"] == (
+            example_timeline["transitions"][0]["endFrame"] - example_timeline["transitions"][0]["startFrame"]
+        )
+
+        # 6. Alignment-driven make_captions() + fast energetic hook (>240 WPM) in locked sidecar mode never deadlocks!
+        hook_folder = work / "fast_hook"
+        (hook_folder / "narration").mkdir(parents=True)
+        hook_audio = b"ID3fast-hook"
+        (hook_folder / "narration" / "S01-L01.mp3").write_bytes(hook_audio)
+        # 10 words spoken briskly in 2100 ms (~286 WPM), with an intentional pause before the last 3 words!
+        hook_text = "Sixteen sorted cards face down on the table—watch this."
+        # Build alignment where first 7 words take 0..1000ms, pause 1000..1500ms, last 3 words take 1500..2100ms
+        part_a = "Sixteen sorted cards face down on the "
+        part_b = "table—watch this."
+        chars = list(part_a) + list(part_b)
+        starts_h = [round(i * (1.0 / len(part_a)), 4) for i in range(len(part_a))] + [
+            round(1.5 + i * (0.6 / len(part_b)), 4) for i in range(len(part_b))
+        ]
+        ends_h = [round((i + 1) * (1.0 / len(part_a)), 4) for i in range(len(part_a))] + [
+            round(1.5 + (i + 1) * (0.6 / len(part_b)), 4) for i in range(len(part_b))
+        ]
+        hook_align = {"alignment": {"characters": chars, "character_start_times_seconds": starts_h, "character_end_times_seconds": ends_h}}
+        (hook_folder / "narration" / "S01-L01.alignment.json").write_text(json.dumps(hook_align), encoding="utf-8")
+        hook_narr = copy.deepcopy(narration)
+        hook_plan = copy.deepcopy(locked_plan)
+        hook_plan["scenes"][0]["lines"] = [{
+            "id": "S01-L01", "text": hook_text, "ttsText": hook_text, "kind": "narrative",
+            "evidence": [], "delivery": "hook/curious", "visualBeat": "kinetic-type",
+            "onScreen": "", "cue": "watch", "cueOccurrence": 1, "visual": "Reveal cards.",
+            "anchors": [], "role": "hook", "leadInMs": 100, "holdAfterMs": 100,
+            "narration": {
+                "audioFile": "narration/S01-L01.mp3",
+                "alignmentFile": "narration/S01-L01.alignment.json",
+                "measuredMs": 2100,
+                "cueMs": cue_ms_from_alignment(hook_align, "watch", 1),
+                "requestId": "req-hook",
+                "textSha256": sha256_text(hook_text),
+                "voiceConfigHash": voice_config_hash(hook_narr),
+                "audioSha256": hashlib.sha256(hook_audio).hexdigest(),
+            },
+        }]
+        (hook_folder / "plan.json").write_text(json.dumps(hook_plan, indent=2), encoding="utf-8")
+        (hook_folder / "script.md").write_text(render_script(hook_plan), encoding="utf-8")
+        _, _, hook_tl = validate(hook_folder / "plan.json", stage="plan")
+        hook_cues = make_captions(hook_plan, hook_tl, base=hook_folder)
+        assert hook_cues
+        (hook_folder / "captions.json").write_text(json.dumps(hook_cues, indent=2), encoding="utf-8")
+        (hook_folder / "captions.srt").write_text(render_srt(hook_cues), encoding="utf-8")
+        hk_errs, hk_warns, _ = validate(hook_folder / "plan.json", stage="lock")
+        assert hk_errs == [], hk_errs
+        assert any("fast sidecar reading rate" in w for w in hk_warns), hk_warns
+
+        # Multi-chunk alignment-driven captions track real word pause instead of flat proportional split
+        multi_text = "First quick burst of words across this sentence. Then after a long silent breath the final payoff lands right here."
+        m_a = "First quick burst of words across this sentence. "
+        m_b = "Then after a long silent breath the final payoff lands right here."
+        m_chars = list(m_a) + list(m_b)
+        m_starts = [round(i * (1.2 / len(m_a)), 4) for i in range(len(m_a))] + [
+            round(3.0 + i * (2.0 / len(m_b)), 4) for i in range(len(m_b))
+        ]
+        m_ends = [round((i + 1) * (1.2 / len(m_a)), 4) for i in range(len(m_a))] + [
+            round(3.0 + (i + 1) * (2.0 / len(m_b)), 4) for i in range(len(m_b))
+        ]
+        m_align = {"alignment": {"characters": m_chars, "character_start_times_seconds": m_starts, "character_end_times_seconds": m_ends}}
+        (hook_folder / "narration" / "S01-L01.alignment.json").write_text(json.dumps(m_align), encoding="utf-8")
+        hook_plan["scenes"][0]["lines"][0]["text"] = multi_text
+        hook_plan["scenes"][0]["lines"][0]["ttsText"] = multi_text
+        hook_plan["scenes"][0]["lines"][0]["cue"] = None
+        del hook_plan["scenes"][0]["lines"][0]["narration"]["cueMs"]
+        hook_plan["scenes"][0]["lines"][0]["narration"]["measuredMs"] = 5000
+        hook_plan["scenes"][0]["lines"][0]["narration"]["textSha256"] = sha256_text(multi_text)
+        (hook_folder / "plan.json").write_text(json.dumps(hook_plan, indent=2), encoding="utf-8")
+        (hook_folder / "script.md").write_text(render_script(hook_plan), encoding="utf-8")
+        _, _, multi_tl = validate(hook_folder / "plan.json", stage="plan")
+        multi_cues = make_captions(hook_plan, multi_tl, base=hook_folder)
+        assert len(multi_cues) >= 2
+        # Second chunk must start near the real alignment onset (~3100 ms = 100ms leadIn + 3000ms), NOT ~2500ms proportional!
+        assert multi_cues[1]["startMs"] >= 2900, multi_cues
+
+        # 7. audioEffects & settings camelCase typo hints + range checks
+        bad_fx = copy.deepcopy(locked_plan)
+        bad_fx["narration"]["audioEffects"] = {"environmentId": "small_room", "distance": 1.5}
+        bad_fx["narration"]["settings"] = {"similarityBoost": 0.8, "speed": 5.0}
+        (folder / "plan.json").write_text(json.dumps(bad_fx, indent=2), encoding="utf-8")
+        fx_errs = validate(folder / "plan.json", stage="plan")[0]
+        assert any("environment_id" in e for e in fx_errs), fx_errs
+        assert any("distance" in e for e in fx_errs), fx_errs
+        assert any("similarity_boost" in e for e in fx_errs), fx_errs
+        assert any("speed" in e for e in fx_errs), fx_errs
+
+        # 8. Actionable speech-overlap deficit error
+        ov_plan = copy.deepcopy(example_plan)
+        ov_plan["scenes"][0]["lines"][-1]["role"] = "narrative"
+        ov_plan["scenes"][0]["lines"][-1]["holdAfterMs"] = 200
+        ov_plan["chapters"][0]["checkLineIds"] = []
+        ov_plan["scenes"][1]["transitionIn"]["ms"] = 600
+        ov_plan["scenes"][1]["lines"][0]["leadInMs"] = 150
+        ov_errs = check_plan(ov_plan, "overlap_deficit.json", render_script(ov_plan))[0]
+        assert any("need +250 ms across S01.tailMs / S01-L04.holdAfterMs / S02-L01.leadInMs" in e for e in ov_errs), ov_errs
+
+        # 9. Path traversal line.id rejected
+        trav_plan = copy.deepcopy(five_plan)
+        trav_plan["scenes"][0]["lines"][0]["id"] = "../../evil"
+        trav_errs = check_plan(trav_plan, "trav.json", render_script(trav_plan))[0]
+        assert any("no path traversal" in e for e in trav_errs), trav_errs
+
+
+def sync_plan_hashes(plan_path: Path) -> bool:
+    """Compute and write spineRef.{sha256,exportsSha256} for a plan with spinePath. Returns True if updated."""
+    plan_path = plan_path.resolve()
+    base = plan_path.parent
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    if not isinstance(plan, dict):
+        raise ValueError("plan.json top level must be an object")
+    sp_raw = plan.get("spinePath")
+    if not isinstance(sp_raw, str) or not sp_raw.strip():
+        return False
+    sp_cand = Path(sp_raw.strip())
+    spine_file = sp_cand.resolve() if sp_cand.is_absolute() else (base / sp_cand).resolve()
+    if not spine_file.is_file():
+        raise FileNotFoundError(f"spine.json not found: {sp_raw}")
+    ref_obj: dict[str, str] = {"sha256": sha256_file(spine_file)}
+    spine_doc = json.loads(spine_file.read_text(encoding="utf-8"))
+    model_cfg = spine_doc.get("model") if isinstance(spine_doc, dict) else None
+    exports_rel = model_cfg.get("exportsPath") if isinstance(model_cfg, dict) else None
+    if isinstance(exports_rel, str) and exports_rel.strip():
+        exp_file = safe_relative(spine_file.parent, exports_rel.strip())
+        if exp_file is not None and exp_file.is_file():
+            ref_obj["exportsSha256"] = sha256_file(exp_file)
+    plan["spineRef"] = ref_obj
+    plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def _canonical_lint_rule(rule: str) -> str:
+    r = (rule or "").strip().lower()
+    if "semicolon" in r:
+        return "semicolon"
+    if "slash" in r:
+        return "slash"
+    if "tier1" in r or "slop" in r:
+        return "tier1-slop"
+    if "ssml" in r or "break" in r or "speak" in r:
+        return "ssml"
+    if "audio-tag" in r or "audio_tag" in r:
+        return "display-audio-tag"
+    if "length" in r or "sentence" in r:
+        return "sentence-length"
+    return r
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -2820,6 +3766,7 @@ def main() -> int:
     parser.add_argument("--write-timeline", help="Write derived timeline JSON when validation passes")
     parser.add_argument("--write-captions", action="store_true", help="Generate captions.json and captions.srt from the plan")
     parser.add_argument("--write-script", help="Write a 6-column script.md from plan.json")
+    parser.add_argument("--sync-hashes", action="store_true", help="Update spineRef SHA-256 hashes in plan.json from linked spine.json/exports.json")
     parser.add_argument("--extract-prose", help="Write spoken lines as plain Markdown")
     parser.add_argument("--script-prose", help="Lint a screenplay's Spoken column before plan.json exists")
     parser.add_argument("--lint-style", help="Optional explicit path to clear-guide-writing/scripts/lint_style.py")
@@ -2830,13 +3777,25 @@ def main() -> int:
         print("self-test passed")
         return 0
     if args.script_prose:
-        prose_md, prose_errors, prose_warnings = extract_script_prose(Path(args.script_prose))
+        prose_md, parse_errors, tagged_errors, tagged_warnings = _extract_script_prose_detailed(Path(args.script_prose))
+        prose_errors: list[str] = list(parse_errors)
+        prose_warnings: list[str] = []
+        seen_err_keys: set[tuple[int | None, str]] = set()
+        seen_warn_keys: set[tuple[int | None, str]] = set()
+        for p_line, rule, msg in tagged_errors:
+            prose_errors.append(msg)
+            seen_err_keys.add((p_line, _canonical_lint_rule(rule)))
+        for p_line, rule, msg in tagged_warnings:
+            prose_warnings.append(msg)
+            seen_warn_keys.add((p_line, _canonical_lint_rule(rule)))
+
         if args.extract_prose:
             target = Path(args.extract_prose)
             if not target.is_absolute():
                 target = Path(args.script_prose).resolve().parent / target
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(prose_md, encoding="utf-8")
+
         peer_lint = find_peer_script(
             "clear-guide-writing",
             "scripts/lint_style.py",
@@ -2844,13 +3803,23 @@ def main() -> int:
             env_var="CLEAR_GUIDE_LINT",
             anchor_file=Path(__file__),
         )
+        if args.lint_style and peer_lint is None:
+            print(f"FAIL: --lint-style path not found: {args.lint_style}", file=sys.stderr)
+            return 1
         if peer_lint is not None:
             proc = subprocess.run(
-                [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "-"],
+                [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "--pedantic", "--no-directives", "-"],
                 input=prose_md,
                 capture_output=True,
                 text=True,
             )
+            if proc.returncode == 2 and "--no-directives" in (proc.stderr or ""):
+                proc = subprocess.run(
+                    [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "--pedantic", "-"],
+                    input=prose_md,
+                    capture_output=True,
+                    text=True,
+                )
             if proc.returncode in (0, 1) and proc.stdout.strip():
                 try:
                     lint_data = json.loads(proc.stdout)
@@ -2858,39 +3827,49 @@ def main() -> int:
                     lint_data = None
                 if isinstance(lint_data, dict):
                     lint_errors_found = False
+
+                    def _add_peer_issue(item: dict, is_error: bool) -> None:
+                        nonlocal lint_errors_found
+                        rule_name = str(item.get("rule", "spoken"))
+                        canon = _canonical_lint_rule(rule_name)
+                        line_num = item.get("line") if is_int(item.get("line")) else None
+                        msg = f"lint_style ({rule_name}): {item.get('message', '')}"
+                        if is_error:
+                            lint_errors_found = True
+                            if (line_num, canon) not in seen_err_keys and msg not in prose_errors:
+                                prose_errors.append(msg)
+                                seen_err_keys.add((line_num, canon))
+                        else:
+                            if canon == "sentence-length":
+                                if (line_num, canon) not in seen_warn_keys and msg not in prose_warnings:
+                                    prose_warnings.append(msg)
+                                    seen_warn_keys.add((line_num, canon))
+                            elif msg not in prose_warnings:
+                                prose_warnings.append(msg)
+
                     for file_entry in lint_data.get("files", []):
                         if not isinstance(file_entry, dict):
                             continue
                         for item in file_entry.get("errors", []):
-                            if not isinstance(item, dict):
-                                continue
-                            lint_errors_found = True
-                            msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
-                            if msg not in prose_errors:
-                                prose_errors.append(msg)
+                            if isinstance(item, dict):
+                                _add_peer_issue(item, is_error=True)
                         for item in file_entry.get("advisories", []):
-                            if not isinstance(item, dict):
-                                continue
-                            msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
-                            if msg not in prose_warnings:
-                                prose_warnings.append(msg)
+                            if isinstance(item, dict):
+                                _add_peer_issue(item, is_error=False)
                     for item in lint_data.get("issues", []):
                         if not isinstance(item, dict):
                             continue
                         sev = item.get("severity")
-                        msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
                         if sev == "error":
-                            lint_errors_found = True
-                            if msg not in prose_errors:
-                                prose_errors.append(msg)
-                        elif sev == "advisory" and msg not in prose_warnings:
-                            prose_warnings.append(msg)
-                    if proc.returncode == 1 and not lint_errors_found:
+                            _add_peer_issue(item, is_error=True)
+                        elif sev == "advisory":
+                            _add_peer_issue(item, is_error=False)
+                    if proc.returncode == 1 and not lint_errors_found and not prose_errors:
                         prose_errors.append("lint_style exited with status 1")
                 elif proc.returncode == 1:
                     prose_errors.append(f"lint_style failed: {proc.stderr.strip() or proc.stdout.strip() or 'exit 1'}")
-            elif proc.returncode == 1:
-                prose_errors.append(f"lint_style failed: {proc.stderr.strip() or 'exit 1'}")
+            elif proc.returncode != 0:
+                prose_errors.append(f"lint_style failed (exit {proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
         else:
             print(
                 "INFO: clear-guide-writing not installed; using built-in spoken checks "
@@ -2910,6 +3889,17 @@ def main() -> int:
         parser.error("plan is required unless --self-test or --script-prose is used")
     plan_path = Path(args.plan)
     script_path = Path(args.script) if args.script else None
+
+    if args.sync_hashes:
+        try:
+            updated = sync_plan_hashes(plan_path)
+            if updated:
+                print("INFO: updated spineRef SHA-256 hashes in plan.json", file=sys.stderr)
+            else:
+                print("INFO: spinePath is null; no spineRef hashes to sync", file=sys.stderr)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"FAIL: --sync-hashes: {exc}", file=sys.stderr)
+            return 1
 
     def output_path(raw: str) -> Path:
         candidate = Path(raw)
@@ -2959,7 +3949,7 @@ def main() -> int:
                 errors.append("captions paths must be relative paths inside the run folder")
             else:
                 try:
-                    cues = make_captions(plan_obj, timeline)
+                    cues = make_captions(plan_obj, timeline, base=base)
                     json_path.parent.mkdir(parents=True, exist_ok=True)
                     srt_path.parent.mkdir(parents=True, exist_ok=True)
                     json_path.write_text(json.dumps(cues, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

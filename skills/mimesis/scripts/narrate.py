@@ -19,6 +19,8 @@ Usage:
   python3 narrate.py plan.json --env-file /path/to/.env --line S01-L02
   python3 narrate.py plan.json --env-file /path/to/.env --voice-id VOICE_ID --force
   python3 narrate.py plan.json --sync-cues
+  python3 narrate.py plan.json --env-file /path/to/.env --scan-leaks
+  python3 narrate.py --env-file /path/to/.env --scan-leaks --scan-dir .lesson/my-lesson
   python3 narrate.py --self-test
 """
 from __future__ import annotations
@@ -29,8 +31,10 @@ import contextlib
 import dataclasses
 from datetime import datetime, timezone
 import hashlib
+import http.client
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -60,8 +64,23 @@ except ImportError:  # Fallback during parallel check_plan v3 rollout
         cleaned = re.sub(r"\[[^\[\]]+\]", " ", text)
         return re.sub(r"\s+", " ", cleaned).strip()
 
+try:
+    from check_plan import cue_span_ms_from_alignment
+except ImportError:  # Optional helper introduced in check_plan v3 Wave 1/2
+    cue_span_ms_from_alignment = None
+
 
 ENV_LINE = re.compile(r"^\s*(?:export\s+)?ELEVENLABS_API_KEY\s*=\s*(.*?)\s*$")
+LINE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+LOCALHOST_HOSTS = {"localhost", "127.0.0.1", "::1"}
+ALLOWED_PREVIEW_DOMAINS = (
+    "elevenlabs.io",
+    "storage.googleapis.com",
+    "elevenlabs-cdn.com",
+)
+MAX_VOICE_PAGES = 5
+MAX_VOICES_CAP = 500
+SFX_MANIFEST_NAME = ".sfx-manifest.json"
 DEFAULT_MODEL_ID = "eleven_v4"
 DEFAULT_OUTPUT_FORMAT = "mp3_44100_128"
 DEFAULT_STABILITY = 0.40
@@ -167,21 +186,166 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sfx-loop", action="store_true", help="Generate seamlessly looping audio for --sfx-prompt")
     parser.add_argument("--sfx-model", default=DEFAULT_SFX_MODEL, help="SFX model (default: eleven_text_to_sound_v3)")
 
+    # Gate 2 API key leak scanner
+    parser.add_argument(
+        "--scan-leaks", action="store_true",
+        help="Scan run folder, sibling .lesson/<slug>/ dirs, and videos/lessons outputs for leaked API keys",
+    )
+    parser.add_argument(
+        "--scan-dir", action="append", default=[],
+        help="Directory to scan with --scan-leaks (repeatable; optional when plan.json is provided)",
+    )
+
     parser.add_argument("--api-base", default="https://api.elevenlabs.io", help=argparse.SUPPRESS)
     parser.add_argument("--self-test", action="store_true", help="Run an in-process fake-API self-test")
     return parser.parse_args(argv)
 
 
+def _validate_line_id(line_id: object, label: str = "line.id") -> str:
+    if (
+        not isinstance(line_id, str)
+        or not line_id
+        or not LINE_ID_RE.fullmatch(line_id)
+        or ".." in line_id
+        or line_id in (".", "..")
+        or "/" in line_id
+        or "\\" in line_id
+    ):
+        raise ValueError(
+            f"{label} must match ^[A-Za-z0-9._-]+$ with no '..' or path separators; got {line_id!r}"
+        )
+    return line_id
+
+
+def _safe_child_path(
+    base_dir: Path,
+    rel_path: object,
+    label: str = "path",
+    *,
+    reject_symlink: bool = False,
+) -> Path:
+    if not isinstance(rel_path, str) or not rel_path.strip() or "\x00" in rel_path:
+        raise ValueError(f"{label} must be a non-empty relative path")
+    rel = Path(rel_path)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise ValueError(f"{label} must be relative without '..': {rel_path!r}")
+    base_resolved = base_dir.resolve()
+    raw_target = base_dir / rel
+    if reject_symlink and raw_target.is_symlink():
+        raise ValueError(f"{label} must not be a symlink: {rel_path!r}")
+    # Also check intermediate path segments for escaping symlinks
+    cur = base_dir
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            if reject_symlink:
+                raise ValueError(f"{label} must not traverse symlinks: {rel_path!r}")
+            try:
+                if not cur.resolve().is_relative_to(base_resolved):
+                    raise ValueError(f"{label} symlink escapes base directory: {rel_path!r}")
+            except OSError:
+                raise ValueError(f"{label} contains an unresolvable symlink: {rel_path!r}") from None
+    resolved = raw_target.resolve()
+    if not path_is_inside(resolved, base_resolved):
+        raise ValueError(f"{label} escapes base directory: {rel_path!r}")
+    return resolved
+
+
+def _path_touches_root(path: Path, root: Path) -> bool:
+    """Return True if path logically (before symlink deref) or physically (after resolve) lies inside root."""
+    root_resolved = root.resolve()
+    root_logical = Path(os.path.abspath(str(root)))
+    try:
+        if path.resolve().is_relative_to(root_resolved):
+            return True
+    except OSError:
+        pass
+    logical = Path(os.path.abspath(str(path)))
+    if logical.is_relative_to(root_logical) or logical.is_relative_to(root_resolved):
+        return True
+    cur = logical
+    while True:
+        try:
+            anchored = cur.parent.resolve() / cur.name
+            if anchored.is_relative_to(root_resolved):
+                return True
+        except OSError:
+            pass
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return False
+
+
+def _forbidden_env_roots(plan_dir: Path) -> list[Path]:
+    resolved = plan_dir.resolve()
+    roots = [
+        resolved,
+        resolved / "video" / "public",
+        resolved / "remotion" / "public",
+        resolved / "public",
+    ]
+    if resolved.name == "video" and len(resolved.parents) >= 3 and resolved.parent.parent.name == ".lesson":
+        slug_dir = resolved.parent
+        ws = slug_dir.parent.parent
+        roots.extend([slug_dir, ws / "videos", ws / "lessons"])
+    elif resolved.parent.name == ".mimesis" and len(resolved.parents) >= 2:
+        ws = resolved.parent.parent
+        roots.extend([ws / "videos", ws / "lessons"])
+    return roots
+
+
+def _validate_api_base(api_base: str) -> str:
+    if not isinstance(api_base, str) or not api_base.strip():
+        raise ValueError("--api-base must be a valid https:// URL")
+    cleaned = api_base.strip()
+    parsed = urllib.parse.urlsplit(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError(f"--api-base is missing a hostname: {api_base!r}")
+    if parsed.username or parsed.password:
+        raise ValueError("--api-base must not embed credentials in the URL")
+    if scheme == "https":
+        return cleaned.rstrip("/")
+    if scheme == "http" and host in LOCALHOST_HOSTS:
+        return cleaned.rstrip("/")
+    raise ValueError(
+        f"--api-base must use https:// to protect the API key in transit (http:// is allowed only for localhost/127.0.0.1); got {api_base!r}"
+    )
+
+
+def _validate_preview_url(url: str) -> str:
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("preview_url is empty")
+    parsed = urllib.parse.urlsplit(url.strip())
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if scheme != "https":
+        raise ValueError(f"preview_url must use https://; got scheme {scheme!r}")
+    if not host:
+        raise ValueError("preview_url is missing a hostname")
+    allowed = any(host == dom or host.endswith(f".{dom}") for dom in ALLOWED_PREVIEW_DOMAINS)
+    if not allowed:
+        raise ValueError(f"preview_url host {host!r} is not an allowlisted ElevenLabs/CDN host")
+    return url.strip()
+
+
 def read_env_key(env_path: Path, plan_dir: Path | None = None) -> str:
+    if plan_dir is not None:
+        for forbidden in _forbidden_env_roots(plan_dir):
+            if _path_touches_root(env_path, forbidden):
+                raise ValueError("env file must stay outside the run folder and Remotion public folder")
     resolved = env_path.resolve()
     if not resolved.is_file():
         raise ValueError("env file does not exist or is not a regular file")
     if resolved.stat().st_size > 65536:
         raise ValueError("env file exceeds the 64 KB limit")
     if plan_dir is not None:
-        if path_is_inside(resolved, plan_dir) or path_is_inside(resolved, plan_dir / "video" / "public"):
-            raise ValueError("env file must stay outside the run folder and Remotion public folder")
-    text = resolved.read_text(encoding="utf-8")
+        for forbidden in _forbidden_env_roots(plan_dir):
+            if path_is_inside(resolved, forbidden):
+                raise ValueError("env file must stay outside the run folder and Remotion public folder")
+    text = resolved.read_text(encoding="utf-8-sig")
     match = None
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
@@ -212,29 +376,57 @@ def _urllib_transport(
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             hdrs = {k.lower(): v for k, v in response.headers.items()}
-            return HttpResponse(response.status, hdrs, response.read())
+            status = getattr(response, "status", None)
+            if not isinstance(status, int):
+                raise RuntimeError("non-HTTP response returned")
+            return HttpResponse(status, hdrs, response.read())
     except urllib.error.HTTPError as exc:
         hdrs = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
         try:
-            err_body = exc.read(8192)
-        except OSError:
+            err_body = exc.read(65536)
+        except (OSError, http.client.HTTPException):
             err_body = b""
         return HttpResponse(exc.code, hdrs, err_body)
 
 
-def _redact_secret(text: str, key: str) -> str:
+def _secret_variants(key: str) -> list[str]:
     if not key:
+        return []
+    variants: list[str] = [key]
+    q_strict = urllib.parse.quote(key, safe="")
+    if q_strict and q_strict not in variants:
+        variants.append(q_strict)
+    q_plus = urllib.parse.quote_plus(key)
+    if q_plus and q_plus not in variants:
+        variants.append(q_plus)
+    if len(key) >= 6:
+        b64 = base64.b64encode(key.encode("utf-8")).decode("ascii")
+        if b64 and b64 not in variants:
+            variants.append(b64)
+    # Replace longest variants first so substrings never leave fragments
+    variants.sort(key=len, reverse=True)
+    return variants
+
+
+def _redact_secret(text: str, key: str) -> str:
+    if not key or not text:
         return text
-    return text.replace(key, "[REDACTED]")
+    out = text
+    for variant in _secret_variants(key):
+        if variant in out:
+            out = out.replace(variant, "[REDACTED]")
+    return out
 
 
 def _sanitize_error_detail(body: bytes, key: str) -> str:
-    raw = _redact_secret(body[:4096].decode("utf-8", errors="replace"), key).strip()
+    # Redact across a larger decoded window before slicing so a key straddling 4096 bytes never leaks.
+    decoded_full = _redact_secret(body[:65536].decode("utf-8", errors="replace"), key)
+    raw = decoded_full[:4096].strip()
     if not raw:
         return ""
     detail_text = ""
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(decoded_full.strip())
     except json.JSONDecodeError:
         detail_text = re.sub(r"\s+", " ", raw)
     else:
@@ -294,7 +486,7 @@ def _request_json(
     for attempt in range(3):
         try:
             resp = transport(method, url, headers, body, timeout)
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
             if attempt < 2:
                 sleep_fn(float(2 ** attempt))
                 continue
@@ -341,7 +533,7 @@ def _request_audio_bytes(
     for attempt in range(3):
         try:
             resp = transport(method, url, headers, body, timeout)
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
             if attempt < 2:
                 sleep_fn(float(2 ** attempt))
                 continue
@@ -373,8 +565,12 @@ def _download_bytes(
     transport: Transport = _urllib_transport,
     timeout: int = 60,
 ) -> bytes:
-    resp = transport("GET", url, {"Accept": "audio/mpeg, audio/*, */*"}, None, timeout)
-    if 200 <= resp.status < 300 and resp.body:
+    validated_url = _validate_preview_url(url)
+    try:
+        resp = transport("GET", validated_url, {"Accept": "audio/mpeg, audio/*, */*"}, None, timeout)
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
+        raise RuntimeError("Failed to download preview (network error)") from None
+    if isinstance(resp.status, int) and 200 <= resp.status < 300 and resp.body:
         return resp.body
     raise RuntimeError(f"Failed to download preview (HTTP {resp.status})")
 
@@ -420,8 +616,9 @@ def request_tts(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> tuple[dict, str | None]:
+    base = _validate_api_base(api_base)
     url = (
-        f"{api_base.rstrip('/')}/v1/text-to-speech/"
+        f"{base}/v1/text-to-speech/"
         f"{urllib.parse.quote(voice_id, safe='')}/with-timestamps?"
         f"output_format={urllib.parse.quote(output_format, safe='')}"
     )
@@ -431,7 +628,7 @@ def request_tts(
 
 
 def alignment_arrays(response: dict) -> tuple[dict, dict | None]:
-    def validate(block, label: str):
+    def sanitize(block, label: str) -> dict:
         if not isinstance(block, dict):
             raise ValueError(f"response is missing {label}")
         chars = block.get("characters")
@@ -441,22 +638,65 @@ def alignment_arrays(response: dict) -> tuple[dict, dict | None]:
             raise ValueError(f"{label} arrays are incomplete")
         if not (len(chars) == len(starts) == len(ends)) or not chars:
             raise ValueError(f"{label} arrays have unequal or empty lengths")
-        previous = -1.0
-        for start, end in zip(starts, ends):
-            if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+        clean_starts: list[float] = []
+        clean_ends: list[float] = []
+        prev_start = 0.0
+        for idx, (raw_start, raw_end) in enumerate(zip(starts, ends)):
+            if (
+                not isinstance(raw_start, (int, float))
+                or isinstance(raw_start, bool)
+                or not isinstance(raw_end, (int, float))
+                or isinstance(raw_end, bool)
+                or not math.isfinite(raw_start)
+                or not math.isfinite(raw_end)
+            ):
                 raise ValueError(f"{label} has non-numeric times")
-            if start < 0 or end < start - 1e-6 or start < previous - 1e-3:
-                raise ValueError(f"{label} times are not monotonic")
-            previous = max(previous, end)
+            start = float(raw_start)
+            end = float(raw_end)
+            if start < 0 or end < 0:
+                raise ValueError(f"{label} has negative times")
+            # Clamp minor forced-alignment overlap/jitter instead of crashing & discarding paid audio.
+            if idx > 0 and start < prev_start:
+                start = prev_start
+            if end < start:
+                end = start
+            clean_starts.append(start)
+            clean_ends.append(end)
+            prev_start = start
         return {
             "characters": chars,
-            "character_start_times_seconds": starts,
-            "character_end_times_seconds": ends,
+            "character_start_times_seconds": clean_starts,
+            "character_end_times_seconds": clean_ends,
         }
 
-    primary = validate(response.get("alignment"), "alignment")
-    normalized = response.get("normalized_alignment")
-    normalized_valid = validate(normalized, "normalized_alignment") if normalized is not None else None
+    raw_primary = response.get("alignment")
+    raw_normalized = response.get("normalized_alignment")
+
+    primary: dict | None = None
+    primary_err: ValueError | None = None
+    if raw_primary is not None:
+        try:
+            primary = sanitize(raw_primary, "alignment")
+        except ValueError as exc:
+            primary_err = exc
+
+    normalized_valid: dict | None = None
+    normalized_err: ValueError | None = None
+    if raw_normalized is not None:
+        try:
+            normalized_valid = sanitize(raw_normalized, "normalized_alignment")
+        except ValueError as exc:
+            normalized_err = exc
+
+    if primary is None:
+        if normalized_valid is not None:
+            return normalized_valid, normalized_valid
+        if primary_err is not None:
+            raise primary_err
+        if normalized_err is not None:
+            raise normalized_err
+        raise ValueError("response is missing alignment")
+
     return primary, normalized_valid
 
 
@@ -482,29 +722,84 @@ def audio_duration_ms(audio_bytes: bytes, suffix: str) -> int | None:
 
 def scan_roots(plan_dir: Path) -> list[Path]:
     resolved = plan_dir.resolve()
-    roots = [resolved]
-    if resolved.parent.name == ".mimesis":
-        roots.append(resolved.parent.parent / "videos")
-    elif resolved.name == "video" and resolved.parent.parent.name == ".lesson":
-        roots.append(resolved.parent.parent.parent / "videos")
+    roots: list[Path] = [resolved]
+    if resolved.parent.name == ".mimesis" and len(resolved.parents) >= 2:
+        ws = resolved.parent.parent
+        roots.extend([ws / "videos", ws / "lessons"])
+    elif resolved.name == "video" and len(resolved.parents) >= 3 and resolved.parent.parent.name == ".lesson":
+        slug_dir = resolved.parent
+        ws = slug_dir.parent.parent
+        roots.extend([
+            slug_dir,
+            slug_dir / "spine",
+            slug_dir / "html",
+            slug_dir / "parable",
+            ws / "videos",
+            ws / "lessons",
+        ])
+    elif len(resolved.parents) >= 2 and resolved.parent.name == ".lesson":
+        ws = resolved.parent.parent
+        roots.extend([ws / "videos", ws / "lessons"])
+
     deduped: list[Path] = []
     for root in roots:
-        if root.exists() and root not in deduped:
-            deduped.append(root)
+        if not root.exists():
+            continue
+        r = root.resolve()
+        if any(r == existing or r.is_relative_to(existing) for existing in deduped):
+            continue
+        deduped = [existing for existing in deduped if not existing.is_relative_to(r)]
+        deduped.append(r)
     return deduped
 
 
 SKIP_DIRS = {"node_modules", ".git", ".cache", "__pycache__"}
 SKIP_SUFFIXES = {
     ".mp3", ".wav", ".mp4", ".mov", ".webm", ".m4a", ".aac", ".ogg", ".flac",
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".zip", ".gz", ".woff", ".woff2",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2",
 }
+SCAN_MAX_BYTES = 50_000_000
+SCAN_CHUNK_BYTES = 1_048_576
 
 
-def scan_for_key(root_dir: Path, key: str) -> list[str]:
+def _file_contains_any(path: Path, needles: list[bytes]) -> bool:
+    if not needles:
+        return False
+    size = path.stat().st_size
+    if size <= 0 or size > SCAN_MAX_BYTES:
+        return False
+    if size <= SCAN_CHUNK_BYTES:
+        data = path.read_bytes()
+        return any(n in data for n in needles)
+    overlap = max(len(n) for n in needles)
+    prev_tail = b""
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(SCAN_CHUNK_BYTES)
+            if not chunk:
+                break
+            window = prev_tail + chunk
+            if any(n in window for n in needles):
+                return True
+            prev_tail = window[-overlap:] if overlap > 0 else b""
+    return False
+
+
+def scan_for_key(root_dir: Path, key: str, extra_roots: list[Path] | None = None) -> list[str]:
     hits: list[str] = []
-    needle = key.encode("utf-8")
-    for root in scan_roots(root_dir):
+    seen_hits: set[str] = set()
+    needles = [variant.encode("utf-8") for variant in _secret_variants(key)]
+    if not needles:
+        return hits
+
+    roots = list(scan_roots(root_dir))
+    for extra in extra_roots or []:
+        for cand in scan_roots(extra):
+            if not any(cand == existing or cand.is_relative_to(existing) for existing in roots):
+                roots = [existing for existing in roots if not existing.is_relative_to(cand)]
+                roots.append(cand)
+
+    for root in roots:
         for current, dirnames, filenames in os.walk(root, topdown=True):
             dirnames[:] = [name for name in dirnames if name not in SKIP_DIRS]
             current_path = Path(current)
@@ -513,13 +808,41 @@ def scan_for_key(root_dir: Path, key: str) -> list[str]:
                 if path.suffix.lower() in SKIP_SUFFIXES:
                     continue
                 try:
-                    if path.stat().st_size > 2_000_000:
-                        continue
-                    if needle in path.read_bytes():
-                        hits.append(str(path.relative_to(root)))
+                    if _file_contains_any(path, needles):
+                        rel = str(path.relative_to(root))
+                        label = f"{root.name}/{rel}" if len(roots) > 1 else rel
+                        if label not in seen_hits:
+                            seen_hits.add(label)
+                            hits.append(label)
                 except OSError:
                     continue
     return hits
+
+
+def scan_leaks(
+    env_file: Path,
+    plan_path: Path | None = None,
+    scan_dirs: list[Path] | None = None,
+) -> tuple[list[str], int]:
+    plan_dir = plan_path.resolve().parent if plan_path is not None else None
+    key = read_env_key(env_file, plan_dir)
+    roots: list[Path] = []
+    if plan_dir is not None:
+        roots.extend(scan_roots(plan_dir))
+    for item in scan_dirs or []:
+        p = item.resolve()
+        if not p.exists():
+            raise ValueError(f"--scan-dir does not exist: {item}")
+        for cand in scan_roots(p):
+            if not any(cand == existing or cand.is_relative_to(existing) for existing in roots):
+                roots = [existing for existing in roots if not existing.is_relative_to(cand)]
+                roots.append(cand)
+    if not roots:
+        raise ValueError("pass plan.json or at least one --scan-dir with --scan-leaks")
+    primary = roots[0]
+    extras = roots[1:]
+    hits = scan_for_key(primary, key, extra_roots=extras)
+    return hits, len(roots)
 
 
 def save_plan(plan_path: Path, plan: dict) -> None:
@@ -602,6 +925,10 @@ def line_is_current(line: dict, narration: dict, plan_dir: Path, config_hash: st
     record = line.get("narration")
     if not isinstance(record, dict):
         return False
+    try:
+        _validate_line_id(line.get("id"))
+    except ValueError:
+        return False
     tts_text = line.get("ttsText", line.get("text", ""))
     audio_rel = record.get("audioFile")
     align_rel = record.get("alignmentFile")
@@ -609,8 +936,11 @@ def line_is_current(line: dict, narration: dict, plan_dir: Path, config_hash: st
         return False
     if not isinstance(align_rel, str) or not align_rel:
         return False
-    audio_path = plan_dir / audio_rel
-    align_path = plan_dir / align_rel
+    try:
+        audio_path = _safe_child_path(plan_dir, audio_rel, "audioFile")
+        align_path = _safe_child_path(plan_dir, align_rel, "alignmentFile")
+    except ValueError:
+        return False
     if not audio_path.is_file() or not align_path.is_file():
         return False
     measured_ms = record.get("measuredMs")
@@ -650,10 +980,9 @@ def _prepare(plan_path: Path, env_file: Path, voice_override: str | None):
     narration = plan.get("narration")
     if not isinstance(narration, dict) or narration.get("provider") != "elevenlabs":
         raise ValueError("plan narration.provider must be 'elevenlabs'")
+    # Validate raw env_file (including symlink placement) BEFORE resolving!
+    key = read_env_key(env_file, plan_dir)
     env_path = env_file.resolve()
-    if path_is_inside(env_path, plan_dir) or path_is_inside(env_path, plan_dir / "video" / "public"):
-        raise ValueError("env file must stay outside the run folder and Remotion public folder")
-    key = read_env_key(env_path, plan_dir)
     if voice_override:
         narration["voiceId"] = voice_override
     voice_id = narration.get("voiceId")
@@ -811,7 +1140,19 @@ def _request_payload(
     if isinstance(audio_effects, dict) and audio_effects:
         fmt = str(narration.get("outputFormat") or "").lower()
         if fmt.startswith(("pcm", "ulaw", "alaw")):
-            has_stereo = bool(audio_effects.get("environment_id")) or bool(audio_effects.get("pan"))
+            raw_send = audio_effects.get("send_level")
+            has_send_level = (
+                isinstance(raw_send, (int, float))
+                and not isinstance(raw_send, bool)
+                and float(raw_send) > 0
+            )
+            raw_pan = audio_effects.get("pan")
+            has_pan = (
+                isinstance(raw_pan, (int, float))
+                and not isinstance(raw_pan, bool)
+                and float(raw_pan) != 0
+            )
+            has_stereo = bool(audio_effects.get("environment_id")) or has_send_level or has_pan
             if has_stereo:
                 raise ValueError(
                     f"narration.audioEffects reverb/pan produces stereo audio and is incompatible with {fmt!r}; "
@@ -851,13 +1192,20 @@ def generate(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[str]:
+    base_url = _validate_api_base(api_base)
     plan_path, plan_dir, plan, narration, env_path, key, voice_id = _prepare(plan_path, env_file, voice_override)
     config_hash = voice_config_hash(narration)
     entries = _build_entries(plan)
     lines_in_order = [entry["line"] for entry in entries]
 
+    # Strictly validate every line ID before touching the filesystem or billing API.
+    for candidate in lines_in_order:
+        _validate_line_id(candidate.get("id"))
+
     wanted: set[str] | None = None
     if line_ids:
+        for req_id in line_ids:
+            _validate_line_id(req_id, "--line")
         wanted = set(line_ids)
         known = {line.get("id") for line in lines_in_order}
         missing = wanted - known
@@ -883,85 +1231,112 @@ def generate(
     narration_dir.mkdir(exist_ok=True)
     summary: list[str] = []
 
-    for index, entry in enumerate(entries):
-        line = entry["line"]
-        line_id = line["id"]
-        if wanted is not None and line_id not in wanted:
-            continue
-        if line_id not in regenerating_ids:
-            summary.append(f"{line_id}: current, skipped")
-            continue
+    try:
+        for index, entry in enumerate(entries):
+            line = entry["line"]
+            line_id = _validate_line_id(line.get("id"))
+            if wanted is not None and line_id not in wanted:
+                continue
+            if line_id not in regenerating_ids:
+                summary.append(f"{line_id}: current, skipped")
+                continue
 
-        tts_text = line.get("ttsText", line["text"])
-        cue, occurrence, cues = _line_cues_spec(line)
-        if cue is not None and _cue_count(tts_text, cue) < occurrence:
-            raise ValueError(f"{line_id}: cue {cue!r} (occurrence {occurrence}) does not occur as whole words in ttsText")
-        for idx, item in enumerate(cues):
-            word = item.get("word", "") if isinstance(item, dict) else ""
-            occ = item.get("occurrence", 1) if isinstance(item, dict) else 1
-            if not word or _cue_count(tts_text, word) < occ:
-                raise ValueError(f"{line_id}: cues[{idx}] {word!r} (occurrence {occ}) does not occur in ttsText")
+            tts_text = line.get("ttsText", line["text"])
+            cue, occurrence, cues = _line_cues_spec(line)
+            if cue is not None and _cue_count(tts_text, cue) < occurrence:
+                raise ValueError(
+                    f"{line_id}: cue {cue!r} (occurrence {occurrence}) does not occur as whole words in ttsText"
+                )
+            for idx, item in enumerate(cues):
+                word = item.get("word", "") if isinstance(item, dict) else ""
+                occ = item.get("occurrence", 1) if isinstance(item, dict) else 1
+                if not word or _cue_count(tts_text, word) < occ:
+                    raise ValueError(f"{line_id}: cues[{idx}] {word!r} (occurrence {occ}) does not occur in ttsText")
 
-        stitch_ctx = _stitching_context(entries, index, model_id, stitching_mode, regenerating_ids)
-        payload = _request_payload(narration, tts_text, stitch_ctx)
-        response, request_id = request_tts(
-            api_base, voice_id, output_format, payload, key, transport=transport, sleep_fn=sleep_fn
-        )
-        audio_bytes, alignment, normalized_alignment = _decode_audio(response, line_id)
-        extension, stored_audio = encode_audio(output_format, audio_bytes)
+            stitch_ctx = _stitching_context(entries, index, model_id, stitching_mode, regenerating_ids)
+            payload = _request_payload(narration, tts_text, stitch_ctx)
+            response, request_id = request_tts(
+                base_url, voice_id, output_format, payload, key, transport=transport, sleep_fn=sleep_fn
+            )
+            audio_bytes, alignment, normalized_alignment = _decode_audio(response, line_id)
+            extension, stored_audio = encode_audio(output_format, audio_bytes)
 
-        audio_rel = f"narration/{line_id}.{extension}"
-        alignment_rel = f"narration/{line_id}.alignment.json"
-        (plan_dir / audio_rel).write_bytes(stored_audio)
-        alignment_doc = {"alignment": alignment}
-        if normalized_alignment is not None:
-            alignment_doc["normalized_alignment"] = normalized_alignment
-        (plan_dir / alignment_rel).write_text(json.dumps(alignment_doc, indent=2) + "\n", encoding="utf-8")
+            audio_filename = f"{line_id}.{extension}"
+            alignment_filename = f"{line_id}.alignment.json"
+            audio_path = _safe_child_path(
+                narration_dir, audio_filename, f"{line_id} audioFile", reject_symlink=True
+            )
+            align_path = _safe_child_path(
+                narration_dir, alignment_filename, f"{line_id} alignmentFile", reject_symlink=True
+            )
+            audio_rel = f"narration/{audio_filename}"
+            alignment_rel = f"narration/{alignment_filename}"
 
-        alignment_end_ms = round(max(alignment["character_end_times_seconds"]) * 1000)
-        probed_ms = audio_duration_ms(stored_audio, f".{extension}") or 0
-        measured_ms = max(probed_ms, alignment_end_ms)
-        if measured_ms <= 0:
-            raise ValueError(f"{line_id}: measured audio duration is not positive")
+            audio_path.write_bytes(stored_audio)
+            alignment_doc = {"alignment": alignment}
+            if normalized_alignment is not None:
+                alignment_doc["normalized_alignment"] = normalized_alignment
+            align_path.write_text(json.dumps(alignment_doc, indent=2) + "\n", encoding="utf-8")
 
-        cue_ms, cue_ms_list = _compute_line_cues(line, alignment_doc, measured_ms, line_id)
-        record: dict = {
-            "audioFile": audio_rel,
-            "alignmentFile": alignment_rel,
-            "measuredMs": measured_ms,
-            "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "textSha256": sha256_text(tts_text),
-            "voiceConfigHash": config_hash,
-            "audioSha256": hashlib.sha256(stored_audio).hexdigest(),
-        }
-        if cue_ms is not None:
-            record["cueMs"] = cue_ms
-        if cue_ms_list is not None:
-            record["cueMsList"] = cue_ms_list
-        if request_id:
-            record["requestId"] = request_id
+            alignment_end_ms = round(max(alignment["character_end_times_seconds"]) * 1000)
+            probed_ms = audio_duration_ms(stored_audio, f".{extension}") or 0
+            measured_ms = max(probed_ms, alignment_end_ms)
+            if measured_ms <= 0:
+                raise ValueError(f"{line_id}: measured audio duration is not positive")
 
-        line["narration"] = record
-        regenerating_ids.discard(line_id)
+            # Persist paid audio metadata and save plan.json BEFORE resolving cues so cue
+            # mismatches never discard billed audio or trigger double-billing on retry.
+            record: dict = {
+                "audioFile": audio_rel,
+                "alignmentFile": alignment_rel,
+                "measuredMs": measured_ms,
+                "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "textSha256": sha256_text(tts_text),
+                "voiceConfigHash": config_hash,
+                "audioSha256": hashlib.sha256(stored_audio).hexdigest(),
+            }
+            if request_id:
+                record["requestId"] = request_id
+
+            line["narration"] = record
+            regenerating_ids.discard(line_id)
+            plan["narration"] = narration
+            plan.setdefault("timing", {})["mode"] = "estimated"
+            save_plan(plan_path, plan)
+
+            try:
+                cue_ms, cue_ms_list = _compute_line_cues(line, alignment_doc, measured_ms, line_id)
+            except ValueError as exc:
+                raise ValueError(
+                    f"{exc}. Paid audio and alignment were saved to {audio_rel} and {alignment_rel} "
+                    f"and recorded in plan.json; adjust cueWord/cue in plan.json and run "
+                    f"`narrate.py {plan_path.name} --sync-cues` at zero API cost."
+                ) from None
+
+            if cue_ms is not None:
+                record["cueMs"] = cue_ms
+            if cue_ms_list is not None:
+                record["cueMsList"] = cue_ms_list
+            if cue_ms is not None or cue_ms_list is not None:
+                save_plan(plan_path, plan)
+
+            cue_note = f", cue {cue_ms} ms" if cue_ms is not None else ""
+            if cue_ms_list is not None:
+                cue_note += f", cues {cue_ms_list} ms"
+            summary.append(f"{line_id}: {measured_ms} ms{cue_note} -> {audio_rel}")
+
         plan["narration"] = narration
-        plan.setdefault("timing", {})["mode"] = "estimated"
+        all_current = all(
+            line_is_current(candidate, narration, plan_dir, config_hash) for candidate in lines_in_order
+        )
+        plan.setdefault("timing", {})["mode"] = "locked" if all_current else "estimated"
         save_plan(plan_path, plan)
-
-        cue_note = f", cue {cue_ms} ms" if cue_ms is not None else ""
-        if cue_ms_list is not None:
-            cue_note += f", cues {cue_ms_list} ms"
-        summary.append(f"{line_id}: {measured_ms} ms{cue_note} -> {audio_rel}")
-
-    plan["narration"] = narration
-    all_current = all(
-        line_is_current(candidate, narration, plan_dir, config_hash) for candidate in lines_in_order
-    )
-    plan.setdefault("timing", {})["mode"] = "locked" if all_current else "estimated"
-    save_plan(plan_path, plan)
-
-    hits = scan_for_key(plan_dir, key)
-    if hits:
-        raise RuntimeError(f"API key literal found in run files: {', '.join(hits)}. Address the leak before delivery")
+    finally:
+        hits = scan_for_key(plan_dir, key)
+        if hits:
+            raise RuntimeError(
+                f"API key literal found in run files: {', '.join(hits)}. Address the leak before delivery"
+            )
     return summary
 
 
@@ -981,6 +1356,7 @@ def generate_sample(
 ) -> str:
     if not sample_text.strip():
         raise ValueError("--sample-text cannot be empty")
+    base_url = _validate_api_base(api_base)
     if plan_path is not None:
         plan_path, plan_dir, _plan, narration, _env_path, key, voice_id = _prepare(plan_path, env_file, voice_override)
         fmt = narration["outputFormat"]
@@ -1001,7 +1377,7 @@ def generate_sample(
         base_dir = Path.cwd()
 
     payload = _request_payload(narration, sample_text.strip(), None)
-    response, _ = request_tts(api_base, voice_id, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
+    response, _ = request_tts(base_url, voice_id, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
     audio_bytes, alignment, _ = _decode_audio(response, "sample")
     extension, stored_audio = encode_audio(fmt, audio_bytes)
     target = output_file if output_file.is_absolute() else base_dir / output_file
@@ -1025,30 +1401,55 @@ def list_voices(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[dict]:
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
-    params: dict[str, str] = {"page_size": str(max(1, min(100, page_size)))}
+    base_params: dict[str, str] = {"page_size": str(max(1, min(100, page_size)))}
     if voice_type:
-        params["voice_type"] = voice_type
+        base_params["voice_type"] = voice_type
     if search:
-        params["search"] = search
-    if include_legacy:
-        params["include_total_count"] = "true"
-    url = f"{api_base.rstrip('/')}/v2/voices?{urllib.parse.urlencode(params)}"
-    data, _ = _request_json("GET", url, key, transport=transport, sleep_fn=sleep_fn)
-    voices = data.get("voices", [])
+        base_params["search"] = search
+
     results: list[dict] = []
-    for item in voices:
-        if not isinstance(item, dict):
-            continue
-        if not include_legacy and item.get("is_legacy"):
-            continue
-        results.append({
-            "voice_id": item.get("voice_id", ""),
-            "name": item.get("name", ""),
-            "category": item.get("category", ""),
-            "labels": item.get("labels") or {},
-            "preview_url": item.get("preview_url") or "",
-        })
+    seen_ids: set[str] = set()
+    next_token: str | None = None
+
+    for _page in range(MAX_VOICE_PAGES):
+        params = dict(base_params)
+        if next_token:
+            params["next_page_token"] = next_token
+        url = f"{base_url}/v2/voices?{urllib.parse.urlencode(params)}"
+        data, _ = _request_json("GET", url, key, transport=transport, sleep_fn=sleep_fn)
+        voices = data.get("voices", [])
+        for item in voices:
+            if not isinstance(item, dict):
+                continue
+            if not include_legacy and item.get("is_legacy"):
+                continue
+            vid = _redact_secret(str(item.get("voice_id", "")), key)
+            if vid and vid in seen_ids:
+                continue
+            if vid:
+                seen_ids.add(vid)
+            raw_labels = item.get("labels") if isinstance(item.get("labels"), dict) else {}
+            labels = {
+                _redact_secret(str(k), key): _redact_secret(str(v), key)
+                for k, v in raw_labels.items()
+            }
+            results.append({
+                "voice_id": vid,
+                "name": _redact_secret(str(item.get("name", "")), key),
+                "category": _redact_secret(str(item.get("category", "")), key),
+                "labels": labels,
+                "preview_url": _redact_secret(str(item.get("preview_url") or ""), key),
+            })
+            if len(results) >= MAX_VOICES_CAP:
+                return results
+        if not data.get("has_more"):
+            break
+        token = data.get("next_page_token")
+        if not isinstance(token, str) or not token.strip() or token.strip() == next_token:
+            break
+        next_token = token.strip()
     return results
 
 
@@ -1069,6 +1470,7 @@ def search_voices(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[dict]:
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
     params: dict[str, str] = {"page_size": str(max(1, min(100, page_size)))}
     if language:
@@ -1090,7 +1492,7 @@ def search_voices(
     if featured:
         params["featured"] = "true"
 
-    url = f"{api_base.rstrip('/')}/v1/shared-voices?{urllib.parse.urlencode(params)}"
+    url = f"{base_url}/v1/shared-voices?{urllib.parse.urlencode(params)}"
     data, _ = _request_json("GET", url, key, transport=transport, sleep_fn=sleep_fn)
     voices = data.get("voices", [])
 
@@ -1101,29 +1503,31 @@ def search_voices(
     for idx, item in enumerate(voices, 1):
         if not isinstance(item, dict):
             continue
-        vid = item.get("voice_id", "")
-        name = item.get("name", "")
-        preview_url = item.get("preview_url") or ""
+        vid = _redact_secret(str(item.get("voice_id", "")), key)
+        name = _redact_secret(str(item.get("name", "")), key)
+        preview_url = _redact_secret(str(item.get("preview_url") or ""), key)
         saved_preview = ""
         if download_previews is not None and preview_url:
             safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.lower()).strip("-") or f"voice-{idx}"
-            out_path = download_previews / f"{idx:02d}-{safe_slug}-{vid[:8]}.mp3"
+            safe_vid = re.sub(r"[^a-zA-Z0-9_-]+", "", vid)[:8] or "id"
+            filename = f"{idx:02d}-{safe_slug}-{safe_vid}.mp3"
             try:
+                out_path = _safe_child_path(download_previews, filename, "preview output", reject_symlink=True)
                 audio_bytes = _download_bytes(preview_url, transport=transport)
                 out_path.write_bytes(audio_bytes)
                 saved_preview = str(out_path)
-            except RuntimeError as exc:
-                saved_preview = f"(download failed: {exc})"
+            except (RuntimeError, ValueError, OSError) as exc:
+                saved_preview = f"(download failed: {_redact_secret(str(exc), key)})"
         results.append({
             "voice_id": vid,
-            "public_owner_id": item.get("public_owner_id", ""),
+            "public_owner_id": _redact_secret(str(item.get("public_owner_id", "")), key),
             "name": name,
-            "category": item.get("category", ""),
-            "use_case": item.get("use_case", ""),
-            "descriptive": item.get("descriptive", ""),
-            "accent": item.get("accent", ""),
-            "gender": item.get("gender", ""),
-            "age": item.get("age", ""),
+            "category": _redact_secret(str(item.get("category", "")), key),
+            "use_case": _redact_secret(str(item.get("use_case", "")), key),
+            "descriptive": _redact_secret(str(item.get("descriptive", "")), key),
+            "accent": _redact_secret(str(item.get("accent", "")), key),
+            "gender": _redact_secret(str(item.get("gender", "")), key),
+            "age": _redact_secret(str(item.get("age", "")), key),
             "preview_url": preview_url,
             "preview_file": saved_preview,
         })
@@ -1141,17 +1545,18 @@ def add_shared_voice(
 ) -> str:
     if not name or not name.strip():
         raise ValueError("--name is required with --add-voice")
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
     url = (
-        f"{api_base.rstrip('/')}/v1/voices/add/"
+        f"{base_url}/v1/voices/add/"
         f"{urllib.parse.quote(public_owner_id, safe='')}/"
         f"{urllib.parse.quote(voice_id, safe='')}"
     )
     data, _ = _request_json(
         "POST", url, key, payload={"new_name": name.strip()}, transport=transport, sleep_fn=sleep_fn
     )
-    saved_id = data.get("voice_id") or voice_id
-    return f"added voice: {saved_id} ({name.strip()})"
+    saved_id = _redact_secret(str(data.get("voice_id") or voice_id), key)
+    return _redact_secret(f"added voice: {saved_id} ({name.strip()})", key)
 
 
 def design_voice(
@@ -1166,10 +1571,17 @@ def design_voice(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[dict]:
-    if not prompt or len(prompt.strip()) < 20:
-        raise ValueError("--design-voice prompt must describe the desired voice (at least 20 characters)")
-    if not preview_text or len(preview_text.strip()) < 100:
-        raise ValueError("--design-text must be at least 100 characters for Voice Design previews")
+    desc = (prompt or "").strip()
+    if len(desc) < 20 or len(desc) > 1000:
+        raise ValueError(
+            f"--design-voice prompt must be between 20 and 1000 characters (got {len(desc)})"
+        )
+    ptext = (preview_text or "").strip()
+    if len(ptext) < 100 or len(ptext) > 1000:
+        raise ValueError(
+            f"--design-text must be between 100 and 1000 characters for Voice Design previews (got {len(ptext)})"
+        )
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
     lower_model = design_model.strip().lower()
     scale = float(guidance_scale)
@@ -1178,13 +1590,13 @@ def design_voice(
 
     # Do NOT send loudness for eleven_ttv_v4 (unsupported by v4 Voice Design).
     payload: dict = {
-        "voice_description": prompt.strip(),
-        "text": preview_text.strip(),
+        "voice_description": desc,
+        "text": ptext,
         "model_id": design_model,
         "guidance_scale": scale,
     }
     url = (
-        f"{api_base.rstrip('/')}/v1/text-to-voice/design?"
+        f"{base_url}/v1/text-to-voice/design?"
         f"output_format={urllib.parse.quote(output_format, safe='')}"
     )
     data, _ = _request_json("POST", url, key, payload=payload, transport=transport, sleep_fn=sleep_fn)
@@ -1197,13 +1609,13 @@ def design_voice(
     for idx, preview in enumerate(previews, 1):
         if not isinstance(preview, dict):
             continue
-        gen_id = preview.get("generated_voice_id", "")
+        gen_id = _redact_secret(str(preview.get("generated_voice_id", "")), key)
         b64 = preview.get("audio_base_64") or preview.get("audio_base64") or ""
         if not b64:
             raise ValueError(f"Voice Design preview {idx} is missing audio_base_64")
         raw_audio = base64.b64decode(b64, validate=True)
         ext, stored = encode_audio(output_format, raw_audio)
-        out_path = out_dir / f"preview-{idx}.{ext}"
+        out_path = _safe_child_path(out_dir, f"preview-{idx}.{ext}", "design preview", reject_symlink=True)
         out_path.write_bytes(stored)
         dur_secs = preview.get("duration_secs")
         if isinstance(dur_secs, (int, float)) and dur_secs > 0:
@@ -1230,19 +1642,34 @@ def save_designed_voice(
 ) -> str:
     if not name or not name.strip():
         raise ValueError("--name is required with --save-designed-voice")
+    desc = (description if description is not None else f"Custom presenter voice: {name.strip()}").strip()
+    if len(desc) < 20 or len(desc) > 1000:
+        raise ValueError(
+            f"--description (voice_description) must be between 20 and 1000 characters (got {len(desc)})"
+        )
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
-    desc = (description or f"Custom presenter voice: {name.strip()}").strip()
     payload = {
         "voice_name": name.strip(),
         "voice_description": desc,
         "generated_voice_id": generated_voice_id.strip(),
     }
-    url = f"{api_base.rstrip('/')}/v1/text-to-voice"
+    url = f"{base_url}/v1/text-to-voice"
     data, _ = _request_json("POST", url, key, payload=payload, transport=transport, sleep_fn=sleep_fn)
     voice_id = data.get("voice_id")
     if not voice_id:
         raise ValueError("ElevenLabs did not return a permanent voice_id")
-    return f"saved designed voice: {voice_id} ({name.strip()})"
+    return _redact_secret(f"saved designed voice: {voice_id} ({name.strip()})", key)
+
+
+def _redact_obj(obj, key: str):
+    if isinstance(obj, str):
+        return _redact_secret(obj, key)
+    if isinstance(obj, list):
+        return [_redact_obj(x, key) for x in obj]
+    if isinstance(obj, dict):
+        return {_redact_secret(str(k), key): _redact_obj(v, key) for k, v in obj.items()}
+    return obj
 
 
 def list_audio_effects(
@@ -1251,10 +1678,11 @@ def list_audio_effects(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict:
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
-    url = f"{api_base.rstrip('/')}/v1/audio-effects/catalog"
+    url = f"{base_url}/v1/audio-effects/catalog"
     data, _ = _request_json("GET", url, key, transport=transport, sleep_fn=sleep_fn)
-    return data if isinstance(data, dict) else {}
+    return _redact_obj(data, key) if isinstance(data, dict) else {}
 
 
 def _sfx_payload(
@@ -1290,12 +1718,194 @@ def request_sfx(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> bytes:
+    base_url = _validate_api_base(api_base)
     url = (
-        f"{api_base.rstrip('/')}/v1/sound-generation?"
+        f"{base_url}/v1/sound-generation?"
         f"output_format={urllib.parse.quote(output_format, safe='')}"
     )
     audio_bytes, _ = _request_audio_bytes("POST", url, key, payload=payload, transport=transport, sleep_fn=sleep_fn)
     return audio_bytes
+
+
+def _sfx_config_hash(
+    prompt: str,
+    duration_seconds: float | None,
+    prompt_influence: float | None,
+    loop: bool | None,
+    model_id: str,
+    output_format: str,
+) -> str:
+    payload = {
+        "prompt": prompt.strip(),
+        "durationSeconds": float(duration_seconds) if duration_seconds is not None else None,
+        "promptInfluence": float(prompt_influence) if prompt_influence is not None else None,
+        "loop": bool(loop) if loop is not None else None,
+        "modelId": model_id,
+        "outputFormat": output_format,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256_text(raw)
+
+
+def _extract_last_json_object(text: str) -> dict | None:
+    decoder = json.JSONDecoder()
+    last_obj: dict | None = None
+    idx = 0
+    while True:
+        pos = text.find("{", idx)
+        if pos == -1:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            idx = pos + 1
+            continue
+        if isinstance(obj, dict):
+            last_obj = obj
+        idx = end
+    return last_obj
+
+
+def _finite_float(val: object) -> float | None:
+    if isinstance(val, bool):
+        return None
+    try:
+        num = float(str(val).strip())
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def normalize_sfx_bytes(
+    audio_bytes: bytes,
+    extension: str,
+    *,
+    target_lufs: float = -18.0,
+    target_tp: float = -2.0,
+    short_peak_dbfs: float = -6.0,
+) -> tuple[bytes, str]:
+    """Normalize SFX/room-tone audio to -18 LUFS / -2 dBTP (or -6 dBFS peak for <0.8s clips).
+
+    Returns (audio_bytes, mode) where mode is 'lufs-18', 'peak-6dbfs', or 'raw'.
+    Gracefully returns (audio_bytes, 'raw') when ffmpeg is unavailable or audio cannot be decoded.
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not audio_bytes:
+        return audio_bytes, "raw"
+
+    codec_args_map = {
+        "mp3": ["-c:a", "libmp3lame", "-b:a", "128k"],
+        "wav": ["-c:a", "pcm_s16le"],
+        "ogg": ["-c:a", "libopus", "-b:a", "96k"],
+    }
+    codec_args = codec_args_map.get(extension.lower())
+    if codec_args is None:
+        return audio_bytes, "raw"
+
+    probed_ms = audio_duration_ms(audio_bytes, f".{extension}")
+    if probed_ms is None or probed_ms <= 0:
+        return audio_bytes, "raw"
+
+    def _peak_normalize(in_path: Path, out_path: Path) -> tuple[bytes, str] | None:
+        detect = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(in_path), "-af", "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=30,
+        )
+        match = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", detect.stderr)
+        if not match:
+            return None
+        max_vol = _finite_float(match.group(1))
+        if max_vol is None or max_vol <= -80.0:
+            return None
+        gain_db = max(-30.0, min(30.0, short_peak_dbfs - max_vol))
+        proc = subprocess.run(
+            [ffmpeg, "-hide_banner", "-y", "-i", str(in_path), "-af", f"volume={gain_db:.2f}dB", *codec_args, str(out_path)],
+            capture_output=True, text=True, timeout=60,
+        )
+        if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 0:
+            return out_path.read_bytes(), "peak-6dbfs"
+        return None
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            in_path = tmp_dir / f"in.{extension}"
+            out_path = tmp_dir / f"out.{extension}"
+            in_path.write_bytes(audio_bytes)
+
+            if probed_ms < 800:
+                peaked = _peak_normalize(in_path, out_path)
+                return peaked if peaked is not None else (audio_bytes, "raw")
+
+            pass1 = subprocess.run(
+                [
+                    ffmpeg, "-hide_banner", "-i", str(in_path),
+                    "-af", f"loudnorm=I={target_lufs}:TP={target_tp}:LRA=11:print_format=json",
+                    "-f", "null", "-",
+                ],
+                capture_output=True, text=True, timeout=60,
+            )
+            stats = _extract_last_json_object(pass1.stderr)
+            if stats:
+                in_i = _finite_float(stats.get("input_i"))
+                in_tp = _finite_float(stats.get("input_tp"))
+                in_lra = _finite_float(stats.get("input_lra"))
+                in_thresh = _finite_float(stats.get("input_thresh"))
+                offset = _finite_float(stats.get("target_offset"))
+                if None not in (in_i, in_tp, in_lra, in_thresh, offset):
+                    af = (
+                        f"loudnorm=I={target_lufs}:TP={target_tp}:LRA=11"
+                        f":measured_I={in_i}:measured_TP={in_tp}"
+                        f":measured_LRA={in_lra}:measured_thresh={in_thresh}"
+                        f":offset={offset}:linear=true:print_format=json"
+                    )
+                    pass2 = subprocess.run(
+                        [ffmpeg, "-hide_banner", "-y", "-i", str(in_path), "-af", af, "-ar", "44100", *codec_args, str(out_path)],
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    p2_stats = _extract_last_json_object(pass2.stderr)
+                    if (
+                        pass2.returncode == 0
+                        and out_path.is_file()
+                        and out_path.stat().st_size > 0
+                        and isinstance(p2_stats, dict)
+                        and p2_stats.get("normalization_type") == "linear"
+                    ):
+                        return out_path.read_bytes(), "lufs-18"
+                    # Fallback to measured linear gain clamped so true peak stays <= target_tp
+                    gain_db = min(target_lufs - in_i, target_tp - in_tp)
+                    gain_db = max(-30.0, min(30.0, gain_db))
+                    proc = subprocess.run(
+                        [ffmpeg, "-hide_banner", "-y", "-i", str(in_path), "-af", f"volume={gain_db:.2f}dB", *codec_args, str(out_path)],
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 0:
+                        return out_path.read_bytes(), "lufs-18"
+
+            # Ultra-quiet or unmeasurable LUFS fallback: peak-normalize to -6 dBFS
+            peaked = _peak_normalize(in_path, out_path)
+            return peaked if peaked is not None else (audio_bytes, "raw")
+    except (OSError, subprocess.SubprocessError):
+        return audio_bytes, "raw"
+
+
+def _load_sfx_manifest(manifest_path: Path) -> dict:
+    if not manifest_path.is_file():
+        return {"version": 1, "assets": {}}
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("assets"), dict):
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {"version": 1, "assets": {}}
+
+
+def _save_sfx_manifest(manifest_path: Path, manifest: dict) -> None:
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = manifest_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, manifest_path)
 
 
 def generate_sfx_prompt(
@@ -1311,6 +1921,7 @@ def generate_sfx_prompt(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> str:
+    base_url = _validate_api_base(api_base)
     key = read_env_key(env_file)
     payload = _sfx_payload(
         prompt,
@@ -1319,8 +1930,9 @@ def generate_sfx_prompt(
         prompt_influence=prompt_influence,
         loop=loop if loop else None,
     )
-    raw_audio = request_sfx(api_base, output_format, payload, key, transport=transport, sleep_fn=sleep_fn)
+    raw_audio = request_sfx(base_url, output_format, payload, key, transport=transport, sleep_fn=sleep_fn)
     ext, stored = encode_audio(output_format, raw_audio)
+    stored, norm_mode = normalize_sfx_bytes(stored, ext)
     target = output_file if output_file.is_absolute() else Path.cwd() / output_file
     if target.suffix.lower() != f".{ext}":
         target = target.with_suffix(f".{ext}")
@@ -1328,7 +1940,8 @@ def generate_sfx_prompt(
     target.write_bytes(stored)
     probed = audio_duration_ms(stored, f".{ext}")
     dur_note = f"{probed} ms" if probed else f"{len(stored)} bytes"
-    return f"sfx: {dur_note} -> {target}"
+    norm_note = f" [{norm_mode}]" if norm_mode != "raw" else ""
+    return f"sfx: {dur_note}{norm_note} -> {target}"
 
 
 def generate_plan_sfx(
@@ -1341,6 +1954,7 @@ def generate_plan_sfx(
     transport: Transport = _urllib_transport,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[str]:
+    base_url = _validate_api_base(api_base)
     plan_path = plan_path.resolve()
     plan_dir = plan_path.parent
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
@@ -1348,90 +1962,135 @@ def generate_plan_sfx(
     if not isinstance(sound_design, dict) or sound_design.get("mode") != "minimal":
         raise ValueError("plan soundDesign.mode must be 'minimal' to run --generate-sfx")
 
-    env_path = env_file.resolve()
-    key = read_env_key(env_path, plan_dir)
+    # Validate raw env_file (including symlink placement) BEFORE resolving!
+    key = read_env_key(env_file, plan_dir)
     narration = plan.get("narration") if isinstance(plan.get("narration"), dict) else {}
     fmt = narration.get("outputFormat") or output_format
     ext, _ = encode_audio(fmt, b"")
 
     def _safe_target(rel_path: str) -> Path:
-        if Path(rel_path).is_absolute():
-            raise ValueError(f"soundDesign file path must be relative to the run folder: {rel_path}")
-        candidate = (plan_dir / rel_path).resolve()
-        if not path_is_inside(candidate, plan_dir):
-            raise ValueError(f"soundDesign file path escapes the run folder: {rel_path}")
-        return candidate
+        return _safe_child_path(plan_dir, rel_path, "soundDesign file", reject_symlink=True)
+
+    manifest_path = plan_dir / "sfx" / SFX_MANIFEST_NAME
+    manifest = _load_sfx_manifest(manifest_path)
+    assets_meta: dict = manifest.setdefault("assets", {})
+
+    def _sfx_is_current(rel: str, target: Path, cfg_hash: str) -> bool:
+        if not target.is_file() or target.stat().st_size <= 0:
+            return False
+        rec = assets_meta.get(rel)
+        if not isinstance(rec, dict):
+            return False
+        if rec.get("configHash") != cfg_hash:
+            return False
+        try:
+            actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        except OSError:
+            return False
+        return rec.get("audioSha256") == actual_sha
 
     summary: list[str] = []
     plan_dirty = False
 
-    room_tone = sound_design.get("roomTone")
-    if isinstance(room_tone, dict) and room_tone.get("prompt"):
-        rel = room_tone.get("file") or f"sfx/room-tone.{ext}"
-        if room_tone.get("file") != rel:
-            room_tone["file"] = rel
-            plan_dirty = True
-        target = _safe_target(rel)
-        if not force and target.is_file() and target.stat().st_size > 0:
-            summary.append(f"roomTone: exists, skipped -> {rel}")
-        else:
-            payload = _sfx_payload(
-                room_tone["prompt"],
-                model_id=room_tone.get("modelId") or model_id,
-                duration_seconds=room_tone.get("durationSeconds"),
-                prompt_influence=room_tone.get("promptInfluence"),
-                loop=room_tone.get("loop", True),
-            )
-            raw_audio = request_sfx(api_base, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
-            _, stored = encode_audio(fmt, raw_audio)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(stored)
-            probed = audio_duration_ms(stored, f".{ext}")
-            dur_note = f"{probed} ms" if probed else f"{len(stored)} bytes"
-            summary.append(f"roomTone: {dur_note} -> {rel}")
-
-    kit = sound_design.get("kit")
-    if isinstance(kit, list):
-        for idx, item in enumerate(kit):
-            if not isinstance(item, dict):
-                continue
-            item_id = item.get("id")
-            prompt = item.get("prompt")
-            if not isinstance(item_id, str) or not item_id.strip():
-                raise ValueError(f"soundDesign.kit[{idx}].id must be a non-empty string")
-            if not isinstance(prompt, str) or not prompt.strip():
-                raise ValueError(f"soundDesign.kit[{idx}].prompt must be a non-empty string")
-            rel = item.get("file") or f"sfx/{item_id.strip()}.{ext}"
-            if item.get("file") != rel:
-                item["file"] = rel
+    try:
+        room_tone = sound_design.get("roomTone")
+        if isinstance(room_tone, dict) and room_tone.get("prompt"):
+            rel = room_tone.get("file") or f"sfx/room-tone.{ext}"
+            if room_tone.get("file") != rel:
+                room_tone["file"] = rel
                 plan_dirty = True
             target = _safe_target(rel)
-            if not force and target.is_file() and target.stat().st_size > 0:
-                summary.append(f"{item_id}: exists, skipped -> {rel}")
-                continue
-            payload = _sfx_payload(
-                prompt,
-                model_id=item.get("modelId") or model_id,
-                duration_seconds=item.get("durationSeconds"),
-                prompt_influence=item.get("promptInfluence"),
-                loop=item.get("loop"),
+            eff_model = room_tone.get("modelId") or model_id
+            eff_dur = room_tone.get("durationSeconds")
+            eff_inf = room_tone.get("promptInfluence")
+            eff_loop = room_tone.get("loop", True)
+            cfg_hash = _sfx_config_hash(room_tone["prompt"], eff_dur, eff_inf, eff_loop, eff_model, fmt)
+            if not force and _sfx_is_current(rel, target, cfg_hash):
+                summary.append(f"roomTone: current, skipped -> {rel}")
+            else:
+                payload = _sfx_payload(
+                    room_tone["prompt"],
+                    model_id=eff_model,
+                    duration_seconds=eff_dur,
+                    prompt_influence=eff_inf,
+                    loop=eff_loop,
+                )
+                raw_audio = request_sfx(base_url, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
+                _, stored = encode_audio(fmt, raw_audio)
+                stored, norm_mode = normalize_sfx_bytes(stored, ext)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(stored)
+                assets_meta[rel] = {
+                    "configHash": cfg_hash,
+                    "audioSha256": hashlib.sha256(stored).hexdigest(),
+                    "normalized": norm_mode,
+                    "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                _save_sfx_manifest(manifest_path, manifest)
+                probed = audio_duration_ms(stored, f".{ext}")
+                dur_note = f"{probed} ms" if probed else f"{len(stored)} bytes"
+                norm_note = f" [{norm_mode}]" if norm_mode != "raw" else ""
+                summary.append(f"roomTone: {dur_note}{norm_note} -> {rel}")
+
+        kit = sound_design.get("kit")
+        if isinstance(kit, list):
+            for idx, item in enumerate(kit):
+                if not isinstance(item, dict):
+                    continue
+                item_id = item.get("id")
+                prompt = item.get("prompt")
+                if not isinstance(item_id, str) or not item_id.strip():
+                    raise ValueError(f"soundDesign.kit[{idx}].id must be a non-empty string")
+                clean_id = _validate_line_id(item_id.strip(), f"soundDesign.kit[{idx}].id")
+                if not isinstance(prompt, str) or not prompt.strip():
+                    raise ValueError(f"soundDesign.kit[{idx}].prompt must be a non-empty string")
+                rel = item.get("file") or f"sfx/{clean_id}.{ext}"
+                if item.get("file") != rel:
+                    item["file"] = rel
+                    plan_dirty = True
+                target = _safe_target(rel)
+                eff_model = item.get("modelId") or model_id
+                eff_dur = item.get("durationSeconds")
+                eff_inf = item.get("promptInfluence")
+                eff_loop = item.get("loop")
+                cfg_hash = _sfx_config_hash(prompt, eff_dur, eff_inf, eff_loop, eff_model, fmt)
+                if not force and _sfx_is_current(rel, target, cfg_hash):
+                    summary.append(f"{clean_id}: current, skipped -> {rel}")
+                    continue
+                payload = _sfx_payload(
+                    prompt,
+                    model_id=eff_model,
+                    duration_seconds=eff_dur,
+                    prompt_influence=eff_inf,
+                    loop=eff_loop,
+                )
+                raw_audio = request_sfx(base_url, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
+                _, stored = encode_audio(fmt, raw_audio)
+                stored, norm_mode = normalize_sfx_bytes(stored, ext)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(stored)
+                assets_meta[rel] = {
+                    "configHash": cfg_hash,
+                    "audioSha256": hashlib.sha256(stored).hexdigest(),
+                    "normalized": norm_mode,
+                    "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                _save_sfx_manifest(manifest_path, manifest)
+                probed = audio_duration_ms(stored, f".{ext}")
+                dur_note = f"{probed} ms" if probed else f"{len(stored)} bytes"
+                norm_note = f" [{norm_mode}]" if norm_mode != "raw" else ""
+                summary.append(f"{clean_id}: {dur_note}{norm_note} -> {rel}")
+
+        if not summary:
+            raise ValueError("soundDesign has neither roomTone nor kit entries to generate")
+        if plan_dirty:
+            save_plan(plan_path, plan)
+    finally:
+        hits = scan_for_key(plan_dir, key)
+        if hits:
+            raise RuntimeError(
+                f"API key literal found in run files: {', '.join(hits)}. Address the leak before delivery"
             )
-            raw_audio = request_sfx(api_base, fmt, payload, key, transport=transport, sleep_fn=sleep_fn)
-            _, stored = encode_audio(fmt, raw_audio)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(stored)
-            probed = audio_duration_ms(stored, f".{ext}")
-            dur_note = f"{probed} ms" if probed else f"{len(stored)} bytes"
-            summary.append(f"{item_id}: {dur_note} -> {rel}")
-
-    if not summary:
-        raise ValueError("soundDesign has neither roomTone nor kit entries to generate")
-    if plan_dirty:
-        save_plan(plan_path, plan)
-
-    hits = scan_for_key(plan_dir, key)
-    if hits:
-        raise RuntimeError(f"API key literal found in run files: {', '.join(hits)}. Address the leak before delivery")
     return summary
 
 
@@ -1449,7 +2108,7 @@ def sync_cues(plan_path: Path) -> list[str]:
             align_rel = record.get("alignmentFile")
             if not isinstance(align_rel, str) or not align_rel:
                 raise ValueError(f"{line_id}: narration.alignmentFile is missing")
-            align_path = plan_dir / align_rel
+            align_path = _safe_child_path(plan_dir, align_rel, f"{line_id}: narration.alignmentFile")
             if not align_path.is_file():
                 raise ValueError(f"{line_id}: alignment file not found: {align_rel}")
             measured_ms = record.get("measuredMs")
@@ -1506,7 +2165,7 @@ def self_test() -> None:
     def fake_transport(
         method: str, url: str, headers: dict[str, str], body: bytes | None, _timeout: int
     ) -> HttpResponse:
-        if url.startswith("https://preview.example/"):
+        if url.startswith("https://storage.googleapis.com/eleven-public-prod/previews/"):
             return HttpResponse(200, {"content-type": "audio/mpeg"}, b"ID3preview-audio")
         if headers.get("xi-api-key") != secret_key:
             err = json.dumps({"detail": {"status": "unauthorized", "message": f"bad key {secret_key}"}}).encode("utf-8")
@@ -1519,20 +2178,39 @@ def self_test() -> None:
             return HttpResponse(429, {"retry-after": "1"}, b'{"detail":"rate limited"}')
 
         if method == "GET" and "/v2/voices" in url:
-            data = {
-                "voices": [
-                    {
-                        "voice_id": "v-legacy", "name": "Old Adam", "category": "premade",
-                        "labels": {"accent": "american"}, "preview_url": "https://preview.example/old.mp3",
-                        "is_legacy": True,
-                    },
-                    {
-                        "voice_id": "v-warm", "name": "Maya Warm", "category": "professional",
-                        "labels": {"accent": "american", "use_case": "conversational"},
-                        "preview_url": "https://preview.example/maya.mp3", "is_legacy": False,
-                    },
-                ]
-            }
+            assert "include_total_count" not in url, f"bogus include_total_count param sent: {url}"
+            if "next_page_token=tok-2" in url:
+                data = {
+                    "voices": [
+                        {
+                            "voice_id": "v-page2", "name": f"Page Two {secret_key}", "category": "cloned",
+                            "labels": {"accent": "british"},
+                            "preview_url": "https://storage.googleapis.com/eleven-public-prod/previews/p2.mp3",
+                            "is_legacy": False,
+                        }
+                    ],
+                    "has_more": False,
+                    "next_page_token": None,
+                }
+            else:
+                data = {
+                    "voices": [
+                        {
+                            "voice_id": "v-legacy", "name": "Old Adam", "category": "premade",
+                            "labels": {"accent": "american"},
+                            "preview_url": "https://storage.googleapis.com/eleven-public-prod/previews/old.mp3",
+                            "is_legacy": True,
+                        },
+                        {
+                            "voice_id": "v-warm", "name": "Maya Warm", "category": "professional",
+                            "labels": {"accent": "american", "use_case": "conversational"},
+                            "preview_url": "https://storage.googleapis.com/eleven-public-prod/previews/maya.mp3",
+                            "is_legacy": False,
+                        },
+                    ],
+                    "has_more": True,
+                    "next_page_token": "tok-2",
+                }
             return HttpResponse(200, {}, json.dumps(data).encode("utf-8"))
 
         if method == "GET" and "/v1/shared-voices" in url:
@@ -1542,7 +2220,7 @@ def self_test() -> None:
                         "voice_id": "sv-1", "public_owner_id": "owner-1", "name": "Leo Host",
                         "category": "high_quality", "use_case": "conversational",
                         "descriptive": "warm", "accent": "american", "gender": "male", "age": "young",
-                        "preview_url": "https://preview.example/leo.mp3",
+                        "preview_url": "https://storage.googleapis.com/eleven-public-prod/previews/leo.mp3",
                     }
                 ]
             }
@@ -1619,11 +2297,12 @@ def self_test() -> None:
         env_file.write_text(f"ELEVENLABS_API_KEY={secret_key}\n", encoding="utf-8")
         base_url = "https://mock.elevenlabs.local"
 
-        # 1. Voice discovery, search + preview download, add, design, save
+        # 1. Voice discovery (paginated, no bogus include_total_count, redacts key), search + preview download, add, design, save
         listed = list_voices(env_file, base_url, transport=fake_transport, sleep_fn=no_sleep)
-        assert [v["voice_id"] for v in listed] == ["v-warm"], listed
+        assert [v["voice_id"] for v in listed] == ["v-warm", "v-page2"], listed
+        assert secret_key not in listed[1]["name"] and "[REDACTED]" in listed[1]["name"], listed[1]
         listed_all = list_voices(env_file, base_url, include_legacy=True, transport=fake_transport, sleep_fn=no_sleep)
-        assert len(listed_all) == 2
+        assert len(listed_all) == 3, listed_all
 
         preview_dir = root / "previews"
         found = search_voices(
@@ -1935,8 +2614,299 @@ def self_test() -> None:
         leak_file.unlink()
         assert scan_for_key(run, secret_key) == []
 
+        # --- Wave 1 + 2 Hardening & Resilience Self-Tests ---
 
-def _print_voices_table(voices: list[dict], shared: bool = False) -> None:
+        # 6. Alignment jitter clamping + alignment: null fallback + broken normalized_alignment resilience
+        jitter_primary, jitter_norm = alignment_arrays({
+            "alignment": {
+                "characters": ["A", "b", "c"],
+                "character_start_times_seconds": [0.0, 0.098, 0.090],
+                "character_end_times_seconds": [0.100, 0.200, 0.085],
+            },
+            "normalized_alignment": {"characters": [], "character_start_times_seconds": [], "character_end_times_seconds": []},
+        })
+        assert jitter_primary["character_start_times_seconds"] == [0.0, 0.098, 0.098], jitter_primary
+        assert jitter_primary["character_end_times_seconds"] == [0.100, 0.200, 0.098], jitter_primary
+        assert jitter_norm is None
+
+        fb_primary, fb_norm = alignment_arrays({
+            "alignment": None,
+            "normalized_alignment": make_alignment("Fallback works"),
+        })
+        assert fb_primary["characters"] == list("Fallback works") and fb_norm == fb_primary
+
+        for bad_resp in (
+            {"alignment": {"characters": ["a"], "character_start_times_seconds": [-0.01], "character_end_times_seconds": [0.1]}},
+            {"alignment": {"characters": ["a", "b"], "character_start_times_seconds": [0.0], "character_end_times_seconds": [0.1, 0.2]}},
+            {"alignment": None, "normalized_alignment": None},
+        ):
+            try:
+                alignment_arrays(bad_resp)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected ValueError for corrupt alignment: {bad_resp}")
+
+        # 7. Pre-cue persistence on cue mismatch (zero double-billing)
+        def mismatch_transport(method, url, headers, body, timeout):
+            if method == "POST" and "/with-timestamps" in url:
+                # ElevenLabs returns slightly normalized alignment missing the cue word "beta"
+                body_out = {
+                    "audio_base64": base64.b64encode(b"ID3paid-audio-bytes").decode("ascii"),
+                    "alignment": make_alignment("Alpha gamma."),
+                    "normalized_alignment": None,
+                }
+                return HttpResponse(200, {"request-id": "req-paid-1"}, json.dumps(body_out).encode("utf-8"))
+            return fake_transport(method, url, headers, body, timeout)
+
+        cue_run = root / "cue-persist-run"
+        cue_run.mkdir()
+        cue_plan = json.loads(json.dumps(plan))
+        cue_plan["scenes"] = [cue_plan["scenes"][0]]
+        cue_plan["scenes"][0]["lines"] = [cue_plan["scenes"][0]["lines"][0]]
+        cue_plan["scenes"][0]["lines"][0]["narration"] = None
+        cue_plan["scenes"][0]["lines"][0]["cues"] = []
+        cue_plan["scenes"][0]["lines"][0]["cue"] = "beta"
+        cue_plan_path = cue_run / "plan.json"
+        cue_plan_path.write_text(json.dumps(cue_plan), encoding="utf-8")
+
+        try:
+            with contextlib.redirect_stderr(stderr_buf):
+                generate(cue_plan_path, env_file, [], "v-warm", base_url, transport=mismatch_transport, sleep_fn=no_sleep)
+        except ValueError as exc:
+            assert "--sync-cues" in str(exc), str(exc)
+        else:
+            raise AssertionError("expected cue mismatch ValueError")
+
+        # Paid audio & narration record MUST already be saved in plan.json!
+        saved_after_fail = json.loads(cue_plan_path.read_text(encoding="utf-8"))
+        rec_saved = saved_after_fail["scenes"][0]["lines"][0]["narration"]
+        assert isinstance(rec_saved, dict) and rec_saved["requestId"] == "req-paid-1", rec_saved
+        assert (cue_run / rec_saved["audioFile"]).is_file() and (cue_run / rec_saved["alignmentFile"]).is_file()
+        # Fixing cue to "gamma" and running sync_cues succeeds at ZERO API cost!
+        saved_after_fail["scenes"][0]["lines"][0]["cue"] = "gamma"
+        cue_plan_path.write_text(json.dumps(saved_after_fail), encoding="utf-8")
+        resynced = sync_cues(cue_plan_path)
+        assert len(resynced) == 1 and "cueMs" in resynced[0], resynced
+
+        # 8. line.id path traversal rejection
+        bad_id_plan = json.loads(json.dumps(cue_plan))
+        bad_id_plan["scenes"][0]["lines"][0]["id"] = "../../escaped_by_line_id"
+        bad_id_path = cue_run / "bad-id.json"
+        bad_id_path.write_text(json.dumps(bad_id_plan), encoding="utf-8")
+        try:
+            generate(bad_id_path, env_file, [], "v-warm", base_url, transport=fake_transport, sleep_fn=no_sleep)
+        except ValueError as exc:
+            assert "line.id" in str(exc)
+        else:
+            raise AssertionError("expected line.id traversal rejection")
+
+        # 9. --sync-cues path traversal & escaping symlink rejection
+        ext_align = root / "outside.alignment.json"
+        ext_align.write_text(json.dumps({"alignment": make_alignment("Alpha beta gamma.")}), encoding="utf-8")
+        trav_plan = json.loads(cue_plan_path.read_text(encoding="utf-8"))
+        trav_plan["scenes"][0]["lines"][0]["narration"]["alignmentFile"] = "../outside.alignment.json"
+        trav_path = cue_run / "trav.json"
+        trav_path.write_text(json.dumps(trav_plan), encoding="utf-8")
+        try:
+            sync_cues(trav_path)
+        except ValueError as exc:
+            assert "alignmentFile" in str(exc)
+        else:
+            raise AssertionError("expected sync_cues traversal rejection")
+
+        sym_align = cue_run / "narration" / "escape.alignment.json"
+        sym_align.symlink_to(ext_align)
+        trav_plan["scenes"][0]["lines"][0]["narration"]["alignmentFile"] = "narration/escape.alignment.json"
+        trav_path.write_text(json.dumps(trav_plan), encoding="utf-8")
+        try:
+            sync_cues(trav_path)
+        except ValueError as exc:
+            assert "escapes" in str(exc) or "symlink" in str(exc)
+        else:
+            raise AssertionError("expected sync_cues symlink escape rejection")
+
+        # 10. Symlinked .env bypass rejection + UTF-8 BOM .env reading
+        sym_env = cue_run / ".env"
+        sym_env.symlink_to(env_file)
+        try:
+            read_env_key(sym_env, cue_run)
+        except ValueError as exc:
+            assert "outside" in str(exc)
+        else:
+            raise AssertionError("expected symlinked .env inside plan_dir to be rejected")
+
+        pub_dir = cue_run / "video" / "public"
+        pub_dir.mkdir(parents=True)
+        sym_pub_env = pub_dir / ".env"
+        sym_pub_env.symlink_to(env_file)
+        try:
+            read_env_key(sym_pub_env, cue_run)
+        except ValueError as exc:
+            assert "outside" in str(exc)
+        else:
+            raise AssertionError("expected symlinked .env inside video/public to be rejected")
+
+        bom_env = root / "bom.env"
+        bom_env.write_bytes(f"\ufeffELEVENLABS_API_KEY={secret_key}\r\n".encode("utf-8"))
+        assert read_env_key(bom_env, cue_run) == secret_key
+
+        # 11. --api-base non-HTTPS rejection + localhost allow + preview_url validation + URL-encoded redaction + HTTPException
+        try:
+            _validate_api_base("http://evil.example")
+        except ValueError as exc:
+            assert "https://" in str(exc)
+        else:
+            raise AssertionError("expected http:// non-localhost --api-base rejection")
+        assert _validate_api_base("http://127.0.0.1:8080") == "http://127.0.0.1:8080"
+        assert _validate_api_base("http://localhost:8080/") == "http://localhost:8080"
+
+        for bad_preview in ("file:///etc/passwd", "http://127.0.0.1/p.mp3", "https://evil.example/p.mp3"):
+            try:
+                _validate_preview_url(bad_preview)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected preview_url rejection: {bad_preview}")
+
+        special_key = "sk_abc+def/123=xyz"
+        encoded_leak = urllib.parse.quote(special_key, safe="")
+        assert special_key not in _redact_secret(f"url={encoded_leak}", special_key)
+        assert encoded_leak not in _redact_secret(f"url={encoded_leak}", special_key)
+        assert "[REDACTED]" in _redact_secret(f"url={encoded_leak}", special_key)
+
+        def http_exc_transport(*_a, **_kw):
+            raise http.client.BadStatusLine("broken")
+
+        try:
+            _request_json("GET", "https://mock.elevenlabs.local/v2/voices", secret_key, transport=http_exc_transport, sleep_fn=no_sleep)
+        except RuntimeError as exc:
+            assert "failed after retries" in str(exc)
+        else:
+            raise AssertionError("expected RuntimeError on HTTPException")
+
+        # 12. --scan-leaks across sibling .lesson/<slug>/{spine,html,parable} and lessons/ & videos/
+        ws = root / "ws"
+        lesson_video = ws / ".lesson" / "demo" / "video"
+        lesson_spine = ws / ".lesson" / "demo" / "spine"
+        lesson_html = ws / ".lesson" / "demo" / "html"
+        ws_lessons = ws / "lessons"
+        ws_videos = ws / "videos"
+        for d in (lesson_video, lesson_spine, lesson_html, ws_lessons, ws_videos):
+            d.mkdir(parents=True)
+        ws_plan = lesson_video / "plan.json"
+        ws_plan.write_text("{}", encoding="utf-8")
+        (lesson_spine / "notes.txt").write_text(f"leaked={secret_key}\n", encoding="utf-8")
+        (ws_lessons / "demo.html").write_text(f"enc={urllib.parse.quote(secret_key, safe='')}\n", encoding="utf-8")
+        leak_hits, scanned_count = scan_leaks(env_file, plan_path=ws_plan)
+        assert scanned_count >= 3 and len(leak_hits) == 2, (leak_hits, scanned_count)
+        assert any("notes.txt" in h for h in leak_hits) and any("demo.html" in h for h in leak_hits), leak_hits
+
+        # 13. SFX config hash invalidation via .sfx-manifest.json
+        assert (run / "sfx" / SFX_MANIFEST_NAME).is_file()
+        sfx_changed_plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        sfx_changed_plan["soundDesign"]["kit"][0]["prompt"] = "Crisp soft clay knock, dry close mic"
+        plan_path.write_text(json.dumps(sfx_changed_plan), encoding="utf-8")
+        recorded.clear()
+        sfx_regen = generate_plan_sfx(plan_path, env_file, base_url, transport=fake_transport, sleep_fn=no_sleep)
+        assert "skipped" in sfx_regen[0] and "skipped" not in sfx_regen[1] and len(recorded) == 1, (sfx_regen, recorded)
+
+        # 13b. Real FFmpeg SFX normalization smoke check (only when ffmpeg is present)
+        if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+            # Synthesize a 0.3s quiet WAV tone (<0.8s -> peak-6dbfs) and 1.2s WAV tone (>=0.8s -> lufs-18)
+            def _make_wav(duration_s: float, amplitude: float = 0.05) -> bytes:
+                sr = 44100
+                n = int(sr * duration_s)
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(sr)
+                    frames = bytearray()
+                    for i in range(n):
+                        val = int(32767 * amplitude * math.sin(2 * math.pi * 440.0 * i / sr))
+                        frames.extend(val.to_bytes(2, "little", signed=True))
+                    wf.writeframes(bytes(frames))
+                return buf.getvalue()
+
+            _, short_mode = normalize_sfx_bytes(_make_wav(0.3), "wav")
+            assert short_mode == "peak-6dbfs", short_mode
+            _, long_mode = normalize_sfx_bytes(_make_wav(1.2), "wav")
+            assert long_mode == "lufs-18", long_mode
+
+        # 14. Voice Design & save_designed_voice official bounds (zero network calls)
+        recorded.clear()
+        for bad_desc in ("too short", "x" * 1001):
+            try:
+                design_voice(env_file, base_url, bad_desc, design_dir, transport=fake_transport, sleep_fn=no_sleep)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected design_voice description bound error for len={len(bad_desc)}")
+        for bad_text in ("short text", "y" * 1001):
+            try:
+                design_voice(
+                    env_file, base_url, "Warm, articulate educator with studio clarity.",
+                    design_dir, preview_text=bad_text, transport=fake_transport, sleep_fn=no_sleep,
+                )
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected design_voice text bound error for len={len(bad_text)}")
+        for bad_save_desc in ("too short", "z" * 1001):
+            try:
+                save_designed_voice(
+                    env_file, base_url, "gen-1", "Host", description=bad_save_desc,
+                    transport=fake_transport, sleep_fn=no_sleep,
+                )
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected save_designed_voice bound error for len={len(bad_save_desc)}")
+        assert len(recorded) == 0, f"bounds checks must not call network: {recorded}"
+
+        # 15. audio_effects send_level > 0 stereo guard on mono format
+        try:
+            _request_payload(
+                {
+                    "modelId": "eleven_v4",
+                    "outputFormat": "pcm_16000",
+                    "settings": {"stability": 0.40},
+                    "normalization": "auto",
+                    "audioEffects": {"send_level": 0.3},
+                },
+                "Hello send_level.",
+                None,
+            )
+        except ValueError as exc:
+            assert "stereo" in str(exc) and "pcm_16000" in str(exc)
+        else:
+            raise AssertionError("expected ValueError for send_level > 0 on pcm_16000")
+
+        # 16. CLI --scan-leaks exit codes & --api-base http:// rejection via main()
+        cli_out, cli_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(cli_out), contextlib.redirect_stderr(cli_err):
+            rc_leak = main([str(ws_plan), "--env-file", str(env_file), "--scan-leaks"])
+        assert rc_leak == 1 and secret_key not in cli_err.getvalue() and "notes.txt" in cli_err.getvalue()
+        (lesson_spine / "notes.txt").unlink()
+        (ws_lessons / "demo.html").unlink()
+        cli_out, cli_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(cli_out), contextlib.redirect_stderr(cli_err):
+            rc_clean = main([str(ws_plan), "--env-file", str(env_file), "--scan-leaks"])
+        assert rc_clean == 0 and "zero API key leaks" in cli_out.getvalue(), cli_out.getvalue()
+
+        cli_out, cli_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(cli_out), contextlib.redirect_stderr(cli_err):
+            rc_scan_dir = main(["--env-file", str(env_file), "--scan-leaks", "--scan-dir", str(ws_videos)])
+        assert rc_scan_dir == 0, (rc_scan_dir, cli_out.getvalue(), cli_err.getvalue())
+
+        cli_out, cli_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(cli_out), contextlib.redirect_stderr(cli_err):
+            rc_http = main(["--env-file", str(env_file), "--api-base", "http://evil.example", "--list-voices"])
+        assert rc_http == 2 and "https://" in cli_err.getvalue() and secret_key not in cli_err.getvalue()
+
+
+def _print_voices_table(voices: list[dict], shared: bool = False, key: str = "") -> None:
     if not voices:
         print("No matching voices found.")
         return
@@ -1944,10 +2914,11 @@ def _print_voices_table(voices: list[dict], shared: bool = False) -> None:
         if shared:
             meta = ", ".join(x for x in (v["category"], v["use_case"], v["descriptive"], v["accent"], v["gender"], v["age"]) if x)
             extra = f" | preview_file={v['preview_file']}" if v.get("preview_file") else ""
-            print(f"{v['voice_id']} | owner={v['public_owner_id']} | {v['name']} | {meta} | preview={v['preview_url']}{extra}")
+            line = f"{v['voice_id']} | owner={v['public_owner_id']} | {v['name']} | {meta} | preview={v['preview_url']}{extra}"
         else:
             labels = ", ".join(f"{k}={val}" for k, val in sorted((v.get("labels") or {}).items()))
-            print(f"{v['voice_id']} | {v['name']} | {v['category']} | {labels} | preview={v['preview_url']}")
+            line = f"{v['voice_id']} | {v['name']} | {v['category']} | {labels} | preview={v['preview_url']}"
+        print(_redact_secret(line, key))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1974,8 +2945,30 @@ def main(argv: list[str] | None = None) -> int:
         print("FAIL: --env-file is required unless --self-test or --sync-cues is used", file=sys.stderr)
         return 2
     env_path = Path(args.env_file)
+    active_key = ""
+
+    def _safe_out(text: str, *, err: bool = False) -> None:
+        stream = sys.stderr if err else sys.stdout
+        print(_redact_secret(text, active_key), file=stream)
 
     try:
+        plan_dir_hint = Path(args.plan).resolve().parent if args.plan else None
+        active_key = read_env_key(env_path, plan_dir_hint)
+
+        if args.scan_leaks:
+            hits, root_count = scan_leaks(
+                env_path,
+                plan_path=Path(args.plan) if args.plan else None,
+                scan_dirs=[Path(d) for d in args.scan_dir],
+            )
+            if hits:
+                _safe_out(f"FAIL: API key leak found in: {', '.join(hits)}", err=True)
+                return 1
+            _safe_out(f"OK: zero API key leaks found across {root_count} root(s).")
+            return 0
+
+        _validate_api_base(args.api_base)
+
         if args.list_voices:
             voices = list_voices(
                 env_path, args.api_base,
@@ -1984,7 +2977,7 @@ def main(argv: list[str] | None = None) -> int:
                 search=args.search,
                 include_legacy=args.include_legacy,
             )
-            _print_voices_table(voices, shared=False)
+            _print_voices_table(voices, shared=False, key=active_key)
             return 0
 
         if args.search_voices:
@@ -2002,11 +2995,11 @@ def main(argv: list[str] | None = None) -> int:
                 featured=args.featured,
                 download_previews=Path(args.download_previews) if args.download_previews else None,
             )
-            _print_voices_table(voices, shared=True)
+            _print_voices_table(voices, shared=True, key=active_key)
             return 0
 
         if args.add_voice:
-            print(add_shared_voice(env_path, args.api_base, args.add_voice[0], args.add_voice[1], args.name or ""))
+            _safe_out(add_shared_voice(env_path, args.api_base, args.add_voice[0], args.add_voice[1], args.name or ""))
             return 0
 
         if args.design_voice is not None:
@@ -2018,11 +3011,14 @@ def main(argv: list[str] | None = None) -> int:
                 output_format=args.output_format,
             )
             for item in previews:
-                print(f"preview-{item['index']}: generated_voice_id={item['generated_voice_id']} | {item['duration_ms']} ms -> {item['path']}")
+                _safe_out(
+                    f"preview-{item['index']}: generated_voice_id={item['generated_voice_id']} | "
+                    f"{item['duration_ms']} ms -> {item['path']}"
+                )
             return 0
 
         if args.save_designed_voice:
-            print(save_designed_voice(
+            _safe_out(save_designed_voice(
                 env_path, args.api_base, args.save_designed_voice, args.name or "", args.description
             ))
             return 0
@@ -2035,16 +3031,16 @@ def main(argv: list[str] | None = None) -> int:
                 ("background_noises", "background_noise_id"),
             ):
                 items = catalog.get(section) or []
-                print(f"[{section}]")
+                _safe_out(f"[{section}]")
                 for item in items:
                     if isinstance(item, dict):
                         eid = item.get(id_key) or item.get("id") or ""
                         name = item.get("name") or ""
-                        print(f"  {eid} | {name}")
+                        _safe_out(f"  {eid} | {name}")
             return 0
 
         if args.sfx_prompt is not None:
-            print(generate_sfx_prompt(
+            _safe_out(generate_sfx_prompt(
                 env_path,
                 args.api_base,
                 args.sfx_prompt,
@@ -2059,19 +3055,19 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.generate_sfx:
             if not args.plan:
-                print("FAIL: plan.json is required with --generate-sfx", file=sys.stderr)
+                _safe_out("FAIL: plan.json is required with --generate-sfx", err=True)
                 return 2
             sfx_items = generate_plan_sfx(
                 Path(args.plan), env_path, args.api_base,
                 force=args.force, output_format=args.output_format, model_id=args.sfx_model,
             )
             for item in sfx_items:
-                print(item)
-            print(f"Processed {len(sfx_items)} sound asset(s). Copy sfx/ into video/public/sfx/ before render.")
+                _safe_out(item)
+            _safe_out(f"Processed {len(sfx_items)} sound asset(s). Copy sfx/ into video/public/sfx/ before render.")
             return 0
 
         if args.sample_text is not None:
-            print(generate_sample(
+            _safe_out(generate_sample(
                 Path(args.plan) if args.plan else None,
                 env_path,
                 args.sample_text,
@@ -2086,22 +3082,22 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if not args.plan:
-            print("FAIL: plan.json is required for narration generation", file=sys.stderr)
+            _safe_out("FAIL: plan.json is required for narration generation", err=True)
             return 2
 
         summary = generate(
             Path(args.plan), env_path, args.line, args.voice_id, args.api_base, args.force
         )
     except ValueError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        _safe_out(f"FAIL: {exc}", err=True)
         return 2
-    except RuntimeError as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+    except (RuntimeError, OSError, http.client.HTTPException) as exc:
+        _safe_out(f"FAIL: {exc}", err=True)
         return 1
 
     for item in summary:
-        print(item)
-    print(f"Processed {len(summary)} line(s). Run check_plan.py --stage lock --write-captions next.")
+        _safe_out(item)
+    _safe_out(f"Processed {len(summary)} line(s). Run check_plan.py --stage lock --write-captions next.")
     return 0
 
 

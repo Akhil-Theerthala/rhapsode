@@ -2,24 +2,26 @@
 
 Read this reference in Stages 1 and 2. It turns a **verified spine** into a YouTube-grade screenplay written in **presenter voice**.
 
-## Effort and source coverage
+## Effort, `entry_profile`, and source coverage
 
-Effort (`low`, `medium` default, `high`, `ultra`) sets content scope, depth, and learner floor only. **There is no video length limit**, scene quota, or production tier. Accept `med` as `medium`. Every effort covers all core insights across supplied resources with **zero silent Pareto cuts**.
+Effort (`low`, `medium` default, `high`, `ultra`) sets content scope and depth; `entry_profile` (`novice`, `course_baseline`, `advanced`) sets the learner's starting floor independently. **There is no video length limit**, scene quota, or production tier. Accept `med` as `medium`. Every effort covers all core insights across supplied resources with **zero silent Pareto cuts**.
+
+- **Resolving `entry_profile`:** If `spine.json` or the user declares `entry_profile`, honor it directly (e.g., `medium + novice` adds concrete bridging analogies and the Novice-Viewer Check; `high + advanced` moves straight into formal derivations without novice scaffolding). When undeclared, `ultra` defaults to `novice` (literacy + everyday arithmetic only) while `low`/`medium`/`high` default to `course_baseline`.
 
 | Control | `low` (Exam checkpoint) | `medium` (Understanding pass) | `high` (Mastery pass) | `ultra` (Zero-background to mastery) |
 |---|---|---|---|---|
-| **Learner floor** | Course baseline | Course baseline | Domain prerequisites | **Literacy + everyday arithmetic only** |
-| **Scope** | Every core insight across supplied resources + prerequisite closure. | Core insights + commonly missed distinctions, connecting steps, and a fresh application per misconception. | Full capability + prerequisite ramp, derivations/symbolic traces, implementation, diagnosis, and edge failures. | **Full `high` mastery ceiling**, climbed from zero assumed domain background. |
-| **Delivery & analogies** | Concise presenter pass: concrete anchor, vivid intuition, crisp takeaway. | Mechanism, contrasts, missed steps, and natural checks on misconceptions. | Deeper stress tests, multiple contrasts, derivations, and diagnostic transfers. | **Concrete everyday analogy (`analogy`) before every domain term/symbol**, plus explicit breaking point (`boundary`) and mandatory Stage 3.5 **Novice-Viewer Script Check**. |
+| **Default `entry_profile`** | `course_baseline` | `course_baseline` | `course_baseline` / `advanced` | **`novice`** *(unless overridden by `spine.json`)* |
+| **Scope** | Every core insight across supplied resources + prerequisite closure. | Core insights + commonly missed distinctions, connecting steps, and a fresh application per misconception. | Full capability + prerequisite ramp, derivations/symbolic traces, implementation, diagnosis, and edge failures. | **Full `high` mastery ceiling**, climbed from the resolved entry floor (`novice` default). |
+| **Delivery & analogies** | Concise presenter pass: concrete anchor, vivid intuition, crisp takeaway. | Mechanism, contrasts, missed steps, and natural checks on misconceptions. | Deeper stress tests, multiple contrasts, derivations, and diagnostic transfers. | Under `novice`: **concrete everyday analogy (`analogy`) before every domain term/symbol**, explicit breaking point (`boundary`), and mandatory Stage 3.5 **Novice-Viewer Script Check**. |
 
-Rhapsode depth is a separate per-concept setting. Separating `ultra` from `high` respects the Expertise Reversal Effect (Kalyuga et al., 2003): novices need concrete bridging analogies before formal notation, whereas advanced learners at `high` move directly into formal derivations.
+Rhapsode depth is a separate per-concept setting. Keeping `entry_profile` independent of effort respects the Expertise Reversal Effect (Kalyuga et al., 2003): novices need concrete bridging analogies before formal notation, whereas advanced learners move directly into formal derivations.
 
 ### Build or link the verified spine
 
-- **Tier A / B (preferred):** Point `plan.json.spinePath` to `../spine/spine.json` (`.lesson/<slug>/spine/spine.json`). `check_plan.py` verifies `claim:<id>`, `ledger:<id>`, and `source:<id>` directly against `spine.json` and `exports.json`.
+- **Tier A / B (preferred):** Point `plan.json.spinePath` to `../spine/spine.json` (`.lesson/<slug>/spine/spine.json`) and pin `spineRef` with `check_plan.py --sync-hashes`. `check_plan.py` verifies `claim:<id>`, `ledger:<id>`, `source:<id>`, top-level registries, `continuity[].symbols`, and `exports.json` (`passed: true`) directly against `spine.json`.
 - **Tier C (standalone):** Inventory and SHA-256 hash every supplied resource in `record.md`, set `spinePath: null`, and register every core insight in `plan.json.insights` (`core` or `deferred` with reason).
 - Tag every factual line with `claim:<id>`, `ledger:<id>`, or `source:<id>`; tag non-claim lines with `narrative`, `analogy`, or `boundary`.
-- At `effort == "ultra"`, complete the **Zero-Background Analogy Ladder** in `record.md` (concept/symbol -> everyday anchor -> first line -> breaking point `boundary` line) so no symbol appears before its concrete intuition.
+- Whenever `entry_profile == "novice"` (including `ultra` default), complete the **Zero-Background Analogy Ladder** in `record.md` (concept/symbol -> everyday anchor -> first line -> breaking point `boundary` line) so no symbol appears before its concrete intuition.
 
 ## Story architecture and retention
 
@@ -95,14 +97,14 @@ Write `script.md` as scene sections (`## <scene-id>: <title>`) with a six-column
 
 ## Spoken syntax and technical forms
 
-Validate spoken prose with `check_plan.py` (which delegates to `clear-guide-writing/scripts/lint_style.py --register spoken` when installed and uses built-in zero-FP spoken checks standalone):
+Validate spoken prose with `check_plan.py` (which delegates to `clear-guide-writing/scripts/lint_style.py --register spoken --pedantic --no-directives` from trusted skill roots and uses built-in zero-FP spoken checks standalone):
 
 ```bash
-python3 "$MIMESIS/scripts/check_plan.py" --script-prose script.md
+python3 "<mimesis-dir>/scripts/check_plan.py" --script-prose script.md
 ```
 
-- **Welcome in `spoken` register:** contractions, conversational `This`/`That`/`It`, em dashes (`—`) and ellipses (`...`) for micro-pauses, short punch fragments, callbacks, and legitimate technical terms (`CPU utilization`, `leading underscore`, `loss landscape`, `high leverage`).
-- **Hard-blocked:** semicolons, slash tokens (`foo/bar` breaks TTS), raw SSML, `[audio tags]` in display `text`, and Tier-1 editorial slop (`delve*`, `tapestry`, `testament`, verb `utiliz*`, `vibrant`, `boast*`, `seamlessly`, `furthermore`, `moreover`, `additionally`, `in conclusion`, `to summarize`, meta-throats). Watch soft warnings for >30-word sentences, >35% dead-air ratio, or monotonous `Delivery` runs.
+- **Welcome in `spoken` register:** contractions, conversational `This`/`That`/`It`, em dashes (`—`) and ellipses (`...`) for micro-pauses, short punch fragments, callbacks, math intervals/indices/ML tokens (`[0, 1]`, `array[i]`, `[CLS]`, `[MASK]`), and legitimate technical terms (`CPU utilization`, `leading underscore`, `loss landscape`, `high leverage`).
+- **Hard-blocked:** semicolons, slash tokens (`foo/bar` or `foo / bar` break TTS; URLs and inline `$...$` LaTeX are masked), raw SSML, expressive `[audio tags]` in display `text`, and Tier-1 editorial slop (`delve*`, `tapestry`, `testament`, verb `utiliz*`, `vibrant`, `boast*`, `seamlessly`, `furthermore`, `moreover`, `additionally`, `in conclusion`, `to summarize`, meta-throats). Watch soft warnings for >30-word sentences, Tier-2 excess style advisories, >35% dead-air ratio, or monotonous `Delivery` runs.
 
 | Element | Spoken treatment |
 |---|---|

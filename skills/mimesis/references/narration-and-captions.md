@@ -4,39 +4,39 @@ Load this reference in Stage 4 when locking **presenter voice**, **spoken beat**
 
 ## Installed ElevenLabs skills and secret boundary
 
-Consult the installed ElevenLabs skills when you need deep provider details, then execute every lesson API call through `scripts/narrate.py` (`$MIMESIS` names the installed Mimesis skill folder):
+Consult the installed ElevenLabs skills when you need deep provider details, then execute every lesson API call through `<mimesis-dir>/scripts/narrate.py`:
 
 - **`text-to-speech` skill**: `eleven_v4` model reference, `voice_settings`, `language_code`, zero-cost `audio_effects` (`EffectsSpecInput`), CLI onboarding (`npx -y @elevenlabs/cli@latest onboard init`), and free-plan pre-made voice fallback (`George`, `Sarah`, `Daniel`).
 - **`sound-effects` skill**: `eleven_text_to_sound_v3` prompt craft, `duration_seconds` (`0.5–30 s`), `prompt_influence` (`0–1`), and looping textures (`POST /v1/sound-generation`).
-- **Secret boundary**: Narration defaults to `off` (silent explainer with **burned** floating subtitles and SRT). Enable ElevenLabs only when the user asks and names an `.env` file outside the run folder and `video/public/`. Execute all TTS, catalog, and SFX calls via `scripts/narrate.py` (never read `.env` directly or run manual `curl`); `narrate.py` redacts key literals from errors and scans run + `videos/` text files for leaks.
+- **Secret boundary**: Narration defaults to `off` (silent explainer with **burned** floating subtitles and SRT). Enable ElevenLabs only when the user asks and names an `.env` file outside the run folder and `video/public/`. Execute all TTS, catalog, SFX, and leak-scan calls via `<mimesis-dir>/scripts/narrate.py` (never read `.env` directly or run manual `curl`); `narrate.py` redacts key literals from errors/stdout and scans `.lesson/<slug>/`, `lessons/`, and `videos/` via `--scan-leaks`.
 
 ## Voice first, never guess
 
 Every **presenter voice** choice starts with live discovery and user audition. Discover, design, or audition every voice via `narrate.py` (avoid Legacy Default voices; check commercial rights first; disclose synthetic narration in credits or description).
 
 1. **User-supplied voice ID or saved series profile:** Jump straight to auditioning on script lines.
-2. **List saved account voices** (filters out `is_legacy` automatically):
+2. **List saved account voices** (filters out `is_legacy` and paginates automatically):
    ```bash
-   python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env --list-voices
+   python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --list-voices
    ```
    On a **free plan**, Voice Library voices return HTTP `402` (`paid_plan_required`); pick a pre-made voice from `--list-voices` (e.g., George `JBFqnCBsd6RMkjVDRZzb`, Sarah `EXAVITQu4vr4xnSDxMaL`, Daniel `onwK4e9ZLuTAKqWW03F9`).
 3. **Search curated Voice Library voices** with free `preview_url` MP3s (zero TTS credits):
    ```bash
-   python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env --search-voices \
+   python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --search-voices \
      --use-case conversational --category professional --featured \
      --download-previews voice-previews/
    ```
    Best filters for warm, empathetic educators: `--use-case` (`conversational`, `informative_educational`, `narrative_story`), `--category` (`professional`, `high_quality`), `--descriptive` (`warm`, `friendly`, `engaging`, `expressive`, `calm`), sorted by `usage_character_count_1y`. Save a pick with `--add-voice PUBLIC_OWNER_ID VOICE_ID --name "Series Host"`.
-4. **Design an original presenter voice (`eleven_ttv_v4`)** when library voices fall short (`guidance_scale` in `[2.5, 7.5]`; omit `loudness` and describe projection inside the prompt):
+4. **Design an original presenter voice (`eleven_ttv_v4`)** when library voices fall short (`guidance_scale` in `[2.5, 7.5]`, `20–1000` char description; omit `loudness` and describe projection inside the prompt):
    ```bash
-   python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env \
+   python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
      --design-voice "A warm, charismatic, articulate educator in their early 30s with natural conversational rhythm, crisp vocal clarity, a subtle smile in the voice, expressive pitch range, and intimate close-mic podcast studio warmth — enthusiastic without sounding like an ad announcer." \
      --design-out design-previews/
    ```
    Save the chosen preview with `--save-designed-voice GENERATED_VOICE_ID --name "Series Host"`.
 5. **Audition before full generation:** Test 2–3 candidates on **two to three expressive script sentences** (technical terms + tonal pivot) using standalone `--sample-text`:
    ```bash
-   python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env --voice-id VOICE_ID \
+   python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --voice-id VOICE_ID \
      --sample-text "[warmly] Imagine sixteen sorted cards face down — one flip in the middle throws away half the table. [curious] How many flips to reach one?" \
      --sample-out audition-1.mp3
    ```
@@ -51,12 +51,14 @@ Every **presenter voice** choice starts with live discovery and user audition. D
 | `eleven_v3` | Alternate expressive model if requested. | `stability` in `{0.0, 0.5, 1.0}` (Creative/Natural/Robust). Uses `previous_text`/`next_text` (no `previous_request_ids`). |
 
 - **Inline Audio Tags & phrasing (`ttsText` only):** Keep display `text` pristine. Use at most one tag per tonal shift (`[warmly]`, `[curious]`, `[thoughtful]`, `[whispers]`, `[excited]`, `[chuckles]`, `[pause]`); emotion carries forward in `eleven_v4` until reset (`[grounded]`/`[warmly]`). Use `—` for pivots and `...` for suspension; expand symbols, powers, and units into words in `ttsText`, avoid slash tokens (`a/b`), set `narration.languageCode` (ISO 639-1, e.g., `"en"`, `"es"`) when enforcing pronunciation/normalization, and pin recurring terms in a Pronunciation Dictionary.
-- **Zero-cost `narration.audioEffects`:** Discover valid catalog IDs first via `python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env --list-audio-effects` (`GET /v1/audio-effects/catalog`; unknown IDs return HTTP 404). Stereo reverb (`environment_id`) and non-zero `pan` require `mp3_*`, `wav_*`, or `opus_*` (rejected on `pcm_*`/`ulaw_*`/`alaw_*`).
-- **Stitching & 25-minute `requestId` freshness:** `narrate.py` (`stitching: "auto"`) stores `requestId` and UTC `generatedAt` on every line, passes up to 3 fresh IDs (`<= 25 min` old, inside ElevenLabs' ~30-min TTL) via `previous_request_ids`/`next_request_ids`, falls back cleanly to `previous_text`/`next_text` when saved IDs expire, and resets at chapter boundaries or `scene.reset: true`. Keep linked-beat gaps tight (`leadInMs: 80–250 ms`, `holdAfterMs: 120–350 ms`); reserve `1200–3500 ms` holds for visual reveals or prediction beats.
+- **Zero-cost `narration.audioEffects` (strict snake_case keys):** Discover valid catalog IDs first via `python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --list-audio-effects` (`GET /v1/audio-effects/catalog`). Allowed keys validated by `check_plan.py`: `filter_preset_id`, `environment_id`, `background_noise_id`, `distance` (`0–1`), `send_level` (`0–1`), `pan` (`-1..1`). Stereo reverb (`environment_id`, `send_level > 0`, non-zero `pan`) requires `mp3_*`, `wav_*`, or `opus_*`.
+- **Stitching & 25-minute `requestId` freshness:** `narrate.py` (`stitching: "auto"`) stores `requestId` and UTC `generatedAt` on every line, passes up to 3 fresh IDs (`<= 25 min` old, inside ElevenLabs' ~30-min TTL) via `previous_request_ids`/`next_request_ids`, falls back cleanly to `previous_text`/`next_text` when saved IDs expire, and resets at chapter boundaries or `scene.reset: true`. Keep linked-beat gaps tight (`leadInMs: 80–250 ms`, `holdAfterMs: 120–350 ms`, respecting the transition overlap invariant); reserve `1200–3500 ms` holds for visual reveals or prediction beats.
+
+Set `plan.json.captions` before Stage 4 lock (matching `presentation.captionsMode`), then run:
 
 ```bash
-python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env
-python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage lock --write-captions
+python3 "<mimesis-dir>/scripts/narrate.py" plan.json --env-file /path/to/.env
+python3 "<mimesis-dir>/scripts/check_plan.py" plan.json --stage lock --write-captions --write-timeline timeline.json
 ```
 
 ## Sound design and micro-SFX (`POST /v1/sound-generation`)
@@ -82,39 +84,45 @@ In Remotion (`@remotion/media` `<Audio>`), `volume` is a linear amplitude multip
 | `chime` | `1.2` | `0.75` | `false` | `settle` | `"Warm soft wooden marimba harmonic chime, gentle confirmation, clean decay"` |
 | `breath` | `1.5` | `0.65` | `false` | `cue` | `"Subtle warm low felt swell, soft chapter transition breath, cinematic minimal"` |
 
-> **Seamless loop note:** `narrate.py` posts to `POST /v1/sound-generation` with `eleven_text_to_sound_v3` by default and supports per-asset `modelId` override on `roomTone`/`kit[]`. If a v3 `loop: true` asset has an audible seam (and since `eleven_text_to_sound_v2` retires 2027-03-01), crossfade a 12 s clip cleanly in FFmpeg (`acrossfade=d=1.0:c1=tri:c2=tri`).
+> **Calibration & seamless loops:** `narrate.py --generate-sfx` hashes each asset's config in `sfx/.sfx-manifest.json` (regenerating when prompts/durations change) and calibrates generated SFX/room-tone files to `-18 LUFS` / `-2 dBTP` via FFmpeg when available so relative `volumeDb` math stays accurate. If a v3 `loop: true` clip has an audible seam, crossfade a 12 s clip in FFmpeg (`acrossfade=d=1.0:c1=tri:c2=tri`).
+
+```json
+"soundDesign": {
+  "mode": "minimal",
+  "roomTone": { "prompt": "Subtle warm quiet studio room tone", "file": "sfx/room-tone.mp3", "volumeDb": -22, "loop": true, "durationSeconds": 10.0, "promptInfluence": 0.6 },
+  "kit": [
+    { "id": "swish", "prompt": "Soft airy paper swish transition", "file": "sfx/swish.mp3", "volumeDb": -18, "timing": "anticipation", "durationSeconds": 0.6, "promptInfluence": 0.75, "loop": false },
+    { "id": "tap", "prompt": "Soft muted wooden tap, dry close mic", "file": "sfx/tap.mp3", "volumeDb": -16, "timing": "cue", "durationSeconds": 0.5, "promptInfluence": 0.8, "loop": false }
+  ]
+},
+"captions": { "mode": "sidecar", "json": "captions.json", "srt": "captions.srt" }
+```
 
 ```bash
-python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --generate-sfx
-python3 "$MIMESIS/scripts/narrate.py" --env-file /path/to/.env \
+python3 "<mimesis-dir>/scripts/narrate.py" plan.json --env-file /path/to/.env --generate-sfx
+python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
   --sfx-prompt "Soft muted wooden tap, dry close mic" --sfx-out tap.mp3 --sfx-duration 0.5
 ```
 
 ## Captions policy (`sidecar` vs `burned`)
 
-`check_plan.py --stage lock --write-captions` writes `@remotion/captions`-compatible `captions.json` (`lineId`, `text`, `startMs`, `endMs`, `timestampMs`, `confidence`) and `videos/<slug>.srt`.
+`check_plan.py --stage lock --write-captions` derives exact chunk spans from ElevenLabs `alignment.json` when locked (falling back to word-count proportion only in `estimated` mode) and writes `@remotion/captions`-compatible `plan.captions.json` and `plan.captions.srt` inside `.lesson/<slug>/video/`. `qa_video.py --sync-assets` copies `plan.captions.srt` to `videos/<slug>.srt`.
 
-- **Narrated default (`presentation.captionsMode: "sidecar"`):** Keep rendered pixels a **clean frame**—ship verified `videos/<slug>.srt` and `captions.json` as sidecar tracks unless the user explicitly opts into burned captions.
-- **Silent default (`presentation.captionsMode: "burned"`):** Burn clean floating subtitles in the bottom safe area (zero letterbox tray, zero status badge) plus the matching SRT sidecar.
+- **Narrated default (`presentation.captionsMode: "sidecar"`):** Keep rendered pixels a **clean frame** (`timeline.captionMode: "sidecar"`)—ship verified `videos/<slug>.srt` and `captions.json` as sidecar tracks unless the user explicitly opts into burned captions. Fast energetic hooks (`> 240 WPM`) that match locked spoken pace warn rather than deadlocking Stage 4.
+- **Silent default (`presentation.captionsMode: "burned"`):** Burn clean floating subtitles (`timeline.captionMode: "burned_in"`) in the bottom safe area (zero letterbox tray, zero status badge) plus the matching SRT sidecar.
 
-## Edits, Remotion copy, and two-pass linear loudness QA
+## Edits, asset sync, and two-pass linear loudness QA
 
 - **Wording edit:** Update `plan.json`, regenerate changed lines with `--line S02-L03`, then rerun `--stage lock --write-captions`.
 - **Timing/hold edit:** Leave audio untouched; rerun `--stage plan` and `--stage lock --write-captions`.
 - **Cue-word edit:** Run `narrate.py plan.json --sync-cues` (zero API calls), then `--stage lock --write-captions`.
 - **Voice/model/settings/language change:** Warn the user with line and character counts before `--force`.
-- **Remotion copy:** Copy `narration/` to `video/public/narration/` and `sfx/` to `video/public/sfx/` before preview or render, and re-copy after any regeneration.
-- **Audio QA (ITU-R BS.1770-4 / EBU R 128 / AES TD1008 / YouTube):** Measure with `ffmpeg -hide_banner -i videos/<slug>.mp4 -af ebur128=peak=true -f null -` and scan gaps with `silencedetect=noise=-45dB:d=0.4`. Target **`-16` to `-14 LUFS`**, **`<= -1.0 dBTP`**, **`LRA 4–8 LU` (max `<= 10 LU`)**. When normalization is needed, always use **two-pass linear `loudnorm`** (never one-pass dynamic mode, which pumps room tone and crushes soft/loud contrast; add `dual_mono=true` for mono stems):
+- **Remotion & SRT sync:** Run `python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video` before preview/render and after any regeneration (copies `narration/` and `sfx/` into `video/public/` and `captions.srt` to `videos/<slug>.srt`).
+- **Two-pass linear audio mastering (`qa_video.py --master-audio`):** Target **`-16` to `-14 LUFS`**, **`<= -1.0 dBTP`**, **`LRA 4–8 LU` (max `<= 10 LU`)**. Always run two-pass linear `loudnorm` and verify `normalization_type == "linear"` (never one-pass dynamic mode, which pumps room tone):
 
 ```bash
-# Pass 1: measure full program stats
-ffmpeg -hide_banner -i raw.mp4 \
-  -af "loudnorm=I=-16:TP=-1.0:LRA=7:print_format=json" -f null -
-
-# Pass 2: apply constant linear gain using Pass 1 JSON values
-ffmpeg -hide_banner -i raw.mp4 -c:v copy \
-  -af "loudnorm=I=-16:TP=-1.0:LRA=7:measured_I=<I>:measured_TP=<TP>:measured_LRA=<LRA>:measured_thresh=<THRESH>:offset=<OFFSET>:linear=true" \
-  -ar 48000 -c:a aac -b:a 192k videos/<slug>.mp4
+python3 "<mimesis-dir>/scripts/qa_video.py" --master-audio videos/<slug>.raw.mp4 videos/<slug>.mp4 \
+  --target-lufs -16 --target-tp -1.5 --target-lra 7
 ```
 
 Hand voice taste, pronunciation listening, and full watch to the user (`PROVISIONAL` until signed off).

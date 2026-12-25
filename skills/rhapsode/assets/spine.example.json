@@ -4,8 +4,14 @@
   "title": "Why binary search halves the work",
   "depth": "medium",
   "entryState": [
-    { "id": "E01", "label": "Comparing numbers with <, =, and >" },
-    { "id": "E02", "label": "Zero-based indexing of an ordered list" }
+    {
+      "id": "E01",
+      "label": "Comparing numbers with <, =, and >"
+    },
+    {
+      "id": "E02",
+      "label": "Zero-based indexing of an ordered list"
+    }
   ],
   "sources": [
     {
@@ -23,46 +29,82 @@
       "name": "Linear scan",
       "status": "prereq",
       "sourceStatus": "explicit",
+      "groundingPattern": "DIRECT_GROUNDING",
       "summary": "Checking elements sequentially eliminates exactly one candidate per comparison.",
       "boundary": "Works on unsorted arrays, unlike binary search.",
-      "sourceRefs": ["SRC01"]
+      "sourceRefs": [
+        "SRC01"
+      ]
     },
     {
       "id": "K02",
       "name": "Sorted order elimination",
       "status": "core",
       "sourceStatus": "explicit",
+      "groundingPattern": "CONTRASTING_CASES",
       "summary": "Sorted order lets one middle comparison eliminate an entire half of the active window.",
       "boundary": "Fails silently if the array is not monotonically sorted.",
-      "sourceRefs": ["SRC01"]
+      "sourceRefs": [
+        "SRC01"
+      ]
     },
     {
       "id": "K03",
       "name": "Logarithmic halving bound",
       "status": "core",
       "sourceStatus": "explicit",
+      "groundingPattern": "WORKED_TO_FADED",
       "summary": "Repeatedly halving an active window of size n reaches a single element in ceil(log2(n)) halvings.",
       "boundary": "Applies to random-access sequences; linked lists lose O(log n) lookup time.",
-      "sourceRefs": ["SRC01"]
+      "sourceRefs": [
+        "SRC01"
+      ]
     },
     {
       "id": "K04",
       "name": "Integer overflow in midpoint arithmetic",
       "status": "deferred",
       "sourceStatus": "added",
+      "groundingPattern": null,
       "summary": "Computing lo + (hi - lo) // 2 avoids fixed-width signed integer overflow.",
       "boundary": "Relevant in fixed-width languages (C/Java), not unbounded Python ints.",
-      "sourceRefs": ["SRC01"],
+      "sourceRefs": [
+        "SRC01"
+      ],
       "deferReason": "Implementation safety detail deferred to high-depth mastery pass."
     }
   ],
   "edges": [
-    { "from": "E01", "to": "K01", "relation": "requires" },
-    { "from": "E02", "to": "K01", "relation": "requires" },
-    { "from": "K01", "to": "K02", "relation": "requires" },
-    { "from": "K01", "to": "K02", "relation": "contrasts_with" },
-    { "from": "K02", "to": "K03", "relation": "requires" },
-    { "from": "K02", "to": "K04", "relation": "requires" }
+    {
+      "from": "E01",
+      "to": "K01",
+      "relation": "requires"
+    },
+    {
+      "from": "E02",
+      "to": "K01",
+      "relation": "requires"
+    },
+    {
+      "from": "K01",
+      "to": "K02",
+      "relation": "requires"
+    },
+    {
+      "from": "K01",
+      "to": "K02",
+      "relation": "contrasts_with"
+    },
+    {
+      "from": "K02",
+      "to": "K03",
+      "relation": "requires"
+    },
+    {
+      "from": "K02",
+      "to": "K04",
+      "relation": "requires"
+    }
   ],
   "symbols": [
     {
@@ -113,8 +155,12 @@
       "predicate": "linear_eliminated_per_step == 1 and linear_worst(16) == 16",
       "exportKey": "C01",
       "counterexample": "If target is at index 0 (best case), linear scan finishes in 1 comparison rather than 16.",
-      "conceptIds": ["K01"],
-      "sourceRefs": ["SRC01"]
+      "conceptIds": [
+        "K01"
+      ],
+      "sourceRefs": [
+        "SRC01"
+      ]
     },
     {
       "id": "C02",
@@ -126,8 +172,12 @@
       "predicate": "halving_trace(16) == [16, 8, 4, 2, 1] and first_drop(16) == 8",
       "exportKey": "C02",
       "counterexample": "On an unsorted array, the left side can still hold values larger than the middle card, so eliminating it can discard the target.",
-      "conceptIds": ["K02"],
-      "sourceRefs": ["SRC01"]
+      "conceptIds": [
+        "K02"
+      ],
+      "sourceRefs": [
+        "SRC01"
+      ]
     },
     {
       "id": "C03",
@@ -139,8 +189,12 @@
       "predicate": "halvings(16) == 4 and halvings(16) < linear_worst(16)",
       "exportKey": "C03",
       "counterexample": "For n = 1, both linear scan and binary search require 1 comparison (no strict advantage).",
-      "conceptIds": ["K03"],
-      "sourceRefs": ["SRC01"]
+      "conceptIds": [
+        "K03"
+      ],
+      "sourceRefs": [
+        "SRC01"
+      ]
     }
   ],
   "model": {
@@ -148,16 +202,39 @@
     "scriptPath": null,
     "command": null,
     "exportsPath": "exports.example.json",
-    "exportsSha256": null
+    "exportsSha256": "fef2cb0ba687f332cae2d928a0df30617334995aa5d5ae97759b00384c4be94b"
   },
   "visualHandoff": {
+    "theme": "dark",
     "palette": {
-      "ground": "#11161D",
+      "canvas": "#11161D",
       "ink": "#F4F1EA",
-      "muted": "#8A94A3",
-      "accent": "#F59E0B"
+      "accent": "#F59E0B",
+      "accent2": "#8A94A3"
     },
-    "metaphor": "Row of sixteen face-down sorted cards narrowed by an active bracket",
-    "motif": "anchor-window"
+    "typography": {
+      "display": "Plus Jakarta Sans",
+      "body": "Inter",
+      "mono": "IBM Plex Mono"
+    },
+    "symbolRoles": {
+      "n": "ink",
+      "lo": "accent2",
+      "hi": "accent2",
+      "mid": "accent"
+    },
+    "metaphors": [
+      {
+        "id": "window",
+        "conceptIds": [
+          "K02",
+          "K03"
+        ],
+        "kind": "diagram",
+        "analogy": "Row of sixteen face-down sorted cards narrowed by an active bracket",
+        "visualToken": "anchor-window",
+        "preserveAcrossMedia": true
+      }
+    ]
   }
 }

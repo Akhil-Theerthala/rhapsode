@@ -11,7 +11,7 @@ Review the planning package while edits cost seconds instead of TTS credits or r
 ### Critics and blind-review inputs
 
 - **Technical & Craft Critic (all efforts):** Dispatch a fresh-context **blind review** (or user-named Parable advisor/council) given only the supplied sources (`spine.json` if linked), `record.md`, `script.md`, `plan.json`, and `timeline.json`—withholding earlier drafts and author rationale.
-- **Mandatory Novice-Viewer Script Check (`effort == "ultra"` only):** Dispatch a separate fresh-context reviewer given *only* the learner-facing screenplay (`Spoken line`, `Visual action`, `On-screen text` from `script.md`), briefed to read with **general literacy and everyday arithmetic only** (zero domain background). Every unexplained term, unintroduced symbol, skipped prerequisite, or analogy missing an explicit breaking point is a **`MUST_FIX`** finding. (If no fresh context is available, record the limit and mark delivery **`PROVISIONAL`**.)
+- **Mandatory Novice-Viewer Script Check (`entry_profile == "novice"`, including `ultra` default):** Dispatch a separate fresh-context reviewer given *only* the learner-facing screenplay (`Spoken line`, `Visual action`, `On-screen text` from `script.md`), briefed to read with **general literacy and everyday arithmetic only** (zero domain background). Every unexplained term, unintroduced symbol, skipped prerequisite, or analogy missing an explicit breaking point is a **`MUST_FIX`** finding. (If no fresh context is available, record the limit and mark delivery **`PROVISIONAL`**.)
 
 Ask for **evidence-first findings only (no rewrites, no rigid JSON)**. Each finding states: `[ID] [HARD_FAULT|MUST_FIX|POLISH] [CODE]`, dimension (`C1–C7` or `V1–V3`), one `target` ID (`S01-L02`, `CH01`, `I01`, `S02`), concrete `evidence`, learner consequence, and one proposed fix.
 
@@ -28,10 +28,10 @@ Ask for **evidence-first findings only (no rewrites, no rigid JSON)**. Each find
 
 1. Resolve every `HARD_FAULT` and `MUST_FIX` finding (or reject with written deterministic/source evidence in `record.md`).
 2. Edit the owning stage (Stage 1 narrative/coverage/analogies, Stage 2 wording/delivery, Stage 3 scenes/cues/continuity).
-3. Rerun `python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage plan --write-timeline timeline.json`.
+3. Rerun `python3 "<mimesis-dir>/scripts/check_plan.py" plan.json --stage plan --write-timeline timeline.json`.
 4. Run a second round only if round one changed claims, examples, chapters, or many lines. Stop after two rounds and escalate open disagreements to the user.
 
-**Critique gate is ready when:** zero open `HARD_FAULT` or `MUST_FIX` findings remain across both the technical critic and (for `ultra`) the Novice-Viewer Script Check, and `check_plan.py --stage plan` passes clean.
+**Critique gate is ready when:** zero open `HARD_FAULT` or `MUST_FIX` findings remain across both the technical critic and (when `entry_profile == "novice"`) the Novice-Viewer Script Check, and `check_plan.py --stage plan` passes clean.
 
 ---
 
@@ -47,29 +47,31 @@ Deterministic scripts and vision inspection verify structure, timing, loudness t
 
 | Gate | What must hold | Verification method |
 |---|---|---|
-| **1. Content, spine & presenter craft** | `spinePath` (or source hashes) matches; coverage matrix & `plan.insights` cover all core insights; promises pay off; simplifications state limits; Stage 3.5 critique log closed (including `ultra` Novice-Viewer Check); spoken script passes. | `check_plan.py --script-prose script.md`, coverage & promise audit, critique log check, fresh-reader retell. |
-| **2. Plan, audio & caption telemetry** | `check_plan.py --stage deliver` passes; narration hashes/alignments current; `narrate.py` key-leak scan has zero hits; `ffprobe` streams, fps, resolution, BT.709 color tags, and duration match `timeline.json`; `ebur128` hits `-16` to `-14 LUFS`, `<= -1.0 dBTP`, `LRA 4–8 LU` (max `<= 10 LU`); SFX `-14` to `-22 dB` under voice with continuous room tone and zero digital-silence pumping; `captions.json` matches delivered `videos/<slug>.srt`. | `check_plan.py --stage deliver --write-timeline timeline.json`, `narrate.py` leak scan, `ffprobe`, `ffmpeg` `ebur128` + `silencedetect`. |
-| **3. Clean frame visual audit & human sign-off** | Contact sheet (`sampleFrames`) + 3-frame boundary strips confirm `chrome: "none"`, truthful notation, `>= 28–32 px` type floor, `>= 2.5 px` / `>= 3.5 px` 4:2:0 strokes, `>= 7:1` luma contrast, EBU Title Safe (`96×54 px` + `140–160 px` bottom buffer), `>= 35%` breathing room, zero clipping/overlap; `captionsMode` pixel compliance verified; rights/attribution recorded; **human listening, pronunciation & watch sign-off recorded or explicitly marked `PROVISIONAL`**. | Contact sheet + boundary strips, player SRT/caption check, user sign-off. |
+| **1. Content, spine & presenter craft** | `spinePath`/`spineRef` (or source hashes) match; coverage matrix & `plan.insights` cover all core insights; promises pay off; simplifications state limits; Stage 3.5 critique log closed (including Novice-Viewer Check when `novice`); spoken script passes. | `check_plan.py --script-prose script.md`, coverage & promise audit, critique log check, fresh-reader retell. |
+| **2. Plan, audio & caption telemetry** | `check_plan.py --stage deliver` passes; narration hashes/alignments current; `narrate.py --scan-leaks` has zero hits; `qa_video.py --verify` confirms `ffprobe` streams, fps, resolution, BT.709 color tags, and duration match `timeline.json`; when narrated, `ebur128` hits `-16` to `-14 LUFS`, `<= -1.0 dBTP`, `LRA 4–8 LU` (max `<= 10 LU`), dialogue-stem silence check finds zero dropped lines (skipped in silent mode; never run raw `-45 dB` `silencedetect` on a room-tone-mixed master), and `captions.json` matches delivered `videos/<slug>.srt`. | `check_plan.py --stage deliver`, `narrate.py --scan-leaks`, `qa_video.py --sync-assets`, `qa_video.py --verify` (and `--master-audio` if loudness needs two-pass linear adjustment). |
+| **3. Clean frame visual audit & human sign-off** | Contact sheet (`sampleFrames` settled beats) + 3-frame transition `boundaryFrames` strips (`qa_video.py --contact-sheet`) confirm `chrome: "none"`, truthful notation, `>= 28–32 px` type floor, `>= 2.5 px` / `>= 3.5 px` 4:2:0 strokes, `>= 7:1` luma contrast, EBU Title Safe (`96×54 px` + `140–160 px` bottom buffer), `>= 35%` breathing room, zero clipping/overlap; `captionsMode` pixel compliance verified; rights/attribution recorded; **human listening, pronunciation & watch sign-off recorded or explicitly marked `PROVISIONAL`**. | `qa_video.py --contact-sheet`, player SRT/caption check, user sign-off. |
 
 ### Deterministic commands
 
 ```bash
-python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage deliver --write-timeline timeline.json
-ffprobe -v error -show_entries format=duration:stream=codec_name,codec_type,width,height,r_frame_rate,color_space -of json videos/<slug>.mp4
-ffmpeg -hide_banner -i videos/<slug>.mp4 -af ebur128=peak=true -f null -
-ffmpeg -hide_banner -i videos/<slug>.mp4 -af silencedetect=noise=-45dB:d=0.4 -f null -
+python3 "<mimesis-dir>/scripts/check_plan.py" plan.json --stage deliver --write-timeline timeline.json
+python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video
+python3 "<mimesis-dir>/scripts/qa_video.py" --contact-sheet plan.json --video videos/<slug>.mp4 --out-dir qa/final
+python3 "<mimesis-dir>/scripts/qa_video.py" --verify videos/<slug>.mp4 --plan plan.json --timeline timeline.json
+python3 "<mimesis-dir>/scripts/narrate.py" plan.json --env-file /path/to/.env --scan-leaks
 ```
 
-If loudness is off `-16` to `-14 LUFS` / `<= -1.0 dBTP`, normalize with **two-pass linear `loudnorm`** (see [Narration and captions](narration-and-captions.md))—never one-pass dynamic mode.
+- **Mode-aware `silencedetect`:** `qa_video.py --verify` skips silence checks cleanly in silent mode (`provider: "off"`). In narrated mode with `-36..-40 LUFS` room tone, pass `--dialogue-stem <wav_or_mp3>` to run `silencedetect` on the isolated voice stem (never on the room-tone-mixed master, where room tone masks missing clips or flags intended pauses).
+- **Two-pass linear mastering:** If `ebur128` is off `-16` to `-14 LUFS` / `<= -1.0 dBTP`, run `qa_video.py --master-audio` (see [Narration and captions](narration-and-captions.md))—which enforces `normalization_type == "linear"` and never allows dynamic pumping.
+- **Manifest pointer:** Update `.lesson/<slug>/manifest.json` under `modalities.video.{activeVersion,planPath,deliveredPath,captionsPath,parableDir}` on delivery.
 
 ### Clean frame visual audit (`HARD_FAULT` fail triggers in Gate 3)
 
-Fail Gate 3 immediately if any final rendered frame contains:
-- HUD or player chrome: progress bars, scrubbers, clocks, `CAPTIONS ON`/`CC` badges, `SCENE X/Y` or `CHAPTER X/Y` counters, chapter steppers, or persistent header/footer trays.
-- Dashboard clutter or Redundancy violations: boxes-inside-boxes cards, persistent reference panels, `Fig n`/web-card frames, multi-sentence procedure walls, or text walls duplicating narration.
-- Typography/4:2:0/hierarchy defects: smallest annotation `< 28–32 px`, thin `< 2 px` colored strokes, failing the Squint Test, or critical labels colliding with EBU Title Safe / bottom `140–160 px` caption zone.
-- Caption mode violations: burned captions when `presentation.captionsMode` is `sidecar`, or opaque letterbox trays when `burned`.
-- Technical visual defects: swapped notation labels, clipped/overlapping text, broken transition carriers, or `< 35%` open negative space.
+Audit every frame in `qa/final/contact-sheet.png` and `qa/final/boundaries.png` against the clean-frame guardrail in [Visuals and motion](visuals-and-motion.md). Fail Gate 3 immediately on any of:
+- Any HUD/player chrome, card-box clutter, or text wall duplicating narration.
+- Typography `< 28–32 px`, thin `< 2 px` colored strokes, failing the Squint Test, or critical labels colliding with EBU Title Safe / bottom `140–160 px` caption zone.
+- Caption mode mismatch: burned captions when `presentation.captionsMode` is `sidecar`, or opaque letterbox trays when `burned`.
+- Swapped notation labels, clipped/overlapping text, broken transition carriers, or `< 35%` open negative space.
 
 ### Human listening & watch sign-off
 

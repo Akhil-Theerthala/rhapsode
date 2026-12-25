@@ -55,6 +55,7 @@ EXPECTED_SELF_TEST_SCRIPTS = {
     ("rhapsode", "check_lesson.py"),
     ("mimesis", "check_plan.py"),
     ("mimesis", "narrate.py"),
+    ("mimesis", "qa_video.py"),
     ("clear-guide-writing", "lint_style.py"),
 }
 
@@ -764,7 +765,81 @@ def suite_golden() -> SuiteResult:
         if p_cl.returncode != 0:
             res.fail(f"check_lesson.py failed on valid golden HTML fixture:\n{p_cl.stdout}{p_cl.stderr}".strip())
 
-    res.note("verified spine.example.json -> plan.example.json + HTML data-register + check_lesson + lint_style")
+        # 5. Wave 1+2 regressions: --pre-export, manifest.example.json, enriched timeline,
+        #    Remotion starter kit, spoken --no-directives, and CWD peer-script RCE block
+        p_pre = _run_py(validate_spine, [str(spine_copy), "--pre-export"], cwd=tmp)
+        if p_pre.returncode != 0:
+            res.fail(f"validate_spine.py --pre-export failed:\n{p_pre.stdout}{p_pre.stderr}".strip())
+
+        manifest_example = SKILLS_ROOT / "rhapsode" / "assets" / "manifest.example.json"
+        if not manifest_example.is_file():
+            res.fail("missing skills/rhapsode/assets/manifest.example.json")
+        else:
+            mdata = json.loads(manifest_example.read_text(encoding="utf-8"))
+            mods = mdata.get("modalities") if isinstance(mdata, dict) else None
+            if not (isinstance(mods, dict) and isinstance(mods.get("html"), dict) and isinstance(mods.get("video"), dict)):
+                res.fail("manifest.example.json missing modalities.html or modalities.video")
+
+        tl_path = tmp / "timeline.json"
+        if tl_path.is_file():
+            tl_data = json.loads(tl_path.read_text(encoding="utf-8"))
+            lines = tl_data.get("lines", [])
+            if len(tl_data.get("sampleFrames", [])) < len(lines):
+                res.fail("timeline.json sampleFrames does not cover settled beats for all lines")
+            if not isinstance(tl_data.get("boundaryFrames"), list) or not tl_data["boundaryFrames"]:
+                res.fail("timeline.json missing boundaryFrames triplets")
+            if lines:
+                missing_line_keys = {"audioFile", "onScreen", "cueStartFrame", "settledFrame", "durationFrames"} - set(lines[0].keys())
+                if missing_line_keys:
+                    res.fail(f"timeline.json lines[0] missing keys: {sorted(missing_line_keys)}")
+            scenes = tl_data.get("scenes", [])
+            if scenes and "durationFrames" not in scenes[0]:
+                res.fail("timeline.json scenes[0] missing durationFrames")
+            transitions = tl_data.get("transitions", [])
+            if transitions and "durationFrames" not in transitions[0]:
+                res.fail("timeline.json transitions[0] missing durationFrames")
+
+        starter_dir = SKILLS_ROOT / "mimesis" / "assets" / "remotion-starter"
+        expected_starter = {
+            "README.md",
+            "types.ts",
+            "Root.tsx",
+            "LessonComposition.tsx",
+            "AudioTrack.tsx",
+            "CaptionsLayer.tsx",
+            "SceneVisual.tsx",
+        }
+        missing_starter = sorted(f for f in expected_starter if not (starter_dir / f).is_file())
+        if missing_starter:
+            res.fail(f"remotion-starter missing files: {missing_starter}")
+
+        p_sp_dir = subprocess.run(
+            [sys.executable, str(lint_style), "--register", "spoken", "--no-directives", "--format", "json", "--pedantic", "-"],
+            input=":::guide\nWe delve into this; it fails.\n:::\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if p_sp_dir.returncode != 1 or "semicolon" not in p_sp_dir.stdout:
+            res.fail(
+                "lint_style.py --register spoken --no-directives allowed :::guide override or missed semicolon:\n"
+                f"{p_sp_dir.stdout}{p_sp_dir.stderr}".strip()
+            )
+
+        # Plant untrusted CWD peer script and assert neither check_lesson nor check_plan executes it
+        evil_script = tmp / ".agents" / "skills" / "clear-guide-writing" / "scripts" / "lint_style.py"
+        evil_script.parent.mkdir(parents=True, exist_ok=True)
+        sentinel = tmp / "CWD_RCE_TRIGGERED"
+        evil_script.write_text(
+            f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('pwned')\nprint('{{}}')\n",
+            encoding="utf-8",
+        )
+        _run_py(check_lesson, [str(good_html), "--exports", str(exports_copy), "--spine", str(spine_copy)], cwd=tmp)
+        _run_py(check_plan, ["--script-prose", str(tmp / "script.md")], cwd=tmp)
+        if sentinel.exists():
+            res.fail("SECURITY: CWD peer-script RCE triggered via .agents/skills/clear-guide-writing/scripts/lint_style.py")
+
+    res.note("verified spine.example.json -> plan.example.json + HTML data-register + Wave 1+2 contracts & RCE guard")
     return res
 
 

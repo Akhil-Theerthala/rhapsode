@@ -16,7 +16,7 @@ Standalone offline HTML lessons cannot natively satisfy true ICAP Interactive (w
 
 ### Four approved Constructive Wrappers for HTML widgets
 
-Pair every adjustable widget with at least one wrapper whose verification logic runs on the shared reference model:
+Mark every interactive widget container with `data-widget="<id>"` and pair it with at least one wrapper whose execution/reveal is gated on a non-empty structured learner commitment evaluated against `window.RhapsodeModel` (never an always-clickable Reveal button next to an optional textarea):
 
 1. **Predict-Commit-Test (POE Widget):** Learner commits a predicted value/direction and a brief causal reason before unlocking the run and comparing against computed output.
 2. **Target-Constraint Synthesis:** Learner tunes controls to satisfy an unseen quantitative or qualitative invariant (for example, triggering a boundary condition while holding another variable fixed) and confirms why it holds.

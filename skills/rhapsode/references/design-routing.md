@@ -18,7 +18,7 @@ Load each skill sequentially when its phase begins, and route non-HTML output to
 
 Give each skill only the slice of `.lesson/<slug>/spine/spine.json` and `lesson-plan.md` it needs, paired with these Web Adapter constraints:
 
-- **`frontend-design`:** Pass the learner (`entry_profile`), subject, reading sequence, required constructive widget states, and delivery format. Specify Web Adapter floors: single-file offline-capable HTML, `45–75 ch` reading measure (`~66 ch` ideal), `16–18 px` body type (`>= 1.5` line-height), WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3:1` non-text), tabular figures (`font-variant-numeric: tabular-nums`) on live readouts, keyboard-visible focus (`>= 2 px` / `>= 3:1`), `prefers-reduced-motion` support, and static `<details>` fallbacks. Let `frontend-design` choose palette, typography, layout system, and visual identity.
+- **`frontend-design`:** Pass the learner (`entry_profile`), subject, reading sequence, required constructive widget states, and delivery format. Specify Web Adapter floors: single-file offline-capable HTML, `45–75 ch` reading measure (`~66 ch` ideal), `16–18 px` body type (`>= 1.5` line-height), WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3:1` non-text), tabular figures (`font-variant-numeric: tabular-nums`) on live readouts, keyboard-visible focus (`>= 2 px` / `>= 3:1`), non-empty `@media (prefers-reduced-motion: reduce)` rules, `data-widget="<id>"` containers with real interactive state/output (`role="status"` / `aria-live` or `<output>`) plus `<noscript>`/`data-fallback` static fallbacks, `<script id="rhapsode-model">` exposing `window.RhapsodeModel`, and static `<details>` disclosures. Let `frontend-design` choose palette, typography, layout system, and visual identity.
 - **`diagram-design`:** Pass the concept IDs, exact states or relationships to compare, and mandatory symbol labels from `spine.json`. Request Web Adapter dials: inline SVG (`doc-inline` `960x600` or `doc-wide` `1280x720`), `balanced` (`<= 12` nodes) or `simplified` (`<= 7` nodes) detail, `0.8–1.2 px` strokes, direct labels over detached legends, `overflow-x: auto` + `tabindex="0"` wrapper with `@media print` release, and full `<title>`/`<desc>`/`aria-labelledby` accessibility, overriding palette tokens to match the lesson theme.
 - **`anatomy`:** Pass the physical mechanism or analogy, moving parts, and the pure model equations from Stage 3. Keep the interactive `plateHtml`/`IsoFigure` card framing (title, hint, live readout, caption), pointer + keyboard controls, `prefers-reduced-motion` pause, and `320–390 px` mobile legibility.
 - **`clear-guide-writing`:** Pass which blocks take `guide` register (`data-register="guide"`) versus `spec` / `step` registers (`data-register="spec"` or `"step"`).
@@ -26,21 +26,21 @@ Give each skill only the slice of `.lesson/<slug>/spine/spine.json` and `lesson-
 
 ## Optional `spine.json::visualHandoff` for companion videos
 
-Once `frontend-design`, `diagram-design`, and `anatomy` settle the lesson's palette, typography, and core visual metaphors, optionally record semantic design intent under top-level `"visualHandoff"` in `.lesson/<slug>/spine/spine.json` so a downstream `mimesis` video keeps consistent metaphors and color roles (while automatically recalibrating luminance to `>= 7:1` and `>= 2.5 px` strokes for 16:9 YUV 4:2:0 video):
+Once `frontend-design`, `diagram-design`, and `anatomy` settle the lesson's palette, typography, and core visual metaphors, optionally record semantic design intent under top-level `"visualHandoff"` in `.lesson/<slug>/spine/spine.json` (matching [spine.example.json](assets/spine.example.json)) so a downstream `mimesis` video keeps consistent metaphors and color roles (while automatically recalibrating luminance to `>= 7:1` and `>= 2.5 px` strokes for 16:9 YUV 4:2:0 video):
 
 ```json
 {
   "visualHandoff": {
-    "theme": "light",
-    "palette": { "ground": "#FAF9F6", "ink": "#181C20", "muted": "#5A6470", "accent": "#B45309" },
-    "typography": { "display": "Fraunces", "body": "Inter", "mono": "IBM Plex Mono" },
-    "symbolRoles": { "mid": "accent", "lo": "muted", "hi": "muted" },
+    "theme": "dark",
+    "palette": { "canvas": "#11161D", "ink": "#F4F1EA", "accent": "#F59E0B", "accent2": "#8A94A3" },
+    "typography": { "display": "Plus Jakarta Sans", "body": "Inter", "mono": "IBM Plex Mono" },
+    "symbolRoles": { "n": "ink", "lo": "accent2", "hi": "accent2", "mid": "accent" },
     "metaphors": [
       {
         "id": "window",
         "conceptIds": ["K02", "K03"],
         "kind": "diagram",
-        "analogy": "Row of sorted cards narrowed by an active bracket",
+        "analogy": "Row of sixteen face-down sorted cards narrowed by an active bracket",
         "visualToken": "anchor-window",
         "preserveAcrossMedia": true
       }
@@ -49,7 +49,7 @@ Once `frontend-design`, `diagram-design`, and `anatomy` settle the lesson's pale
 }
 ```
 
-Store only semantic roles, font family names, symbol-to-role bindings, and metaphor IDs—keep CSS rules, pixel sizes, and layout coordinates inside the HTML build.
+Store only semantic roles, font family names, symbol-to-role bindings (keys must exist in `spine.symbols`), and metaphor IDs (`conceptIds` must exist in `spine.concepts`)—keep CSS rules, pixel sizes, and layout coordinates inside the HTML build.
 
 ## Ownership boundaries
 

@@ -24,19 +24,19 @@ Assign one register to every block before writing or editing:
    - **HTML lessons (Rhapsode):** Add `data-register="spec|step|guide|spoken"` on semantic containers (`<section>`, `<div>`, `<ol>`, `<p>`, `<aside>`). Mark interactive controls or UI chrome with `data-lint="ignore"`.
    - **Markdown docs:** Wrap strict or spoken blocks in `:::spec`, `:::step`, `:::guide`, `:::spoken`, or `:::checkpoint` (`Q:` -> `guide`, `A:` -> `spec`). Legacy fences (`:::script`, `:::worst`, `:::can-do`, `:::strict`) map to `spec`.
 3. **Draft or revise in the block's register.** Keep each register in its own lane. Move exact invariants or steps into `spec` or `step` blocks so narrative scenes stay human and spoken lines sound natural aloud.
-4. **Run the deterministic linter.**
+4. **Run the deterministic linter.** Here `<clear-guide-writing-dir>` is the installed `clear-guide-writing` skill directory (for example `~/.agents/skills/clear-guide-writing`).
 
    ```bash
-   python3 scripts/lint_style.py lesson.html --pedantic
-   python3 scripts/lint_style.py path/to/docs --register auto --pedantic
-   python3 scripts/lint_style.py script-prose.md --register spoken
-   python3 scripts/lint_style.py lesson.html --format json
+   python3 <clear-guide-writing-dir>/scripts/lint_style.py lesson.html --pedantic
+   python3 <clear-guide-writing-dir>/scripts/lint_style.py path/to/docs --register auto --pedantic
+   python3 <clear-guide-writing-dir>/scripts/lint_style.py script-prose.md --register spoken --no-directives
+   python3 <clear-guide-writing-dir>/scripts/lint_style.py lesson.html --format json
    ```
 
    - **Exit `0`:** Zero hard errors (`--pedantic` prints advisories without failing).
    - **Exit `1`:** Fix every hard error before finishing.
    - **Exit `2`:** Missing input files or invalid CLI arguments.
-   - Run `python3 scripts/lint_style.py --self-test` to verify the linter in isolation.
+   - Run `python3 <clear-guide-writing-dir>/scripts/lint_style.py --self-test` to verify the linter in isolation.
 
 5. **Review human craft separately.** Check ordering, main-fact-first openings, old-before-new cohesion, active characters and verbs, and factual accuracy against project sources. Read key passages aloud.
 
@@ -44,8 +44,8 @@ Assign one register to every block before writing or editing:
 
 | Layer | Enforced by | Scope |
 |---|---|---|
-| **Hard Python errors (Exit `1`)** | `scripts/lint_style.py` | Zero-false-positive mechanical invariants: `spec` (>25w, >6 sentences, bare vague pronouns, `;`, `—`, non-allowlisted slashes), `step` (>20w), `spoken` (`;`, all slashes, SSML/`[tag]` leaks, formal essay transitions), and Tier-1 editorial slop across all registers. |
-| **Advisory notices (`--pedantic`)** | `scripts/lint_style.py` | High-signal heuristics for 2-second author judgment: `guide` (>25w, >6 sentences, bare pronouns, `;`, `—`, slashes, question-fragments, lede >25w), `spoken` (>30w), and Tier-2 context-dependent LLM excess words (`landscape`, `enhance`, `leverage`, `underscore`, `pivotal`, `crucial`). |
+| **Hard Python errors (Exit `1`)** | `<clear-guide-writing-dir>/scripts/lint_style.py` | Zero-false-positive mechanical invariants: `spec` (>25w, >6 sentences, bare vague pronouns, `;`, `—`, non-allowlisted slashes), `step` (>20w), `spoken` (`;`, all slashes, SSML/`[tag]` leaks, formal essay transitions), and Tier-1 editorial slop across all registers. |
+| **Advisory notices (`--pedantic`)** | `<clear-guide-writing-dir>/scripts/lint_style.py` | High-signal heuristics for 2-second author judgment: `guide` (>25w, >6 sentences, bare pronouns, `;`, `—`, slashes, question-fragments, lede >25w), `spoken` (>30w), and Tier-2 context-dependent LLM excess words (`landscape`, `enhance`, `leverage`, `underscore`, `pivotal`, `crucial`). |
 | **Craft & critic only (never regex-gated)** | Author & reviewer | Sentence-length rhythm (burstiness CV), nominalizations, clause depth, readability scores, old-before-new cohesion, Curse of Knowledge, and conceptual structure. Automating these produces false positives and reward hacking. |
 
 ## Limits

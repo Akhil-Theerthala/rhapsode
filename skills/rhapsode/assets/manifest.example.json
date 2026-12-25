@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0",
+  "slug": "binary-search",
+  "updatedAt": "2026-12-25T20:57:11Z",
+  "spine": {
+    "path": "spine/spine.json",
+    "exportsPath": "spine/exports.json",
+    "sha256": "9ac2f7ddb0f8ca565113091065c415a1d30f5c0e053d55d4e073e997d11f17b7"
+  },
+  "modalities": {
+    "html": {
+      "activeVersion": "v1",
+      "artifactPath": "html/lesson.html",
+      "deliveredPath": "lessons/binary-search.html",
+      "parableDir": "parable/html"
+    },
+    "video": {
+      "activeVersion": "v1",
+      "planPath": "video/plan.json",
+      "deliveredPath": "videos/binary-search.mp4",
+      "captionsPath": "videos/binary-search.srt",
+      "parableDir": "parable/video"
+    }
+  }
+}

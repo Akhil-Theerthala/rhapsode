@@ -23,40 +23,77 @@ from urllib.parse import urlparse
 
 SPINE_VERSION = 1
 REGISTERS = {"spec", "step", "guide", "spoken"}
+MODEL_TYPES = {
+    "continuous",
+    "piecewise",
+    "stochastic",
+    "discrete_table",
+    "state_machine",
+    "graph_structural",
+}
 
 RUNTIME_URL_ATTRS: dict[str, tuple[str, ...]] = {
-    "script": ("src",),
+    "script": ("src", "href", "xlink:href"),
     "img": ("src", "srcset"),
     "audio": ("src",),
     "video": ("src", "poster"),
     "source": ("src", "srcset"),
+    "track": ("src",),
+    "input": ("src",),
     "iframe": ("src",),
     "embed": ("src",),
     "object": ("data",),
+    "base": ("href",),
+    "form": ("action",),
+    "a": ("ping",),
     "image": ("href", "xlink:href"),
+    "use": ("href", "xlink:href"),
+    "feimage": ("href", "xlink:href"),
 }
-RUNTIME_LINK_RELS = {"stylesheet", "preload", "modulepreload", "icon", "manifest"}
+RUNTIME_LINK_RELS = {
+    "stylesheet", "preload", "modulepreload", "icon", "manifest",
+    "preconnect", "prefetch", "dns-prefetch", "apple-touch-icon", "shortcut",
+}
 VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
 }
 SKIP_TEXT_TAGS = {"script", "style", "svg", "pre", "math"}
+SVG_NON_TEXT_TAGS = {"defs", "style", "script", "desc", "metadata"}
+SVG_GRAPHIC_TAGS = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "use", "g"}
 INTERACTIVE_CONTROL_TAGS = {"input", "select", "textarea", "button"}
+WIDGET_INPUT_TAGS = {"input", "select", "textarea"}
+WIDGET_CONTROL_TEXT_TAGS = {"button", "input", "select", "textarea", "option", "label"}
+BLOCK_SEP_TAGS = {
+    "p", "div", "li", "tr", "td", "th", "br", "section", "article", "aside",
+    "h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "figcaption", "blockquote",
+    "math", "annotation", "svg", "text", "tspan", "mtext", "details", "summary",
+}
 
-CSS_URL_RE = re.compile(r"(?:url\(\s*['\"]?|@import\s+(?:url\()?['\"])([^)'\"\s]+)", re.I)
-JS_FETCH_RE = re.compile(r"""(?:fetch|import)\(\s*['"`]((?:https?:)?//[^'"`]+)['"`]""", re.I)
-REDUCED_MOTION_RE = re.compile(r"@media[^{]*prefers-reduced-motion\s*:\s*reduce", re.I)
+CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+CSS_URL_RE = re.compile(
+    r"(?:url\(\s*['\"]?\s*([^)'\"\s]+)|@import\s+(?:url\(\s*)?['\"]\s*([^)'\"\s]+)|image-set\(\s*['\"]\s*([^)'\"\s]+))",
+    re.I,
+)
+JS_NET_SINK_RE = re.compile(
+    r"""(?:fetch|import|WebSocket|EventSource|sendBeacon)\s*\(\s*['"`]\s*((?:https?:|wss?:)?//[^'"`\s]+)"""
+    r"""|\bimport\s+[^;]*?\bfrom\s*['"`]\s*((?:https?:)?//[^'"`\s]+)"""
+    r"""|\.(?:open|src|href)\s*(?:\(\s*['"`][A-Z]+['"`]\s*,\s*|=\s*)['"`]\s*((?:https?:|wss?:)?//[^'"`\s]+)""",
+    re.I,
+)
+JS_INLINE_URL_RE = re.compile(r"""['"`]\s*((?:https?:|wss?:)//[^'"`\s]+)\s*['"`]""", re.I)
+META_REFRESH_URL_RE = re.compile(r"url\s*=\s*['\"]?\s*([^'\"\s;]+)", re.I)
+REDUCED_MOTION_RE = re.compile(
+    r"@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{[^{}]*(?:\{[^{}]*[a-z-]+\s*:[^}]*\}|[a-z-]+\s*:)",
+    re.I | re.S,
+)
 MOTION_CSS_RE = re.compile(r"@keyframes\b|transition(?:-duration)?\s*:", re.I)
 OUTLINE_NONE_RE = re.compile(r":focus(?:-visible)?[^{]*\{[^}]*outline\s*:\s*(?:none|0)\b", re.I)
-
-SKILL_SEARCH_SUBDIRS = (
-    ".agents/skills",
-    ".claude/skills",
-    ".codex/skills",
-    ".cursor/skills",
-    ".gemini/skills",
-    ".opencode/skills",
+HIDDEN_STYLE_RE = re.compile(
+    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?![0-9.]))",
+    re.I,
 )
+XML_NS_PREFIXES = ("http://www.w3.org/", "https://www.w3.org/")
 
 
 def _global_skill_roots() -> tuple[Path, ...]:
@@ -65,9 +102,11 @@ def _global_skill_roots() -> tuple[Path, ...]:
         home / ".agents" / "skills",
         home / ".claude" / "skills",
         home / ".codex" / "skills",
-        home / ".gemini" / "antigravity" / "skills",
-        home / ".config" / "opencode" / "skills",
         home / ".cursor" / "skills",
+        home / ".gemini" / "skills",
+        home / ".gemini" / "antigravity" / "skills",
+        home / ".opencode" / "skills",
+        home / ".config" / "opencode" / "skills",
         home / ".minimax" / "skills",
     )
 
@@ -80,7 +119,7 @@ def find_peer_script(
     env_var: str | None = None,
     anchor_file: Path | None = None,
 ) -> Path | None:
-    """Locate a peer skill's executable script without assuming sibling install layout."""
+    """Locate a peer skill's script from trusted roots ONLY (never CWD)."""
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit).expanduser())
@@ -88,19 +127,13 @@ def find_peer_script(
         candidates.append(Path(os.environ[env_var]).expanduser())
 
     if anchor_file is not None:
-        raw_parents = anchor_file.parent.parents
         res_parents = anchor_file.resolve().parents
-        if len(raw_parents) >= 2:
-            candidates.append(raw_parents[1] / peer_skill / rel_script)
         if len(res_parents) >= 3:
             candidates.append(res_parents[2] / peer_skill / rel_script)
 
-    cur = Path.cwd().resolve()
-    for parent in (cur, *cur.parents):
-        for sub in SKILL_SEARCH_SUBDIRS:
-            candidates.append(parent / sub / peer_skill / rel_script)
-        if (parent / ".git").exists():
-            break
+    skills_env = os.environ.get("RHAPSODE_SKILLS_DIR")
+    if skills_env:
+        candidates.append(Path(skills_env).expanduser() / peer_skill / rel_script)
 
     for root in _global_skill_roots():
         candidates.append(root / peer_skill / rel_script)
@@ -123,7 +156,54 @@ def is_external_url(raw: str) -> bool:
     url = raw.strip()
     if not url or url.startswith(("#", "data:", "blob:", "mailto:", "tel:")):
         return False
-    return url.startswith("//") or urlparse(url).scheme.lower() in {"http", "https"}
+    return url.startswith("//") or urlparse(url).scheme.lower() in {"http", "https", "ws", "wss"}
+
+
+def _is_hidden_attrs(attrs: dict[str, str], *, include_aria_hidden: bool = True) -> str | None:
+    if "hidden" in attrs:
+        return "hidden attribute"
+    if include_aria_hidden and attrs.get("aria-hidden", "").strip().lower() == "true":
+        return "aria-hidden='true'"
+    style = attrs.get("style", "")
+    if style and HIDDEN_STYLE_RE.search(style):
+        return "hidden inline style"
+    return None
+
+
+def _normalize_rendered_text(raw: str) -> str:
+    s = raw.replace("\u2212", "-").replace("\u2011", "-")
+    s = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s)
+    return " ".join(s.split())
+
+
+def matches_rendered(rendered: object, text: str) -> bool:
+    """Boundary-aware matcher for rendered claim values (prevents '16' matching '160000' or '0.5' matching '10.59')."""
+    needle = _normalize_rendered_text(str(rendered))
+    haystack = _normalize_rendered_text(text)
+    if not needle or not haystack:
+        return False
+
+    escaped = re.escape(needle)
+    first_ch = needle[0]
+    last_ch = needle[-1]
+
+    if first_ch.isdigit():
+        left = r"(?<![0-9.])"
+    elif first_ch == "-" and len(needle) > 1 and needle[1].isdigit():
+        left = r"(?<![0-9.])"
+    elif first_ch.isalpha() or first_ch == "_":
+        left = r"(?<![A-Za-z0-9_])"
+    else:
+        left = ""
+
+    if last_ch.isdigit():
+        right = r"(?![0-9]|\.[0-9])"
+    elif last_ch.isalpha() or last_ch == "_":
+        right = r"(?![A-Za-z0-9_])"
+    else:
+        right = ""
+
+    return re.search(f"{left}{escaped}{right}", haystack) is not None
 
 
 class LessonHTMLScanner(HTMLParser):
@@ -131,59 +211,191 @@ class LessonHTMLScanner(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.external_urls: list[tuple[int, str, str]] = []
         self.claims: dict[str, list[str]] = {}
+        self.hidden_claims: list[tuple[int, str, str]] = []
         self.registers: list[tuple[str, str]] = []
         self.widgets: list[dict[str, object]] = []
         self.has_live_region = False
         self.has_details = False
         self.has_controls = False
+        self.has_script = False
+        self.script_body = ""
         self.visible_words = 0
         self.styles: list[str] = []
         self._stack: list[tuple[str, dict[str, str]]] = []
-        self._claim_buf: list[tuple[list[str], list[str]]] = []
+        self._claim_buf: list[tuple[list[str], list[str], bool]] = []
         self._reg_buf: list[tuple[str, list[str]]] = []
         self._cur_tag: str | None = None
 
-    def _in_skipped(self) -> bool:
-        return any(t in SKIP_TEXT_TAGS or a.get("aria-hidden") == "true" for t, a in self._stack)
+    def _in_skipped_prose(self) -> bool:
+        return any(
+            t in SKIP_TEXT_TAGS
+            or _is_hidden_attrs(a, include_aria_hidden=True) is not None
+            for t, a in self._stack
+        )
+
+    def _in_hidden_ancestor(self) -> str | None:
+        for _, a in self._stack:
+            reason = _is_hidden_attrs(a, include_aria_hidden=True)
+            if reason is not None:
+                return reason
+        return None
+
+    def _in_hard_hidden_descendant(self) -> bool:
+        """Inside a visible claim, skip display:none/hidden/script/style/svg-metadata (but keep KaTeX .katex-html)."""
+        for t, a in self._stack:
+            if t in {"script", "style"}:
+                return True
+            if _is_hidden_attrs(a, include_aria_hidden=False) is not None:
+                return True
+        if any(t == "svg" for t, _ in self._stack):
+            if any(t in SVG_NON_TEXT_TAGS for t, _ in self._stack):
+                return True
+        return False
+
+    def _scan_css_urls(self, css_text: str, line: int, ctx: str) -> None:
+        cleaned = CSS_COMMENT_RE.sub(" ", css_text)
+        for m in CSS_URL_RE.finditer(cleaned):
+            url = next((g for g in m.groups() if g), "")
+            if url and is_external_url(url):
+                self.external_urls.append((line, ctx, url))
+
+    def _scan_js_urls(self, js_text: str, line: int, ctx: str) -> None:
+        for m in JS_NET_SINK_RE.finditer(js_text):
+            url = next((g for g in m.groups() if g), "")
+            if url and is_external_url(url) and not url.startswith(XML_NS_PREFIXES):
+                self.external_urls.append((line, ctx, url))
+        if ctx.endswith("]"):
+            for m in JS_INLINE_URL_RE.finditer(js_text):
+                url = m.group(1)
+                if is_external_url(url) and not url.startswith(XML_NS_PREFIXES):
+                    self.external_urls.append((line, ctx, url))
+
+    def _append_claim_sep(self) -> None:
+        for _, buf, is_hidden in self._claim_buf:
+            if not is_hidden and buf and not buf[-1].endswith(" "):
+                buf.append(" ")
+
+    def _append_reg_sep(self) -> None:
+        if self._reg_buf:
+            buf = self._reg_buf[-1][1]
+            if buf and not buf[-1].endswith(" "):
+                buf.append(" ")
 
     def handle_starttag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
         attrs = {k.lower(): (v or "") for k, v in attrs_list}
         line = self.getpos()[0]
-        if tag not in VOID_TAGS:
-            self._stack.append((tag, attrs))
-            self._cur_tag = tag
+
+        hidden_ancestor = self._in_hidden_ancestor()
+        self_hidden = _is_hidden_attrs(attrs, include_aria_hidden=True)
+
+        if tag in BLOCK_SEP_TAGS or any(
+            cls in attrs.get("class", "").split() for cls in ("katex-mathml", "katex-html")
+        ):
+            self._append_claim_sep()
+            self._append_reg_sep()
+
+        if tag == "script":
+            self.has_script = True
+
         if tag == "details":
             self.has_details = True
         if tag in INTERACTIVE_CONTROL_TAGS:
             self.has_controls = True
-        if attrs.get("role") in {"status", "alert"} or attrs.get("aria-live") in {"polite", "assertive"}:
+        is_live = attrs.get("role") in {"status", "alert"} or attrs.get("aria-live") in {"polite", "assertive"}
+        if is_live:
             self.has_live_region = True
+
         if "data-widget" in attrs and tag not in VOID_TAGS:
-            self.widgets.append({"id": attrs["data-widget"], "line": line, "fallback": False, "open": True})
+            self.widgets.append({
+                "id": attrs["data-widget"],
+                "line": line,
+                "fallback_words": 0,
+                "has_graphic": False,
+                "has_fallback_block": False,
+                "controls": 0,
+                "has_state_or_output": False,
+                "open": True,
+            })
+
+        # Track widget capabilities inside open widgets
+        for w in self.widgets:
+            if not w["open"]:
+                continue
+            if tag in INTERACTIVE_CONTROL_TAGS:
+                w["controls"] = int(w["controls"]) + 1  # type: ignore[arg-type]
+            if (
+                tag in WIDGET_INPUT_TAGS
+                or tag == "output"
+                or is_live
+                or "data-output" in attrs
+                or "data-state" in attrs
+                or any(k.startswith("on") and attrs[k].strip() for k in attrs)
+            ):
+                w["has_state_or_output"] = True
+            if tag in SVG_GRAPHIC_TAGS and any(t == "svg" for t, _ in self._stack):
+                w["has_graphic"] = True
+
+        # Runtime external URL checks
         if tag == "link" and (set(attrs.get("rel", "").lower().split()) & RUNTIME_LINK_RELS):
             if is_external_url(attrs.get("href", "")):
                 self.external_urls.append((line, "link[href]", attrs["href"]))
+        if tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "refresh":
+            m = META_REFRESH_URL_RE.search(attrs.get("content", ""))
+            if m and is_external_url(m.group(1)):
+                self.external_urls.append((line, "meta[refresh]", m.group(1)))
         for attr in RUNTIME_URL_ATTRS.get(tag, ()):
             val = attrs.get(attr, "")
-            cands = [p.strip().split()[0] for p in val.split(",") if p.strip()] if attr == "srcset" else [val]
+            if not val:
+                continue
+            if attr == "srcset":
+                cands = [p.strip().split()[0] for p in val.split(",") if p.strip()]
+            elif attr == "ping":
+                cands = [p.strip() for p in val.split() if p.strip()]
+            else:
+                cands = [val]
             for cand in cands:
                 if is_external_url(cand):
                     self.external_urls.append((line, f"{tag}[{attr}]", cand))
-        for m in CSS_URL_RE.finditer(attrs.get("style", "")):
-            if is_external_url(m.group(1)):
-                self.external_urls.append((line, f"{tag}[style]", m.group(1)))
+        if attrs.get("style"):
+            self._scan_css_urls(attrs["style"], line, f"{tag}[style]")
+        for attr_k, attr_v in attrs.items():
+            if attr_k.startswith("on") and attr_v:
+                self._scan_js_urls(attr_v, line, f"{tag}[{attr_k}]")
+        if tag == "iframe" and attrs.get("srcdoc"):
+            sub = LessonHTMLScanner()
+            sub.feed(attrs["srcdoc"])
+            sub.close()
+            for _, sub_ctx, sub_url in sub.external_urls:
+                self.external_urls.append((line, f"iframe[srcdoc]->{sub_ctx}", sub_url))
+
         if "data-claim" in attrs and tag not in VOID_TAGS:
-            self._claim_buf.append((attrs["data-claim"].split(), []))
+            cids = attrs["data-claim"].split()
+            hide_reason = self_hidden or hidden_ancestor
+            if hide_reason is not None:
+                for cid in cids:
+                    self.hidden_claims.append((line, cid, hide_reason))
+                self._claim_buf.append((cids, [], True))
+            else:
+                self._claim_buf.append((cids, [], False))
+        elif "data-claim" in attrs and tag in VOID_TAGS:
+            hide_reason = self_hidden or hidden_ancestor
+            for cid in attrs["data-claim"].split():
+                if hide_reason is not None:
+                    self.hidden_claims.append((line, cid, hide_reason))
+                else:
+                    self.claims.setdefault(cid, []).append("")
+
         if "data-register" in attrs and tag not in VOID_TAGS:
             self._reg_buf.append((attrs["data-register"].strip().lower(), []))
-        if tag in {"svg", "table", "noscript", "p"}:
-            for w in self.widgets:
-                if w["open"]:
-                    w["fallback"] = True
-        if tag == "code" and not self._in_skipped():
-            for _, buf in self._reg_buf:
-                buf.append(" CODE ")
+
+        if tag not in VOID_TAGS:
+            self._stack.append((tag, attrs))
+            self._cur_tag = tag
+
+        if tag == "code" and not self._in_skipped_prose():
+            if self._reg_buf:
+                self._reg_buf[-1][1].append(" CODE ")
 
     def handle_startendtag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs_list)
@@ -193,46 +405,66 @@ class LessonHTMLScanner(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._cur_tag == "style":
             self.styles.append(data)
-            for m in CSS_URL_RE.finditer(data):
-                if is_external_url(m.group(1)):
-                    self.external_urls.append((self.getpos()[0], "style", m.group(1)))
+            self._scan_css_urls(data, self.getpos()[0], "style")
             return
         if self._cur_tag == "script":
-            for m in JS_FETCH_RE.finditer(data):
-                self.external_urls.append((self.getpos()[0], "script", m.group(1)))
+            self.script_body += "\n" + data
+            self._scan_js_urls(data, self.getpos()[0], "script")
             return
-        if self._in_skipped():
+
+        # Capture claim text even inside <math>, <svg><text>, <pre>, or KaTeX .katex-html
+        if self._claim_buf and not self._in_hard_hidden_descendant():
+            for _, buf, is_hidden in self._claim_buf:
+                if not is_hidden:
+                    buf.append(data)
+
+        if self._in_skipped_prose():
             return
+
         words = re.findall(r"[A-Za-z0-9]+", data)
-        if not any(t == "noscript" for t, _ in self._stack):
+        in_noscript = any(t == "noscript" for t, _ in self._stack)
+        if not in_noscript:
             self.visible_words += len(words)
+
         if words:
+            in_control_label = any(t in WIDGET_CONTROL_TEXT_TAGS for t, _ in self._stack)
+            in_fallback_el = in_noscript or any("data-fallback" in a for _, a in self._stack)
             for w in self.widgets:
-                if w["open"]:
-                    w["fallback"] = True
-        for _, buf in self._claim_buf:
-            buf.append(data)
+                if not w["open"]:
+                    continue
+                if in_fallback_el:
+                    w["has_fallback_block"] = True
+                    w["fallback_words"] = int(w["fallback_words"]) + len(words)  # type: ignore[arg-type]
+                elif not in_control_label:
+                    w["fallback_words"] = int(w["fallback_words"]) + len(words)  # type: ignore[arg-type]
+
         if not any(t == "code" for t, _ in self._stack):
-            for _, buf in self._reg_buf:
-                buf.append(data)
+            if self._reg_buf:
+                self._reg_buf[-1][1].append(data)
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
         while self._stack:
             popped, attrs = self._stack.pop()
+            if popped in BLOCK_SEP_TAGS or any(
+                cls in attrs.get("class", "").split() for cls in ("katex-mathml", "katex-html")
+            ):
+                self._append_claim_sep()
+                self._append_reg_sep()
             if "data-widget" in attrs:
                 for w in reversed(self.widgets):
                     if w["open"]:
                         w["open"] = False
                         break
             if "data-claim" in attrs and self._claim_buf:
-                ids, buf = self._claim_buf.pop()
-                text = " ".join(" ".join(buf).split())
-                for cid in ids:
-                    self.claims.setdefault(cid, []).append(text)
+                ids, buf, is_hidden = self._claim_buf.pop()
+                if not is_hidden:
+                    text = " ".join("".join(buf).split())
+                    for cid in ids:
+                        self.claims.setdefault(cid, []).append(text)
             if "data-register" in attrs and self._reg_buf:
                 reg, buf = self._reg_buf.pop()
-                text = " ".join(" ".join(buf).split())
+                text = " ".join("".join(buf).split())
                 if text:
                     self.registers.append((reg, text))
             if popped == tag:
@@ -242,8 +474,8 @@ class LessonHTMLScanner(HTMLParser):
 
 def check_lesson(
     html_text: str,
-    exports: dict | None = None,
-    spine: dict | None = None,
+    exports: object | None = None,
+    spine: object | None = None,
 ) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     sc = LessonHTMLScanner()
     sc.feed(html_text)
@@ -251,42 +483,96 @@ def check_lesson(
     errors: list[str] = []
     warnings: list[str] = []
 
+    exports_dict: dict | None = None
+    spine_dict: dict | None = None
+
     if exports is not None:
-        model_types = exports.get("model_types") or []
-        seed = exports.get("prng_seed")
-        if "stochastic" in model_types and (not isinstance(seed, int) or isinstance(seed, bool)):
-            errors.append("exports.json declares 'stochastic' model_type without integer prng_seed")
+        if not isinstance(exports, dict):
+            errors.append("exports.json root must be a JSON object")
+        else:
+            exports_dict = exports
+            model_types = exports_dict.get("model_types")
+            if model_types is not None:
+                if not isinstance(model_types, list) or any(
+                    not isinstance(mt, str) or mt not in MODEL_TYPES for mt in model_types
+                ):
+                    errors.append(f"exports.json.model_types must be a list of {sorted(MODEL_TYPES)}")
+                elif "stochastic" in model_types:
+                    seed = exports_dict.get("prng_seed")
+                    if not isinstance(seed, int) or isinstance(seed, bool):
+                        errors.append("exports.json declares 'stochastic' model_type without integer prng_seed")
+            raw_claims = exports_dict.get("claims")
+            if raw_claims is not None and not isinstance(raw_claims, dict):
+                errors.append("exports.json.claims must be a JSON object mapping export keys to claim records")
+
+    if spine is not None:
+        if not isinstance(spine, dict):
+            errors.append("spine.json root must be a JSON object")
+        else:
+            spine_dict = spine
 
     for line, ctx, url in sc.external_urls:
         errors.append(f"line {line}: external runtime URL in {ctx}: {url}")
 
-    if exports is not None or spine is not None:
-        exp_claims = (exports or {}).get("claims") or {}
-        spine_claims = (spine or {}).get("claims") or []
-        allowed_ids = {
-            c["id"]
-            for c in spine_claims
-            if isinstance(c, dict) and c.get("id")
-        } | set(exp_claims.keys())
-        required_ids = {
-            c["id"]
-            for c in spine_claims
-            if isinstance(c, dict) and c.get("id") and c.get("kind") == "computed"
-        } | set(exp_claims.keys())
+    for line, cid, reason in sc.hidden_claims:
+        errors.append(f"line {line}: data-claim='{cid}' is hidden ({reason})")
+
+    if exports_dict is not None or spine_dict is not None:
+        raw_exp_claims = (exports_dict or {}).get("claims")
+        exp_claims = raw_exp_claims if isinstance(raw_exp_claims, dict) else {}
+        raw_spine_claims = (spine_dict or {}).get("claims")
+        spine_claims_list = raw_spine_claims if isinstance(raw_spine_claims, list) else []
+
+        spine_claim_map: dict[str, dict] = {
+            c["id"]: c
+            for c in spine_claims_list
+            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip()
+        }
+
+        if spine_dict is not None:
+            allowed_ids = set(spine_claim_map.keys())
+            required_ids = {
+                cid for cid, c in spine_claim_map.items() if c.get("kind") == "computed"
+            }
+        else:
+            allowed_ids = set(exp_claims.keys())
+            required_ids = set(exp_claims.keys())
+
         for cid in sorted(set(sc.claims) - allowed_ids):
             errors.append(f"unknown data-claim '{cid}' not found in exports/spine")
         for cid in sorted(required_ids - set(sc.claims)):
             errors.append(f"missing data-claim binding in HTML for '{cid}'")
+
         for cid, texts in sc.claims.items():
             if any(not t for t in texts):
                 errors.append(f"empty text inside data-claim='{cid}'")
-            rec = exp_claims.get(cid)
-            if isinstance(rec, dict):
-                if rec.get("passed") is not True:
-                    errors.append(f"bound claim '{cid}' did not pass model verification")
-                rendered = rec.get("rendered")
-                if rendered is not None and not any(str(rendered) in t for t in texts):
-                    errors.append(f"claim '{cid}' rendered value '{rendered}' missing from bound HTML text")
+
+            export_key: str | None = None
+            if spine_dict is not None and cid in spine_claim_map:
+                c_obj = spine_claim_map[cid]
+                if c_obj.get("kind") == "computed":
+                    export_key = c_obj.get("exportKey") or cid
+            elif spine_dict is None and cid in exp_claims:
+                export_key = cid
+
+            if exports_dict is not None and export_key is not None:
+                rec = exp_claims.get(export_key)
+                if not isinstance(rec, dict):
+                    errors.append(f"bound claim '{cid}' (exportKey '{export_key}') missing from exports.json")
+                else:
+                    if rec.get("passed") is not True:
+                        errors.append(f"bound claim '{cid}' (exportKey '{export_key}') did not pass model verification")
+                    rendered = rec.get("rendered")
+                    aliases = rec.get("renderedAliases") if isinstance(rec.get("renderedAliases"), list) else []
+                    candidates = ([rendered] if rendered is not None else []) + [
+                        a for a in aliases if a is not None
+                    ]
+                    if candidates and not any(
+                        matches_rendered(cand, t) for cand in candidates for t in texts
+                    ):
+                        errors.append(
+                            f"claim '{cid}' rendered value '{rendered}' missing from bound HTML text"
+                        )
     else:
         for cid, texts in sc.claims.items():
             if any(not t for t in texts):
@@ -294,15 +580,26 @@ def check_lesson(
 
     if sc.visible_words < 150:
         errors.append(f"insufficient static fallback prose ({sc.visible_words} visible words; min 150)")
+
     for w in sc.widgets:
-        if not w["fallback"]:
-            errors.append(f"line {w['line']}: widget '{w['id']}' has no static fallback or <noscript>")
+        has_fallback = bool(w["has_fallback_block"]) or bool(w["has_graphic"]) or int(w["fallback_words"]) >= 3  # type: ignore[arg-type]
+        if not has_fallback:
+            errors.append(
+                f"line {w['line']}: widget '{w['id']}' has no static fallback (<noscript>, data-fallback, graphic, or static text)"
+            )
+        wid = str(w["id"])
+        script_refs_widget = bool(sc.has_script and wid and (wid in sc.script_body or "data-widget" in sc.script_body))
+        if int(w["controls"]) > 0 and not (bool(w["has_state_or_output"]) or script_refs_widget):  # type: ignore[arg-type]
+            errors.append(
+                f"line {w['line']}: widget '{w['id']}' has bare control without interactive state/output, input, or script hook"
+            )
+
     if (sc.widgets or sc.has_controls) and not sc.has_live_region:
         errors.append("interactive controls/widgets present without pre-rendered role='status' or aria-live container")
 
     css = "\n".join(sc.styles)
     if MOTION_CSS_RE.search(css) and not REDUCED_MOTION_RE.search(css):
-        errors.append("CSS animations/transitions found without @media (prefers-reduced-motion: reduce)")
+        errors.append("CSS animations/transitions found without non-empty @media (prefers-reduced-motion: reduce)")
     if OUTLINE_NONE_RE.search(css):
         warnings.append("focus outline removed in CSS; verify WCAG 2.4.13 replacement in browser sweep")
     if sc.has_details and not any(r == "spec" for r, _ in sc.registers):
@@ -320,7 +617,7 @@ def emit_prose_markdown(registers: list[tuple[str, str]], fence_v2: bool = True)
         if reg == "spec":
             out.append(f"{spec_fence}\n{text}\n:::\n")
         elif reg == "step":
-            out.append(f"1. {text}\n")
+            out.append(f":::step\n{text}\n:::\n" if fence_v2 else f"1. {text}\n")
         elif reg == "spoken":
             out.append(f":::spoken\n{text}\n:::\n" if fence_v2 else f"{text}\n")
         elif reg == "guide":
@@ -335,7 +632,7 @@ def run_peer_lint(
     explicit_lint: str | Path | None = None,
     pedantic: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Invoke clear-guide-writing/scripts/lint_style.py if installed; degrade gracefully otherwise."""
+    """Invoke clear-guide-writing/scripts/lint_style.py if installed in trusted roots; degrade gracefully otherwise."""
     lint_script = find_peer_script(
         "clear-guide-writing",
         "scripts/lint_style.py",
@@ -374,6 +671,18 @@ def run_peer_lint(
     return [], out_lines
 
 
+def _read_html_safe(path: Path) -> str:
+    raw = path.read_bytes()
+    if raw.startswith(b"%PDF-") or b"\x00" in raw[:4096]:
+        raise ValueError(
+            f"{path.name} appears to be a binary/non-HTML file; check_lesson.py verifies standalone HTML lessons only"
+        )
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path.name} is not valid UTF-8 HTML ({exc})") from exc
+
+
 def self_test() -> None:
     filler = " ".join(["Binary search halves a sorted row cleanly each step."] * 22)
     good_html = f"""<!doctype html>
@@ -384,6 +693,7 @@ def self_test() -> None:
 <main>
   <p data-register="guide">{filler} See <a href="https://example.org/clrs">CLRS</a>.</p>
   <p data-register="spec">Worst case takes <span data-claim="C01">16 comparisons</span>.</p>
+  <ol data-register="step"><li>Compare the middle card to the target value.</li></ol>
   <section data-widget="halving">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40"/></svg>
     <button type="button">Step</button>
@@ -396,60 +706,159 @@ def self_test() -> None:
         "prng_seed": None,
         "claims": {"C01": {"passed": True, "rendered": "16"}},
     }
-    good_spine = {"version": 1, "claims": [{"id": "C01", "kind": "computed"}]}
+    good_spine = {"version": 1, "claims": [{"id": "C01", "kind": "computed", "exportKey": "C01"}]}
 
     # 1. Valid HTML + exports + spine passes cleanly
     errs, warns, regs = check_lesson(good_html, good_exports, good_spine)
     assert errs == [], errs
     assert warns == [], warns
-    assert any(r == "spec" for r, _ in regs) and any(r == "guide" for r, _ in regs)
+    assert any(r == "spec" for r, _ in regs) and any(r == "guide" for r, _ in regs) and any(r == "step" for r, _ in regs)
 
-    # 2. Missing rendered literal & failed claim & unknown claim
-    bad_exp = {"model_types": ["discrete_table"], "claims": {"C01": {"passed": True, "rendered": "32"}}}
-    assert any("rendered value '32'" in e for e in check_lesson(good_html, bad_exp)[0])
-    bad_exp2 = {"model_types": ["discrete_table"], "claims": {"C01": {"passed": False}}}
-    assert any("did not pass" in e for e in check_lesson(good_html, bad_exp2)[0])
-    assert any("unknown data-claim" in e for e in check_lesson(good_html.replace("C01", "C99"), good_exports)[0])
+    # 2. exportKey != claim.id reconciliation (HTML binds claim.id, exports keyed by exportKey)
+    remap_spine = {"version": 1, "claims": [{"id": "C01", "kind": "computed", "exportKey": "linear_worst_16"}]}
+    remap_exports_ok = {"version": 1, "claims": {"linear_worst_16": {"passed": True, "rendered": "16"}}}
+    remap_exports_fail = {"version": 1, "claims": {"linear_worst_16": {"passed": False, "rendered": "16"}}}
+    remap_exports_bad_val = {"version": 1, "claims": {"linear_worst_16": {"passed": True, "rendered": "32"}}}
+    assert check_lesson(good_html, remap_exports_ok, remap_spine)[0] == []
+    assert any("did not pass" in e for e in check_lesson(good_html, remap_exports_fail, remap_spine)[0])
+    assert any("rendered value '32'" in e for e in check_lesson(good_html, remap_exports_bad_val, remap_spine)[0])
 
-    # 3. Stochastic without integer prng_seed rejected
+    # 3. Boundary-aware rendered matching (no substring false-pass, supports Unicode minus & commas)
+    assert not matches_rendered("16", "160000")
+    assert not matches_rendered("0.5", "10.59")
+    assert not matches_rendered("4", "40000 (14 steps)")
+    assert matches_rendered("16", "Worst case is 16.")
+    assert matches_rendered("-0.5", "slope is \u22120.5 per step")
+    assert matches_rendered("1024", "1,024 cards")
+    bad_substr_html = good_html.replace("16 comparisons", "160000 comparisons")
+    assert any("rendered value '16'" in e for e in check_lesson(bad_substr_html, good_exports, good_spine)[0])
+
+    # 4. KaTeX, MathML, SVG <text>, and nested inline spans inside data-claim
+    nested_html = good_html.replace('<span data-claim="C01">16 comparisons</span>', '<span data-claim="C01">1<span>6</span></span>')
+    assert check_lesson(nested_html, good_exports, good_spine)[0] == []
+    katex_html = good_html.replace(
+        '<span data-claim="C01">16 comparisons</span>',
+        '<span class="katex" data-claim="C01">'
+        '<span class="katex-mathml"><math><semantics><mrow><mn>16</mn></mrow>'
+        '<annotation encoding="application/x-tex">16</annotation></semantics></math></span>'
+        '<span class="katex-html" aria-hidden="true"><span class="base"><span class="mord">16</span></span></span>'
+        '</span>',
+    )
+    assert check_lesson(katex_html, good_exports, good_spine)[0] == []
+    svg_claim_html = good_html.replace(
+        '<span data-claim="C01">16 comparisons</span>',
+        '<svg viewBox="0 0 50 20"><g data-claim="C01"><text>16</text></g></svg>',
+    )
+    assert check_lesson(svg_claim_html, good_exports, good_spine)[0] == []
+
+    # 5. Hidden claim rejection (hidden attr, display:none, visibility:hidden, opacity:0, aria-hidden)
+    for hidden_snippet in (
+        '<span hidden data-claim="C01">16</span>',
+        '<span style="display: none" data-claim="C01">16</span>',
+        '<span style="visibility:hidden" data-claim="C01">16</span>',
+        '<span style="opacity: 0" data-claim="C01">16</span>',
+        '<span aria-hidden="true" data-claim="C01">16</span>',
+    ):
+        h_html = good_html.replace('<span data-claim="C01">16 comparisons</span>', hidden_snippet)
+        h_errs = check_lesson(h_html, good_exports, good_spine)[0]
+        assert any("is hidden" in e for e in h_errs), (hidden_snippet, h_errs)
+    # opacity: 0.5 is visible and must NOT be rejected as hidden
+    vis_html = good_html.replace('<span data-claim="C01">16 comparisons</span>', '<span style="opacity: 0.5" data-claim="C01">16</span>')
+    assert check_lesson(vis_html, good_exports, good_spine)[0] == []
+
+    # 6. emit_prose_markdown wraps data-register="step" in :::step ... :::
+    md_out = emit_prose_markdown([("step", "Compare the middle card to the target value.")], fence_v2=True)
+    assert ":::step\nCompare the middle card to the target value.\n:::" in md_out, md_out
+
+    # 7. Tightened widget check rejects bare dummy <button>Run</button> and empty <svg></svg>
+    dummy_widget_html = good_html.replace(
+        """<section data-widget="halving">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40"/></svg>
+    <button type="button">Step</button>
+    <div role="status" aria-live="polite">Step 0 of 4</div>
+  </section>""",
+        '<section data-widget="dummy"><svg></svg><button type="button">Run</button></section>'
+        '<div role="status" aria-live="polite">Outside</div>',
+    )
+    w_errs = check_lesson(dummy_widget_html, good_exports, good_spine)[0]
+    assert any("no static fallback" in e for e in w_errs), w_errs
+    assert any("bare control" in e for e in w_errs), w_errs
+
+    # 8. Stochastic without integer prng_seed & invalid exports.claims list rejected cleanly (no AttributeError)
     stoch = {"model_types": ["stochastic"], "prng_seed": None, "claims": {"C01": {"passed": True}}}
     assert any("prng_seed" in e for e in check_lesson(good_html, stoch)[0])
+    list_claims = {"model_types": ["discrete_table"], "claims": [{"id": "C01", "passed": True}]}
+    assert any("exports.json.claims must be a JSON object" in e for e in check_lesson(good_html, list_claims)[0])
 
-    # 4. External runtime URLs blocked while <a href> and SVG xmlns stay allowed
-    cdn_html = good_html.replace("</head>", '<script src="https://cdn.example.com/lib.js"></script></head>')
-    assert any("external runtime URL" in e for e in check_lesson(cdn_html, good_exports)[0])
-    fetch_html = good_html.replace("</body>", '<script>fetch("https://api.example.com/x");</script></body>')
-    assert any("external runtime URL" in e for e in check_lesson(fetch_html, good_exports)[0])
+    # 9. External runtime URLs blocked (including CSS/JS/HTML vectors) while <a href> and SVG xmlns stay allowed
+    for snippet in (
+        '<script src="https://cdn.example.com/lib.js"></script>',
+        '<script>fetch("https://api.example.com/x");</script>',
+        '<script>new WebSocket("wss://evil.example/ws");</script>',
+        '<base href="https://evil.example/">',
+        '<iframe srcdoc="<script src=\'https://evil.example/x.js\'></script>"></iframe>',
+    ):
+        ext_html = good_html.replace("</head>", snippet + "</head>")
+        assert any("external runtime URL" in e for e in check_lesson(ext_html, good_exports)[0]), snippet
 
-    # 5. Missing static fallback, missing live region, missing prefers-reduced-motion
-    no_fb = good_html.replace('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40"/></svg>', "").replace('<div role="status" aria-live="polite">Step 0 of 4</div>', "").replace("<button type=\"button\">Step</button>", "")
-    assert any("no static fallback" in e for e in check_lesson(no_fb, good_exports)[0])
-    no_live = good_html.replace('role="status" aria-live="polite"', "")
-    assert any("role='status'" in e for e in check_lesson(no_live, good_exports)[0])
-    no_rm = good_html.replace("@media (prefers-reduced-motion: reduce) { .card { transition: none; } }", "")
-    assert any("prefers-reduced-motion" in e for e in check_lesson(no_rm, good_exports)[0])
+    # 10. Empty prefers-reduced-motion block rejected
+    empty_rm = good_html.replace("@media (prefers-reduced-motion: reduce) { .card { transition: none; } }", "@media (prefers-reduced-motion: reduce) {}")
+    assert any("prefers-reduced-motion" in e for e in check_lesson(empty_rm, good_exports)[0])
 
-    # 6. Graceful standalone degradation when clear-guide-writing is absent
+    # 11. Binary PDF handled gracefully without UnicodeDecodeError + CWD RCE blocked in find_peer_script()
     with tempfile.TemporaryDirectory() as td:
-        hp = Path(td) / "lesson.html"
-        hp.write_text(good_html, encoding="utf-8")
-        missing_lint = Path(td) / "nonexistent" / "lint_style.py"
-        found = find_peer_script("nonexistent-skill-xyz", "scripts/lint_style.py", explicit=missing_lint, anchor_file=Path(td) / "a" / "b" / "c.py")
-        assert found is None
+        tmp = Path(td)
+        pdf_path = tmp / "slides.pdf"
+        pdf_path.write_bytes(b"%PDF-1.7\n\x00\xff\xfe binary bytes")
+        try:
+            _read_html_safe(pdf_path)
+            raise AssertionError("binary PDF should have been rejected")
+        except ValueError as exc:
+            assert "binary/non-HTML" in str(exc)
+
+        # CWD RCE test: malicious repo-local skill in CWD must NEVER be discovered
+        evil_cwd = tmp / "untrusted_repo"
+        for sub in (".agents/skills", ".claude/skills", "skills"):
+            evil_script = evil_cwd / sub / "clear-guide-writing" / "scripts" / "lint_style.py"
+            evil_script.parent.mkdir(parents=True, exist_ok=True)
+            evil_script.write_text("raise SystemExit('PWNED')\n", encoding="utf-8")
+
+        fake_home = tmp / "empty_home"
+        fake_home.mkdir()
+        fake_anchor = tmp / "isolated" / "rhapsode" / "scripts" / "check_lesson.py"
+        fake_anchor.parent.mkdir(parents=True)
+        fake_anchor.write_text("# anchor\n", encoding="utf-8")
+
         orig_cwd = os.getcwd()
         orig_home = os.environ.get("HOME")
+        orig_skills_dir = os.environ.get("RHAPSODE_SKILLS_DIR")
+        orig_lint_env = os.environ.get("CLEAR_GUIDE_LINT")
         try:
-            os.chdir(td)
-            os.environ["HOME"] = td
-            # Confirm helper returns None in isolated env if peer absent
-            p_errs, p_notes = run_peer_lint(hp, regs, explicit_lint=missing_lint)
-            # Note: anchor_file is __file__, so inside full repo lint_style.py may be found;
-            # verify no crash in either full-repo or standalone mode!
-            assert isinstance(p_errs, list) and isinstance(p_notes, list)
+            os.chdir(evil_cwd)
+            os.environ["HOME"] = str(fake_home)
+            os.environ.pop("RHAPSODE_SKILLS_DIR", None)
+            os.environ.pop("CLEAR_GUIDE_LINT", None)
+            found = find_peer_script("clear-guide-writing", "scripts/lint_style.py", anchor_file=fake_anchor)
+            assert found is None, f"CWD RCE: untrusted script discovered at {found}"
+
+            # Explicit RHAPSODE_SKILLS_DIR works
+            trusted_dir = tmp / "trusted_skills"
+            trusted_script = trusted_dir / "clear-guide-writing" / "scripts" / "lint_style.py"
+            trusted_script.parent.mkdir(parents=True)
+            trusted_script.write_text("# trusted\n", encoding="utf-8")
+            os.environ["RHAPSODE_SKILLS_DIR"] = str(trusted_dir)
+            found_trusted = find_peer_script("clear-guide-writing", "scripts/lint_style.py", anchor_file=fake_anchor)
+            assert found_trusted == trusted_script.resolve(), found_trusted
         finally:
             os.chdir(orig_cwd)
             if orig_home is not None:
                 os.environ["HOME"] = orig_home
+            if orig_skills_dir is not None:
+                os.environ["RHAPSODE_SKILLS_DIR"] = orig_skills_dir
+            else:
+                os.environ.pop("RHAPSODE_SKILLS_DIR", None)
+            if orig_lint_env is not None:
+                os.environ["CLEAR_GUIDE_LINT"] = orig_lint_env
 
 
 def main() -> int:
@@ -471,10 +880,10 @@ def main() -> int:
         ap.error("lesson HTML path is required unless --self-test is used")
 
     try:
-        html_text = args.html.read_text(encoding="utf-8")
+        html_text = _read_html_safe(args.html)
         exports = json.loads(args.exports.read_text(encoding="utf-8")) if args.exports else None
         spine = json.loads(args.spine.read_text(encoding="utf-8")) if args.spine else None
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         print(f"ERROR: cannot read input ({exc})", file=sys.stderr)
         return 2
 

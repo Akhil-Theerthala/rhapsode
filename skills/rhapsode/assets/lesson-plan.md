@@ -2,7 +2,7 @@
 
 **Canonical spine:** `.lesson/{{slug}}/spine/spine.json`  
 **Model exports:** `.lesson/{{slug}}/spine/exports.json`  
-**Manifest:** `.lesson/{{slug}}/manifest.json` (`activeVersion: v0`)
+**Manifest:** `.lesson/{{slug}}/manifest.json` (`modalities.html.activeVersion: "v0"`)
 
 Keep the concept ledger, prerequisite DAG, symbols, source SHA-256 digests, and atomic claim records inside `spine.json` alone—reference them by ID (`K01`, `SYM01`, `C01`, `SRC01`) below instead of duplicating tables.
 

@@ -16,7 +16,7 @@ Every technical explanation mixes distinct jobs: specifying exact rules, guiding
 - **`guide`:** Put the reader first (ISO 24495-1). Lead with the main point, then give context. Target <=25 words per sentence and <=6 sentences per paragraph, breaking rules intentionally when narrative flow needs room. Warm second person (`you`), contractions, and cohesive `This <noun>` openings are welcome. Each paragraph adds a new fact, contrast, or step.
 - **`spoken`:** Write for the ear, not the page. Contractions, natural `This`/`That` starts, em dashes (`—`) for vocal micro-pauses, short 2–5 word punches, and call-and-response questions are welcome. Spell out every slash as spoken words (slashes break TTS engines), avoid semicolons, keep `[audio tags]` and `<break>` tags out of display captions, and drop stiff written transitions (`furthermore`, `moreover`, `in conclusion`). Target <=30 words per spoken sentence.
 
-## 2. Deterministic Linter Matrix (`scripts/lint_style.py`)
+## 2. Deterministic Linter Matrix (`<clear-guide-writing-dir>/scripts/lint_style.py`)
 
 | Check | `spec` / `step` | `guide` | `spoken` |
 |---|---|---|---|
@@ -32,9 +32,9 @@ Every technical explanation mixes distinct jobs: specifying exact rules, guiding
 | Tier-1-Spoken written transitions | Advisory | Advisory | **Hard error** |
 | Tier-2 excess vocabulary (context-dependent) | Advisory | Advisory | Advisory |
 
-**Extraction:** HTML inputs use `data-register="spec|step|guide|spoken"` (aliases `strict`, `procedure`, `narrative`) and skip `<script>`, `<style>`, `<svg>`, `<pre>`, `<math>`, and `data-lint="ignore"`. Inline `<code>` and LaTeX math (`$...$`, `\(...\)`) are masked so code and equations never trigger false punctuation or word-count errors. Markdown inputs use `:::spec`, `:::step`, `:::guide`, `:::spoken`, `:::checkpoint` (`Q:`/`A:`), and legacy aliases (`:::script`, `:::worst`, `:::can-do`, `:::strict`).
+**Extraction:** HTML inputs use `data-register="spec|step|guide|spoken"` (aliases `strict`, `procedure`, `narrative`) on block or inline spans and skip `<script>`, `<style>`, `<svg>`, `<pre>`, `<math>`, and `data-lint="ignore"`. Headings (`<h1>`–`<h6>`) and short table labels (`<th>`, short `<td>`) are checked for Tier-1 slop without false-failing concise labels, while prose table cells inherit the enclosing register. Inline `<code>` and LaTeX math (`$...$`, `\(...\)`) are masked without swallowing currency pairs (`$5` ... `$10`) or inequalities (`x < y`). Markdown inputs use `:::spec`, `:::step`, `:::guide`, `:::spoken`, `:::checkpoint` (`Q:`/`A:`), and legacy aliases (`:::script`, `:::worst`, `:::can-do`, `:::strict`). Pass `--no-directives` (or an explicit `--register spoken`) to ignore inline register switches and lint plain prose strictly in one register.
 
-**Technical slash allowlist (`spec` and `guide` only):** Standard protocols/acronyms (`I/O`, `TCP/IP`, `HTTP/2`, `CI/CD`, `A/B`, `0/1`, `24/7`), numeric ratios (`1/2`, `13/15`), and SI/computing rates (`m/s`, `GB/s`, `ms/token`, `ops/s`). Disabled in `spoken` so TTS pronounces explicit words.
+**Technical slash allowlist (`spec` and `guide` only):** Standard protocols/terms (`I/O`, `read/write`, `TCP/IP`, `HTTP/2`, `CI/CD`, `A/B`, `0/1`, `24/7`, plus compounds like `I/O-bound`), numeric/asymptotic ratios (`1/2`, `13/15`, `1/n`, `O(N/2)`), and SI/computing rates (`m/s`, `m/s^2`, `KB/s`, `MB/s`, `GB/s`, `ms/token`, `ops/s`). Spaced prose slashes (`input / output`) are always flagged. Disabled in `spoken` so TTS pronounces explicit words.
 
 ## 3. Curated Two-Tier Lexical Lists (Zero-False-Positive Design)
 
