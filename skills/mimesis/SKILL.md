@@ -30,8 +30,9 @@ Write the completed video to `videos/<slug>.mp4` and its caption sidecar to `vid
 
 Resolve these before Stage 1 and write them in `record.md`.
 
+- **Effort:** Default to `medium`. Choose `low`, `medium`, or `high` for the content scope, using the same scopes as Parable. Load [Effort](references/effort.md) for the content contract and depth rules. There is no video length limit. Runtime follows full coverage of the content scope, and production quality stays unchanged.
 - **Content tier and ownership:** Tier A is a verified Rhapsode lesson with its ledger, model, claim records, exports, and verification evidence. Tier B is a ledger and claim records without a finished lesson. Tier C is a raw topic, notes, or brief. For Tier C, run Rhapsode stages 1 through 4 before narrative work. Keep Rhapsode inputs read-only and return content defects to Rhapsode. If the user refuses Rhapsode, label every artifact and the delivery note unverified.
-- **Scope, format, and captions:** Set the learner, objective, target runtime with tolerance, and format. Default to 1920 by 1080 at 30 fps. Use burned-in captions plus an SRT sidecar when narration exists. Use estimated timing when narration is off.
+- **Scope, format, and captions:** Set the learner, objective, and format. Default to 1920 by 1080 at 30 fps. Use burned-in captions plus an SRT sidecar when narration exists. Use estimated timing when narration is off. Derive the runtime from the content plan and spoken script.
 - **Narration and secrets:** Default narration to `off`. Enable ElevenLabs only when the user asks for it and names an `.env` file. Use `--narrate elevenlabs --env-file /path/to/.env`, or resolve a natural-language request naming the provider and path to the same choice. If no path is given, ask and wait. Read only that named file, and keep the API key in memory. Store the env path, voice id, model id, output format, and settings in the plan.
 - **Render intent:** Build and preview first unless the user explicitly asks to render or asks for the final MP4. Confirm an ambiguous request.
 
@@ -47,7 +48,7 @@ Load [Narrative decisions and spoken screenplay](references/narrative-and-script
 - Label every simplification, analogy, dated explanation, and contested claim with its limit.
 - State the opening promise and the payoff. Ground tension in a real constraint or failed prediction.
 
-**Ready when:** Every retained concept has a ledger row and every factual beat has a claim ID or source. Every cut concept has a reason. The time budget sums to target within tolerance. The opening gives the overall frame before any case applies it. Every new claim names its source and verification step.
+**Ready when:** Every retained concept has a ledger row and every factual beat has a claim ID or source. Every cut concept has a reason. The provisional time budget covers every retained beat and its holds. The opening gives the overall frame before any case applies it. Every new claim names its source and verification step.
 
 ## 2. Write the screenplay
 
@@ -56,10 +57,10 @@ Use the screenplay format and spoken-form tables in the narrative reference to w
 - Give each spoken line one stable ID and claim or kind tags.
 - Write for one pass through the ear. State the meaning before an equation or symbol, expand notation into spoken words, and keep one term per concept.
 - Apply `clear-guide-writing`: guide voice for motivation and transitions, strict technical mode for definitions and procedures.
-- Estimate runtime at the recorded planning pace plus holds. Cut a beat or split an overlong lesson.
+- Estimate runtime at the recorded planning pace plus holds. Record it as `targetSeconds` with a tolerance. Keep all core content, remove restatement, and split the lesson when comprehension benefits.
 - Run a cold read or audio-only listen before accepting the script.
 
-**Ready when:** Every factual spoken line and on-screen factual value carries a claim tag or source. Every spoken number matches the model export or a recorded calculation. The linter reports no hard errors. A cold listener can restate the through-line, and the read fits the time budget without rushing.
+**Ready when:** Every factual spoken line and on-screen factual value carries a claim tag or source. Every spoken number matches the model export or a recorded calculation. The linter reports no hard errors. The script sets a planned runtime and tolerance. A cold listener can restate the through-line, and the read needs no rushing.
 
 ## 3. Plan scenes and continuity
 

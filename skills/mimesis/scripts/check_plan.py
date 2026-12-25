@@ -21,6 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+EFFORTS = {"low", "medium", "high"}
 KINDS = {"claim", "narrative", "analogy", "boundary"}
 TRANSITIONS = {"cut", "camera", "match", "morph", "push", "dissolve", "wipe", "type", "sound"}
 CUE_MIN_MS = 700
@@ -190,6 +191,8 @@ def validate(plan_path: Path, script_path: Path | None = None) -> list[str]:
     for key in ("slug", "title", "compositionId"):
         if not isinstance(meta.get(key), str) or not meta[key].strip():
             err(f"meta.{key} must be a non-empty string")
+    if meta.get("effort") not in EFFORTS:
+        err("meta.effort must be 'low', 'medium', or 'high'")
     for key in ("fps", "width", "height"):
         if not is_int(meta.get(key)) or meta[key] <= 0:
             err(f"meta.{key} must be a positive integer")
@@ -662,6 +665,7 @@ def self_test() -> None:
                 "slug": "test",
                 "title": "Test",
                 "compositionId": "TestLesson",
+                "effort": "medium",
                 "fps": 30,
                 "width": 1280,
                 "height": 720,
@@ -733,6 +737,10 @@ def self_test() -> None:
             return root / "plan.json"
 
         assert validate(write(plan)) == [], validate(write(plan))
+
+        bad = copy.deepcopy(plan)
+        bad["meta"]["effort"] = "ultra"
+        assert any("meta.effort" in item for item in validate(write(bad)))
 
         bad = copy.deepcopy(plan)
         bad["scenes"][0]["lines"][0]["narration"]["textSha256"] = "0" * 64

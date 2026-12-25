@@ -22,7 +22,7 @@ The checker defaults to `script.md` beside the plan. Use `--script` to name anot
 
 The checker enforces:
 
-- plan version, metadata, target runtime, and numeric fields
+- plan version, metadata, effort value, target runtime, and numeric fields
 - claims registry, claim tags, on-screen claim tags, and line kinds
 - screenplay headings, line IDs, exact spoken text, visual action, on-screen text, and tags
 - unique scene and line IDs, scene boundaries, overlap subtraction, and line order

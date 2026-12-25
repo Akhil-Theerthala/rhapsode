@@ -30,7 +30,7 @@ Scoring and the golden-reference suite are deferred.
 | | Rhapsode | Parable | Mimesis |
 |---|---|---|---|
 | Job | Build one verified lesson | Critique and refine a lesson | Turn verified content into one narrated lesson video |
-| Run | One pass | Iterative loop | Six gated stages |
+| Run | One pass | Iterative loop | Six gated stages, content scope from Parable effort |
 | Gate | Verification gates | Rubric gate | Plan, content, and rendered-output gates |
 | Output | Lesson and checks | Versioned lesson and review log | Video, screenplay, scene plan, and verification record |
 

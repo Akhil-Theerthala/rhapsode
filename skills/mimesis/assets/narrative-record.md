@@ -2,11 +2,13 @@
 
 ## Run options
 
+- **Effort:** {{low, medium, or high. Uses Parable's content scope. Sets no video length limit.}}
+- **Rhapsode depth:** {{Per-concept depth used for Tier C or content expansion, or not applicable}}
 - **Content tier:** {{A, B, or C}}
 - **Source paths and SHA-256 hashes:** {{Verified lesson, ledger, claim records, model exports, and verification files}}
 - **Input status:** {{Verified, provisional, or unverified with the reason}}
 - **Learner and prior knowledge:** {{Who the video is for and what they already know}}
-- **Purpose and target runtime:** {{Goal, target seconds, and tolerance}}
+- **Purpose:** {{What the lesson is for and how the learner will use it}}
 - **Format:** {{Width, height, and fps. Default 1920 by 1080 at 30 fps}}
 - **Narration:** {{off, or elevenlabs with the user-named .env path, voice ID, model ID, and settings}}
 - **Captions:** {{Burned-in captions plus sidecar SRT, sidecar only, or none}}
@@ -16,6 +18,7 @@
 
 ## Content contract
 
+- **Effort coverage:** {{Core insights covered across all supplied resources, plus the distinctions, steps, or capabilities required by the effort}}
 - **Claim authority:** {{Ledger path and claim record paths}}
 - **Claims in scope:** {{Claim IDs carried into the video}}
 - **Added claims:** {{New factual claims with source and verification plan, or none}}
@@ -67,7 +70,7 @@
 |---|---|---|---|---|---|
 | {{S01}} | {{Narrative beat}} | {{S01-L01 to S01-L04}} | {{Because, but, or so link}} | {{Claim IDs and boundary}} | {{Seconds}} |
 
-- **Planned total:** {{Sum of segments in seconds, target range, and hold allowance}}
+- **Planned total:** {{Provisional sum of segment seconds and holds. Final `targetSeconds` and tolerance come from the drafted script.}}
 - **Hold budget:** {{Cold open, definition or formula, answer, comparison, and end-card pauses}}
 - **Opening check:** {{How the hook gives a concrete instance and the overall frame before any case applies it}}
 

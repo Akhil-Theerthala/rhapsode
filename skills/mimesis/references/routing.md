@@ -48,6 +48,6 @@ Build in two passes when the project is new. A greybox or single-scene preview c
 
 Render only when the user explicitly requests the final file. A clear request such as "render the MP4" or "make the final video" counts. An ambiguous request to plan or build the lesson does not. Before a full render, confirm the output path and runtime.
 
-## Scope limits in v1
+## Scope limits
 
-Mimesis does not provide effort tiers, review councils, scoring, checkpoints, music composition, sound-effect libraries, or non-ElevenLabs narration. Use Parable for a critique loop. Add another provider or audio pipeline only when a user asks for it.
+Mimesis effort uses Parable's low, medium, and high content scopes. Effort changes content scope and depth only. Animation, choreography, scene count, and verification quality stay the same across levels. Mimesis does not provide review councils, scoring, checkpoints, music composition, sound-effect libraries, or non-ElevenLabs narration. Use Parable for a critique loop. Add another provider or audio pipeline only when a user asks for it.

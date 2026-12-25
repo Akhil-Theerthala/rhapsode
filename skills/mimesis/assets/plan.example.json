@@ -4,6 +4,7 @@
     "slug": "binary-search",
     "title": "Why binary search halves the work",
     "compositionId": "BinarySearchLesson",
+    "effort": "medium",
     "fps": 30,
     "width": 1920,
     "height": 1080,
