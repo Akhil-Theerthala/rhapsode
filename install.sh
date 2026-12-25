@@ -11,11 +11,11 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options] [skills-directory]
 
-Install Rhapsode, Parable, and Mimesis skills.
+Install Rhapsode, Parable, Mimesis, and Clear Guide Writing skills.
 
 Options:
-  --with-dependencies  Also install shared skill dependencies
-  --dependencies-only  Install shared dependencies only
+  --with-dependencies  Also install external dependency skills
+  --dependencies-only  Install external dependencies only
   -h, --help           Show this help
 
 The default skills directory is ~/.agents/skills.
@@ -70,10 +70,12 @@ install_skill_dir() {
 }
 
 candidate_roots=(
+  ".agents/skills"
   "$HOME/.agents/skills"
   "$HOME/.config/opencode/skills"
   "$HOME/.claude/skills"
   "$HOME/.codex/skills"
+  "$HOME/.cursor/skills"
   "$HOME/.gemini/antigravity/skills"
   "$HOME/.minimax/skills"
 )
@@ -124,7 +126,7 @@ clone_repo() {
 
 install_core() {
   local skill
-  for skill in rhapsode parable mimesis; do
+  for skill in rhapsode parable mimesis clear-guide-writing; do
     install_skill_dir "$skill" "$repo/skills/$skill"
   done
 }
@@ -134,8 +136,6 @@ install_dependencies() {
   local name
   local loc
   local need_anthropic
-
-  copy_dependency "clear-guide-writing" "$repo/skills/clear-guide-writing"
 
   anthropic_skills=(frontend-design canvas-design pdf docx pptx xlsx web-artifacts-builder)
   need_anthropic=0

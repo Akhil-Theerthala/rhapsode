@@ -1,17 +1,44 @@
-# Plan checks around understanding
+# Plan constructive checks and transfer
 
-Match checks to the concept and symbol ledger and the promised learner action. If the learner should diagnose failures, give a fresh failure case and ask which concept explains it. If the learner should compare methods, ask about a new case with a meaningful trade-off.
+Match every check to the **verified spine** and the promised learner action. If the learner must diagnose failures, present a fresh failure case and ask which condition broke. If the learner must compare methods, present a new case with a meaningful trade-off.
 
-## Check the learner's understanding
+## Enforce the ICAP >= Constructive gate
 
-- **Prediction:** Ask the learner to predict a result before revealing the explanation. Use only concepts already taught. Keep the answer out of visible prose or any element that shares the prompt's viewport. Let the learner compare a committed prediction with the explanation afterward.
-- **Multiple choice:** Use four options with similar structure and length. Mark one correct answer. Rotate correct positions across checks. Each wrong option should reflect a plausible misconception. Do not repeat a unique phrase from the stem only in the correct option. Give feedback that explains why the answer holds or fails.
-- **Written recall:** Ask the learner to reconstruct a concept, explain a mechanism, or apply a rule to a fresh case. Provide space to write before revealing the answer. The model answer should cover every part of the prompt and list valid alternatives. Keep it from revealing an adjacent check.
+Classify every interactive widget and check by **observable overt learner behavior** (Chi & Wylie, 2014):
 
-## Cover the concept and symbol ledger
+| ICAP Mode | Overt Learner Behavior | Lesson Gate |
+|---|---|---|
+| **Passive** | Reads prose, views static chart, or watches autoplay animation | Static figure only; never counts as a widget or check |
+| **Active** | Drags sliders, clicks preset tabs, hovers tooltips, or steps an animation *without generating an externalized output* | **Insufficient alone**—requires a Constructive Wrapper |
+| **Constructive** | Generates an externalized prediction, causal warrant, target configuration, missing step, or fresh-case diagnosis beyond presented text | **Required minimum** for every core widget and check |
 
-List each essential concept and distinction from the ledger against at least one teaching block and one check. Leave optional material untested. Do not reuse the worked example with only one value changed. Avoid repeating one concept across several checks unless later checks require transfer or synthesis.
+Standalone offline HTML lessons cannot natively satisfy true ICAP Interactive (which requires reciprocal constructive turn-taking with a live partner or adaptive conversational tutor). Treat **ICAP >= Constructive** as the honest engineering bar.
 
-## Avoid common check failures
+### Four approved Constructive Wrappers for HTML widgets
 
-Check every question stem against the conditions in the lesson. Include the qualifier that makes the answer unique. Derive each initial state from a legal origin or assert its invariants, then recompute every value quoted in the stem and model answer from the reference model exports. Remove distractors that are obviously wrong or unrelated. Make sure feedback teaches the cause, not only the result. A check should remain meaningful after a nearby answer has been disclosed.
+Pair every adjustable widget with at least one wrapper whose verification logic runs on the shared reference model:
+
+1. **Predict-Commit-Test (POE Widget):** Learner commits a predicted value/direction and a brief causal reason before unlocking the run and comparing against computed output.
+2. **Target-Constraint Synthesis:** Learner tunes controls to satisfy an unseen quantitative or qualitative invariant (for example, triggering a boundary condition while holding another variable fixed) and confirms why it holds.
+3. **Fault-Induction / Boundary Diagnosis:** Learner inspects a misbehaving preset or pushes inputs until an assumption breaks, then identifies which validity condition failed.
+4. **Faded-Step Execution Workbench:** Widget reveals intermediate states of a procedure or derivation with one or more steps backward-faded; learner supplies the missing step before advancing.
+
+## Author high-validity checks
+
+- **Prediction / POE:** Require both an outcome prediction and a brief causal warrant before revealing the explanation. Use only concepts already taught, keep the answer outside the prompt's viewport, and let the learner compare their committed prediction against model-verified counter-evidence.
+- **Multiple choice (Haladyna et al., 2002):** Write **3–4 plausible options** of parallel grammar and length; use 3 strong options rather than padding a weak fourth filler. Place the central problem in a positive stem (bold and capitalize any unavoidable negative such as **NOT** or **EXCEPT**). Avoid "All of the above" and "None of the above." Rotate keyed positions across checks, keep unique stem phrasing out of only the correct option, and tie every distractor to a plausible misconception with causal feedback explaining why it holds or fails.
+- **Two-Tier diagnostic (Treagust, 1988):** Required for every concept grounded with `REFUTATION_POE`. Tier 1 tests the predicted outcome; Tier 2 tests the causal justification using misconception-based distractors. Feedback must distinguish all four states—right+right (mastery), right+wrong (lucky guess or surface rule), wrong+wrong (active misconception), and wrong+right (procedural slip).
+- **Written recall and faded completion:** Ask the learner to complete a backward-faded step, reconstruct a mechanism, or apply a rule to a fresh case. Provide writing space before revealing the model answer. Ensure the rubric-backed model answer covers every part of the prompt, lists valid alternatives, and remains independent of adjacent checks.
+
+## Schedule spaced retrieval and interleaving
+
+Map every essential concept and distinction in `spine.json` to at least one teaching block and one **constructive check**. Leave deferred or optional material untested, and build fresh cases instead of changing one digit of the worked example.
+
+Separate **blocked drill** from **spaced retrieval and interleaving**:
+
+- Place at least one **later-section retrieval callback** (at `medium` and `high` depth) that requires recalling an earlier concept on a fresh scenario *without* re-explaining it; link back to its **single teaching home** only inside post-attempt feedback.
+- Include at least one **interleaved discrimination set** (at `medium` and `high` depth) mixing 2–4 confusable concepts or methods from earlier sections without section labels, so the learner must first decide *which* rule applies before solving.
+
+## Guard check integrity
+
+Verify every stem against the lesson's declared conditions and include the qualifier that makes the answer unique. Derive every exercise initial state from a legal origin or assert its state invariants, simulate it forward through the Stage 3 model, and export the exact values and model answers into `exports.json`. Ensure every check stays meaningful even after an adjacent answer disclosure has been opened.

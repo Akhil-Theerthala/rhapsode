@@ -1,41 +1,59 @@
-# Verify the lesson
+# Verify the lesson (Three-Gate Verification)
 
-Use the lesson plan, concept and symbol ledger, and reference model as acceptance criteria. Run three gates and record the evidence.
+Treat `.lesson/<slug>/spine/spine.json`, `exports.json`, and `lesson-plan.md` as executable acceptance criteria. Run all three gates in order and record commands and results in `.lesson/<slug>/html/v<N>/verification.md`. Any failed gate blocks delivery.
 
-## Gate 1. Model, exports, and quantified claims
+## Gate 1. Adaptive model oracle, exports, and verified spine
 
-Execute the saved model from its initial state. Simulate forward. Keep distinct execution phases or branches separate.
+Run the Stage 3 reference model from its initial state, simulate forward, and keep distinct execution phases separate. Declare `"model_types"` in `exports.json` (`continuous`, `piecewise`, `stochastic`, `discrete_table`, or a combination) and execute every applicable regime:
 
-- Every worked number, table value, diagram value, control preset, caption, accessible description, and answer must come from a model export. Fixed states must arrive through build-time exports. Continuous widgets must inline a shared script implementing the same equations and produce DOM output that matches the reference model.
-- Assert shapes, spaces, units, domain limits, normalization, thresholds, conservation relations, and boundary cases. Check every claim containing **always**, **never**, **only**, **equals**, or **all** across every regime where the lesson applies it.
-- Check that each operation's inputs and outputs stay in the declared domain or space. Do not treat a score as a probability or one vector space as another.
-- If no executable model fits the subject, use a checked state table with independently calculated entries and record how each was verified.
-- Have a fresh subagent or reviewer with source access audit the model rules against the supplied material and cite every rule to its source. Record the review and any unresolved disagreement. If no reviewer is available, cite each rule to its source yourself and record that gap.
-- Derive every exercise state from a legal origin or assert its state invariants before simulating forward. An unreachable state, impossible option, or model mismatch blocks completion until fixed.
-- Evaluate each exported claim predicate on unrounded operands. Check its declared domain, numerical tolerance, tie semantics, and undefined outcomes. Test discriminating counterexamples that reverse the relation, omit a factor, or remove a guard. Increase display precision when rounding hides a real distinction.
+| Regime | Applies to | Required assertion |
+|---|---|---|
+| **`R1_NOMINAL`** | All `model_types` | Every worked case, UI preset, and exercise initial state (derived from a legal origin or asserted state invariant). |
+| **`R2_BOUNDARY_EXTREMES`** | `continuous`, `piecewise`, `stochastic` (opt `discrete_table`) | Closed endpoints and open-endpoint approaches (2-value BVA). |
+| **`R3_THRESHOLD_BRACKET`** | `piecewise` (opt `stochastic` if thresholded) | For every threshold `t`, test `t - eps`, `t`, and `t + eps` (3-value BVA) verifying the declared tie rule at `t`. |
+| **`R4_DEGENERATE`** | All `model_types` (where legal) | Zero, empty, singleton, and tied inputs yield finite output (`math.isfinite`) or a documented sentinel. |
+| **`R5_INVALID_REJECTION`** | All executable models | Out-of-domain inputs and type-space mismatches (e.g., logits passed as probabilities) raise `ValueError`/`TypeError`. |
+| **`R6_METAMORPHIC_INVARIANT`** | `continuous`, `piecewise`, `stochastic` (opt `discrete_table`) | At least two domain-true metamorphic relations (conservation, monotonicity, shift/scale/permutation invariance, or large-`N` convergence). |
+| **`P1_CROSS_RUNTIME_PARITY`** | Any lesson with a JS widget | Inlined `<script id="rhapsode-model">` matches `exports.json["test_vectors"]` via exact match (ints/bools/strings) and PEP 485 `isclose` (`rel_tol=1e-9, abs_tol=1e-12` defaults). |
 
-## Gate 2. Ledger, explanation, and prose
+- **Stochastic determinism (`prng_seed`):** When `"stochastic"` is in `model_types`, record integer `prng_seed` and `prng_algorithm` in `exports.json`, isolate RNG state via `random.Random(seed)` (never global `random.seed()`), and avoid `Math.random()` in JS (use a precomputed draw buffer in `exports.json` or a shared verified 32-bit PRNG). Verify distributional claims across a small validation seed set (e.g., 5 seeds) or an analytic bound.
+- **Unrounded claims & counterexamples:** Evaluate every computed claim predicate on unrounded operands, verify its declared domain, tolerance, and tie rule, and test at least one discriminating counterexample that flips the verdict (`counterexamplePassed: true`). Check every universal quantifier (**always**, **never**, **only**, **all**) across all active regimes.
+- **Source & spine audit:** Have a fresh reviewer with source access audit model rules against the supplied material (or cite each rule to its source yourself and record the gap). Run `python3 scripts/validate_spine.py .lesson/<slug>/spine/spine.json --html <draft.html>` and confirm exit `0`.
 
-Extract the final lesson prose, wrap each strict block in the fence the `clear-guide-writing` linter expects, and run `lint_style.py --pedantic`. Then read the whole lesson from start through final answer.
+## Gate 2. Static HTML checks, prose registers, and semantic audit
 
-- Every taught concept has a grounded passage, worked case, and boundary before any use or check. A concept appearing only in a table, figure, or list must receive a grounding passage or leave the taught scope.
-- The overall frame arrives before a case study applies it. For a method or design practice, the frame states what it is, what it covers, the process for developing it, and what it excludes.
-- Every point has one teaching home. A definition, distinction, rationale, or caution appears once where the learner needs it. Later mentions refer back or apply it without re-explaining. Higher depth adds new explanatory work, not another pass over the same point.
-- Apply the delete test to every paragraph. Each paragraph adds a fact, contrast, consequence, example, or step. Delete a paragraph that only rephrases the previous one. A recap must add a new link, decision rule, or retrieval task.
-- One name and one symbol identify one quantity throughout. Every symbol and metric is defined before use, and each metric connects to what it measures.
-- Every claim about which component or operation produces a value is traced from its named inputs. Check the direction of each implication. Keep distinct execution phases separate.
-- Match every claim record's consumers to the clause bound to it in the lesson, such as a `data-claim` element. Reject missing, unknown, stale, or mismatched bindings. Check the rendered clause against the export. Inspect unbound comparisons and qualifiers by hand; keyword searches only produce review leads.
-- A table uses the same entities and stage across columns. A summary retains its rule's conditions. A contrast uses a case that distinguishes both rules.
-- Prediction prompts rely only on preceding concepts and are not resolved in the same view or adjacent prose. A model answer covers every part of its prompt. Check that no correct option repeats a unique phrase from its stem.
-- Every diagram shows the states the text asks the learner to compare. Each arrow label names the signal or action it carries. Each failure mode names a remedy that addresses it.
-- Mark any illustrative shortcut or non-standard case and recompute its result.
+Run the deterministic HTML checker and prose register linter first:
 
-## Gate 3. Real-browser sweep and access
+```bash
+python3 scripts/check_lesson.py <draft.html> \
+  --exports .lesson/<slug>/spine/exports.json \
+  --spine .lesson/<slug>/spine/spine.json \
+  --extract-prose .lesson/<slug>/html/v<N>/extracted-prose.md
+```
 
-Open the built lesson in a real browser. For every interactive widget, visit each preset, named mode, and samples on both sides of each transition threshold as well as minimum, maximum, and representative interior values. Compare the rendered state with the model export.
+Then run `clear-guide-writing`'s `lint_style.py --pedantic` on `extracted-prose.md` (or record `prose_lint: skipped` and audit manually if `clear-guide-writing` is not installed). `check_lesson.py` blocks on unknown/missing/empty/stale `data-claim` bindings, missing `prng_seed`, external runtime URLs (while permitting `<a href>` citations and SVG `xmlns`), insufficient static fallback (`< 150` visible words or widgets lacking fallback/`<noscript>`), missing pre-rendered `role="status"`/`aria-live` when widgets exist, and CSS motion lacking `@media (prefers-reduced-motion: reduce)`.
 
-- Every control must update every dependent output. Visible captions, live-region messages, accessible descriptions, and bound claim clauses must all come from the rendered state. A parallel conditional message must not disagree with the display. No stale or duplicate state may survive an input change.
-- Plot domains and ticks must match the plotted data. Label display caps, clamps, or approximations.
-- Take desktop and phone-width screenshots of default and non-default presets. Check clipping, text overlap, captions, diagram labels, control contrast, and visible pressed or disabled states. Check that focus remains visible and moves to a sensible control after a rerender or when a control becomes disabled.
-- Check keyboard navigation and narrow scrolling. Disable JavaScript and repeat the reading path: essential content, explanations, and answer disclosures must remain reachable. Check print media with JavaScript enabled.
-- Check offline loading and console errors. Record screenshots, commands, and results. A failed gate blocks completion.
+Follow deterministic checks with a complete top-to-bottom read:
+
+- Every taught concept has a grounded passage (matching its ledger pattern), worked case, and boundary before any use or check, with a **single teaching home** and zero redundant restatement.
+- The overall frame precedes any case study; recaps add a synthesis, decision rule, or retrieval callback rather than repeating prose.
+- Every symbol and metric is defined before use with 1:1 naming consistency; every implication direction and execution phase matches the model.
+- Prediction/POE reveals sit outside the prompt's viewport; MCQs have 3–4 plausible distractors with causal feedback; `REFUTATION_POE` concepts include a Two-Tier check; diagrams show the exact states compared in prose.
+
+## Gate 3. WCAG 2.2 real-browser sweep
+
+Open `<draft.html>` in a real browser (Chromium/Playwright or DevTools) and pass all nine blocking checks (**B1–B9**):
+
+| ID | Check | Blocking Pass Criterion |
+|---|---|---|
+| **B1** | **Offline zero-error load** | `0` console errors, `0` uncaught page errors, `0` failed network requests with offline emulation enabled. |
+| **B2** | **Widget parity & sync** | Every preset, mode, min, max, interior sample, and threshold bracket (`t - eps`, `t`, `t + eps`) updates every dependent readout, caption, plot, and `data-claim` clause with zero stale state; `RhapsodeModel` passes `test_vectors` in `page.evaluate()`. |
+| **B3** | **Contrast (WCAG 1.4.3 / 1.4.11)** | Normal text `>= 4.5:1`, large text `>= 3:1`, active UI controls/borders/pressed states and meaningful chart marks/arrows `>= 3:1`. |
+| **B4** | **320 px reflow & overlap (WCAG 1.4.10)** | At `320x568` and `1280x800`: `scrollWidth <= clientWidth` (zero page-level horizontal scroll), zero clipped text or overlapping SVG labels; wide tables/diagrams scroll only inside their own `overflow-x: auto` + `tabindex="0"` container. |
+| **B5** | **Keyboard & focus (WCAG 2.4.11 / 2.4.13)** | Every interactive control is keyboard-reachable and operable, never fully hidden behind sticky bars, and shows a visible focus ring (`>= 2 px` perimeter, `>= 3:1` state contrast); focus moves sensibly if a control disables or rerenders. |
+| **B6** | **Target size (WCAG 2.5.8)** | Standalone interactive controls (`button`, `input`, `summary`, tabs, slider thumbs) meet `>= 24x24 CSS px` (or valid WCAG spacing/inline exception). |
+| **B7** | **Reduced motion (WCAG 2.3.3)** | Under `prefers-reduced-motion: reduce`, non-essential CSS and JS animations stop cleanly while interactive state updates stay intact. |
+| **B8** | **Live status messages (WCAG 4.1.3)** | Control changes and check submissions update a pre-rendered `role="status"` / `aria-live="polite"` node with matching state text without stealing focus. |
+| **B9** | **No-JS & print resilience** | With JavaScript disabled, full prose, worked numbers, static widget fallbacks, and `<details>`/`<summary>` answers work cleanly; print preview with JS enabled renders legible, unclipped pages. |
+
+**Advisory craft targets (non-blocking):** Aim for WCAG 1.4.6 AAA contrast (`>= 7:1`) on body prose and math labels, and capture a `375x812` phone screenshot alongside `320x568` and `1280x800`. Mark delivery **provisional** if any required browser check could not run.

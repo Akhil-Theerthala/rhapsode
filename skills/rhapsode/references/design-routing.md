@@ -1,35 +1,59 @@
-# Route design and delivery work
+# Route design and delivery work (Web Adapter)
 
-This skill owns the lesson plan, concept and symbol ledger, explanations, examples, practice, and accuracy. It does not own visual design. Load the installed skills below for their part of the work, and follow their current instructions. Do not repeat their design rules here. Design skills guide presentation, not verification; the author still runs [verification](verification.md).
+Rhapsode owns the **verified spine**, pedagogy, reference model, practice, and verification. Delegate visual craft, diagrams, prose registers, and non-HTML packaging to the installed skills below, passing medium-native **Web Adapter** constraints without duplicating each skill's internal rules. Visual skills guide presentation only; the author still runs [Verification](verification.md).
 
-| Work to do | Skill |
+| Work to do | Installed skill |
 |---|---|
 | Page identity, layout, typography, color, responsive behavior, interaction states, and visual craft for an HTML lesson | `frontend-design` |
-| Architecture diagrams, flowcharts, state machines, concept maps, trees, dependency graphs, timelines, charts, or other explanatory diagrams | `diagram-design` |
-| Physical or mechanical interactive models where an instrument makes the idea easier to understand | `anatomy` |
+| Architecture diagrams, flowcharts, state machines, concept maps, trees, dependency graphs, timelines, and charts | `diagram-design` |
+| Physical or mechanical interactive models where an isometric instrument explains the mechanism | `anatomy` |
+| **Three-register prose** (`spec`, `step`, `guide`) and deterministic prose linting | `clear-guide-writing` |
 | Static visual art, poster, or printable handout | `canvas-design` |
-| PDF output or PDF manipulation | `pdf` |
-| Word document output | `docx` |
-| Slide-deck output | `pptx` |
-| Spreadsheet output | `xlsx` |
-| Explanatory writing in plain language and simplified technical English | `clear-guide-writing` |
-| Complex multi-component React or Tailwind HTML artifact, when a single-page lesson is not the right form | `web-artifacts-builder` |
+| PDF, Word, slide-deck, or spreadsheet delivery | `pdf`, `docx`, `pptx`, `xlsx` |
+| Complex multi-component React/Tailwind artifact when a single-file HTML lesson is not the right form | `web-artifacts-builder` |
 
-Load a skill when its part of the work begins. If the requested output needs a format-specific skill, route the final packaging to it instead of reproducing that format's instructions here.
+Load each skill sequentially when its phase begins, and route non-HTML output to the matching format skill.
 
-## Brief the skills
+## Apply the Web Adapter brief
 
-Give each skill only the part it needs from the lesson plan:
+Give each skill only the slice of `.lesson/<slug>/spine/spine.json` and `lesson-plan.md` it needs, paired with these Web Adapter constraints:
 
-- For `frontend-design`: the learner, subject, required reading flow, key interaction states, and delivery format. Let it decide typography, palette, layout system, responsive behavior, and visual identity.
-- For `diagram-design`: which concept or process each diagram must explain, the exact states or relationships to show, and any labels that must appear. Let it choose diagram type, layout, color, and geometry.
-- For `anatomy`: the physical mechanism or analogy, its moving parts, and the quantity a control should change.
-- For `canvas-design`: the visual idea and essential labels for a static piece.
-- For `clear-guide-writing`: the exact blocks that need plain-language or strict technical treatment.
+- **`frontend-design`:** Pass the learner (`entry_profile`), subject, reading sequence, required constructive widget states, and delivery format. Specify Web Adapter floors: single-file offline-capable HTML, `45–75 ch` reading measure (`~66 ch` ideal), `16–18 px` body type (`>= 1.5` line-height), WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3:1` non-text), tabular figures (`font-variant-numeric: tabular-nums`) on live readouts, keyboard-visible focus (`>= 2 px` / `>= 3:1`), `prefers-reduced-motion` support, and static `<details>` fallbacks. Let `frontend-design` choose palette, typography, layout system, and visual identity.
+- **`diagram-design`:** Pass the concept IDs, exact states or relationships to compare, and mandatory symbol labels from `spine.json`. Request Web Adapter dials: inline SVG (`doc-inline` `960x600` or `doc-wide` `1280x720`), `balanced` (`<= 12` nodes) or `simplified` (`<= 7` nodes) detail, `0.8–1.2 px` strokes, direct labels over detached legends, `overflow-x: auto` + `tabindex="0"` wrapper with `@media print` release, and full `<title>`/`<desc>`/`aria-labelledby` accessibility, overriding palette tokens to match the lesson theme.
+- **`anatomy`:** Pass the physical mechanism or analogy, moving parts, and the pure model equations from Stage 3. Keep the interactive `plateHtml`/`IsoFigure` card framing (title, hint, live readout, caption), pointer + keyboard controls, `prefers-reduced-motion` pause, and `320–390 px` mobile legibility.
+- **`clear-guide-writing`:** Pass which blocks take `guide` register (`data-register="guide"`) versus `spec` / `step` registers (`data-register="spec"` or `"step"`).
+- **`canvas-design` / format skills:** Pass the verified visual idea, essential labels, and `exports.json` values needed for static output.
 
-## Keep these boundaries
+## Optional `spine.json::visualHandoff` for companion videos
 
-- Follow the design skill for visual decisions. Do not reproduce its palette, typography, CSS, SVG, or layout rules in this skill.
-- Tell the builder which states the lesson needs and what each display must let the learner compare. Do not design the display here.
-- Keep the final lesson faithful to the plan. When a design change alters what a diagram or control shows, return to the concept and symbol ledger and adjust the text and explanation.
-- If a named skill is not installed, say so. Use a simple accessible fallback and record the missing skill in the delivery note.
+Once `frontend-design`, `diagram-design`, and `anatomy` settle the lesson's palette, typography, and core visual metaphors, optionally record semantic design intent under top-level `"visualHandoff"` in `.lesson/<slug>/spine/spine.json` so a downstream `mimesis` video keeps consistent metaphors and color roles (while automatically recalibrating luminance to `>= 7:1` and `>= 2.5 px` strokes for 16:9 YUV 4:2:0 video):
+
+```json
+{
+  "visualHandoff": {
+    "theme": "light",
+    "palette": { "ground": "#FAF9F6", "ink": "#181C20", "muted": "#5A6470", "accent": "#B45309" },
+    "typography": { "display": "Fraunces", "body": "Inter", "mono": "IBM Plex Mono" },
+    "symbolRoles": { "mid": "accent", "lo": "muted", "hi": "muted" },
+    "metaphors": [
+      {
+        "id": "window",
+        "conceptIds": ["K02", "K03"],
+        "kind": "diagram",
+        "analogy": "Row of sorted cards narrowed by an active bracket",
+        "visualToken": "anchor-window",
+        "preserveAcrossMedia": true
+      }
+    ]
+  }
+}
+```
+
+Store only semantic roles, font family names, symbol-to-role bindings, and metaphor IDs—keep CSS rules, pixel sizes, and layout coordinates inside the HTML build.
+
+## Ownership boundaries
+
+- Follow each installed skill for visual decisions instead of writing custom CSS, SVG, or layout rules here.
+- Specify *which* conceptual states and comparisons a display must make visible; let the design skill design the visual form.
+- Keep the lesson faithful to the **verified spine**: whenever a visual change alters what a figure or control shows, update `spine.json` / `exports.json` and prose together.
+- If a named skill is missing, state the gap, use a clean accessible fallback, and mark the missing skill in the delivery note.

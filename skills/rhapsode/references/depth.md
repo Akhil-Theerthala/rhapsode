@@ -1,25 +1,38 @@
-# Choose the depth
+# Choose depth and entry profile
 
-Apply one overall profile. Depth is the resolution each concept needs, not the amount of text. Some concepts can receive a lighter treatment inside a deeper lesson.
+Target rigor (`depth`) and starting scaffolding (`entry_profile`) are **two independent controls**:
 
-Depth changes the explanatory work, not how often the lesson repeats a point. At low depth, keep the lesson terse: state each essential point once with one concrete anchor, and omit a recap that only restates it. At medium depth, add the mechanism, contrast, or connecting step between ideas. At high depth, add derivations, implementation, and failure diagnosis. At every depth, cut restatement before adding detail.
+- **`depth` (`low` | `medium` | `high`)** sets the **target cognitive rigor** (Webb Depth-of-Knowledge, DOK 1–4 / Hess Cognitive Rigor Matrix) that the learner should reach by the end of the lesson.
+- **`entry_profile` (`novice` | `practitioner` | `advanced`, optional)** sets the **starting scaffolding and prerequisite ramp** to prevent both novice cognitive overload and expert **expertise reversal** (Kalyuga et al., 2003). When omitted, infer `entry_profile` from the user's request and supplied materials and record it in the lesson plan.
 
-When the request does not name a depth, infer the smallest level that supports the stated use and learner. If that use remains unclear, choose a defensible level and state its boundary in the lesson. Do not default to a level without considering the materials.
+Depth changes the cognitive work, never how often a point is restated. Cover **100% of essential concepts in the supplied scope** at every depth—apply zero silent Pareto cuts. Defer a concept only when the user explicitly requests a time-boxed or exam-triage subset, and list every deferred concept with its `deferReason` in `spine.json` and the lesson's visible boundary section.
 
-| Decision | `low` | `medium` | `high` |
+## Target rigor by `depth`
+
+When the request omits `depth`, choose the smallest level that supports the stated use and record the choice and boundary visibly. Some secondary concepts may take a lighter treatment inside a deeper lesson.
+
+| Decision | `low` (Target DOK 1–2) | `medium` (Target DOK 2–3) | `high` (Target DOK 3–4) |
 |---|---|---|---|
-| Learner action | Explain what each concept means, how concepts relate, and why they matter | Trace mechanisms by hand, distinguish cases, and apply the ideas | Derive results, implement procedures, or diagnose failures |
-| Prerequisite concepts | Only what is needed for the core idea, explained inline | The missing concepts that block the main mechanism | A connected prerequisite ramp for the assumptions behind the result |
-| Math and algorithms | Show behavior with two or three numbers or a visual. Omit derivations and proofs. | Trace small inputs before the general statement. | Build notation and assumptions. Include concrete and symbolic traces, derivations, and limits. |
-| Practice | Use a misconception check when useful. Procedures are optional. | Include an application or diagnostic checklist. | Include a verification checklist that detects failure cases. |
-| Interactive models | One directly adjustable exploration | Two focused explorations or one workbench with linked views | Two or three explorations across key stages, including a fault or boundary case |
-| Minimum explanatory figures | 2 | 2 | 3 |
-| Minimum multiple-choice checks | 2 | 2 | 3 |
-| Minimum written recalls | 1 | 1 | 2 |
-Treat these counts as minimum coverage, not a quota to fill with filler or repeated explanations. Record the chosen depth in the lesson plan and show it in the lesson's orientation or scope note where useful.
+| **Learner action** | Explain what each concept means, how concepts relate, and apply to straightforward cases | Trace mechanisms by hand, distinguish confusable cases, and select/apply methods on fresh problems | Derive results, implement procedures, evaluate trade-offs, or diagnose non-routine failures |
+| **Math and algorithms** | Show behavior with 2–3 numbers or a concrete visual; omit derivations and proofs | Concrete trace plus backward-faded step completion before general statements | Formal notation, assumptions, concrete + symbolic traces, backward-faded derivations, and failure limits |
+| **Practice & interleaving** | Targeted constructive checks (Two-Tier for `REFUTATION_POE` concepts); procedures optional | Fresh-case checks, diagnostic checklist, and at least one interleaved discrimination set | Verification/diagnosis checklist, spaced retrieval callbacks, and interleaved fault-diagnosis checks |
+| **Constructive widgets (ICAP >= C)** | One widget with a Constructive Wrapper (predict-commit-test or target-constraint challenge) | Two focused constructive widgets or one linked workbench requiring prediction, synthesis, or fault induction | Two or three constructive widgets across key stages, including a boundary or fault-induction case |
+| **Minimum explanatory figures** | 2 | 2 | 3 |
+| **Minimum MCQ / Two-Tier checks** | 2 | 2 | 3 |
+| **Minimum written recalls / faded tasks** | 1 | 1 | 2 |
 
-## Connect prerequisites to concepts
+Treat counts as minimum coverage rather than quotas for filler. Unguided ICAP Active sliders without a constructive task wrapper do not satisfy the widget requirement.
 
-Record each missing prerequisite in the concept and symbol ledger. Name the concept, procedure, or relationship it unlocks. Explain a brief prerequisite inline when it takes only a sentence or two. Group related prerequisites when the learner needs a connected ramp before the main material.
+## Calibrate scaffolding to `entry_profile`
 
-Return to the main material as soon as the prerequisite does its job. Remove a prerequisite that the lesson never uses. Treat textbook chapter numbers, slide numbers, and source file names as private planning notes, not learner-facing explanations.
+Keep `entry_profile` orthogonal to `depth`—a `novice` can target `low` or `high`, and an `advanced` reader can request `high` mastery without elementary arithmetic ramps.
+
+| `entry_profile` | Assumed baseline | Prerequisite ramp | Grounding & example pacing |
+|---|---|---|---|
+| **`novice`** | Literacy + basic arithmetic (or zero assumed subject jargon) | Connected prerequisite ramp for blocking math/concepts; concrete jargon-free anchor before every formalism; label every simplification honestly | Full `WORKED_TO_FADED` progression; guided `REFUTATION_POE` or `DIRECT_GROUNDING`; reserve open-ended Productive Failure until basic schemas are built |
+| **`practitioner`** *(default when sources assume baseline fluency)* | Familiar with adjacent-field notation and core terms; missing target mechanism or edge cases | Inline 1–2 sentence refreshers only for blocking gaps | Favor `CONTRASTING_CASES`, `REFUTATION_POE` (when a genuine misconception exists), and compact backward-faded traces |
+| **`advanced`** | Domain-fluent; wants fast formal precision, derivations, edge cases, and failure diagnosis | Omit elementary notation and arithmetic ramps; state assumptions concisely | Open directly with formal invariants, `CONTRASTING_CASES` / bounded Productive Failure, and DOK 3–4 fault diagnosis; skip routine full worked examples to prevent expertise reversal |
+
+## Connect prerequisites cleanly
+
+Record every missing prerequisite in `spine.json` with an explicit `requires` edge to the concept it unlocks. Explain a brief prerequisite inline in 1–2 sentences, or group related prerequisites into a tight ramp when `entry_profile` is `novice`. Return to the main concept as soon as the prerequisite does its job, and delete any prerequisite that no taught concept depends on (`validate_spine.py` flags unused prerequisites). Keep textbook chapter numbers, slide numbers, and source file names in `spine.json` metadata rather than learner-facing prose.

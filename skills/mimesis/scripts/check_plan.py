@@ -21,17 +21,20 @@ import copy
 import hashlib
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-EFFORTS = {"low", "medium", "high"}
+SPINE_VERSION = 1
+EFFORTS = {"low", "medium", "high", "ultra"}
 KINDS = {"claim", "narrative", "analogy", "boundary"}
 ROLES = {"hook", "claim", "definition", "example", "contrast", "step", "check", "recap"}
 TRANSITIONS = {"cut", "camera", "match", "morph", "push", "dissolve", "wipe"}
 SPEECH_BRIDGE_DEFAULT_KINDS = {"camera", "match", "morph", "dissolve"}
-CHROME_MODES = {"none", "minimal"}
+CHROME_MODES = {"none"}
 CAPTIONS_MODES = {"sidecar", "burned"}
 STITCHING_MODES = {"auto", "text", "off"}
 SOUND_DESIGN_MODES = {"minimal", "off"}
@@ -49,7 +52,7 @@ VISUAL_BEATS = {
 EVIDENCE_PREFIXES = {"claim": "claims", "ledger": "ledger", "source": "sources"}
 
 TOP_LEVEL_KEYS = {
-    "version", "meta", "presentation", "narration", "soundDesign", "timing",
+    "version", "spinePath", "meta", "presentation", "narration", "soundDesign", "timing",
     "claims", "ledger", "sources", "insights", "promises", "continuity",
     "chapters", "captions", "scenes",
 }
@@ -57,12 +60,12 @@ META_KEYS = {"slug", "title", "compositionId", "effort", "fps", "width", "height
 PRESENTATION_KEYS = {"chrome", "captionsMode", "styleBrief"}
 NARRATION_KEYS = {
     "provider", "envFile", "voiceId", "voiceName", "voiceNotes", "modelId",
-    "outputFormat", "settings", "normalization", "pronunciationDictionary",
+    "languageCode", "outputFormat", "settings", "normalization", "pronunciationDictionary",
     "stitching", "audioEffects",
 }
 SOUND_DESIGN_KEYS = {"mode", "roomTone", "kit"}
-ROOM_TONE_KEYS = {"prompt", "file", "volumeDb", "loop", "durationSeconds", "promptInfluence"}
-SFX_KIT_KEYS = {"id", "prompt", "durationSeconds", "promptInfluence", "file", "volumeDb", "timing", "loop"}
+ROOM_TONE_KEYS = {"prompt", "modelId", "file", "volumeDb", "loop", "durationSeconds", "promptInfluence"}
+SFX_KIT_KEYS = {"id", "prompt", "modelId", "durationSeconds", "promptInfluence", "file", "volumeDb", "timing", "loop"}
 INSIGHT_KEYS = {"id", "text", "status", "reason"}
 PROMISE_KEYS = {"id", "text", "spokenBy", "deliveredBy"}
 CONTINUITY_KEYS = {"id", "label", "symbols", "visualToken"}
@@ -78,7 +81,7 @@ LINE_KEYS = {
 }
 CUE_ITEM_KEYS = {"word", "occurrence", "visual", "sfx"}
 NARRATION_RECORD_KEYS = {
-    "audioFile", "alignmentFile", "measuredMs", "cueMs", "cueMsList",
+    "audioFile", "alignmentFile", "measuredMs", "generatedAt", "cueMs", "cueMsList",
     "requestId", "textSha256", "voiceConfigHash", "audioSha256",
 }
 
@@ -94,6 +97,7 @@ DEAD_AIR_WARN_RATIO = 0.35
 VISUAL_DROUGHT_WARN_MS = 7000
 MAX_SCENE_SFX_WARN = 2
 SFX_ANTICIPATION_FRAMES = 6
+DELIVERY_MONOTONY_RUN_WARN = 6
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 SCENE_HEADING = re.compile(r"^##\s+([A-Za-z0-9_-]+)\s*:\s*(.+?)\s*$")
@@ -101,22 +105,97 @@ SRT_TIME = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})")
 TTS_TAG_RE = re.compile(r"\[[^\[\]]*\]")
 DISPLAY_AUDIO_TAG_RE = re.compile(r"(?:^|(?<=\s))\[[A-Za-z][A-Za-z\s-]{1,30}\]")
 SSML_BREAK_RE = re.compile(r"<break\b[^>]*>", re.IGNORECASE)
-AI_SLOP_WORDS = [
-    "delve",
-    "tapestry",
-    "utilize",
-    "underscore",
-    "pivotal",
-    "testament",
-    "furthermore",
-    "moreover",
-    "it is important to note",
-    "in conclusion",
-]
+
+# Zero-FP Tier-1 slop patterns aligned with clear-guide-writing (dossier 03):
+# exempts noun utilization/utilisation and removes domain collisions (underscore, landscape, pivotal, leverage).
+TIER1_SLOP_PATTERNS: tuple[str, ...] = (
+    r"\bdelv(?:e|es|ed|ing)\b",
+    r"\btapestr(?:y|ies)\b",
+    r"\btestament\b",
+    r"\butili[sz](?:e|es|ed|ing)\b",
+    r"\bvibrant\b",
+    r"\bboast(?:s|ing)?\b",
+    r"\bseamlessly\b",
+    r"\bever-evolving\b",
+    r"\bgame-chang(?:er|ing)\b",
+    r"\bit is important to note(?: that)?\b",
+    r"\bit is worth noting(?: that)?\b",
+    r"\bit should be noted(?: that)?\b",
+    r"\bneedless to say\b",
+    r"\bat the end of the day\b",
+    r"\bin today'?s (?:fast-paced|modern|digital) (?:world|era|landscape)\b",
+    r"\bembark on a journey\b",
+    r"\bserves as a (?:testament|reminder|beacon)\b",
+    r"\bstands as a (?:testament|reminder|beacon)\b",
+)
+TIER1_SPOKEN_PATTERNS: tuple[str, ...] = (
+    r"\bfurthermore\b",
+    r"\bmoreover\b",
+    r"\badditionally\b",
+    r"\bin conclusion\b",
+    r"\bto summarize\b",
+)
 AI_SLOP_RE = re.compile(
-    r"\b(" + "|".join(re.escape(w) for w in AI_SLOP_WORDS) + r")\b",
+    "(?:" + "|".join(TIER1_SLOP_PATTERNS + TIER1_SPOKEN_PATTERNS) + ")",
     re.IGNORECASE,
 )
+
+SKILL_SEARCH_SUBDIRS = (
+    ".agents/skills",
+    ".claude/skills",
+    ".codex/skills",
+    ".cursor/skills",
+    ".gemini/skills",
+    ".opencode/skills",
+)
+GLOBAL_SKILL_ROOTS = (
+    Path.home() / ".agents" / "skills",
+    Path.home() / ".claude" / "skills",
+    Path.home() / ".codex" / "skills",
+    Path.home() / ".gemini" / "antigravity" / "skills",
+    Path.home() / ".config" / "opencode" / "skills",
+    Path.home() / ".cursor" / "skills",
+    Path.home() / ".minimax" / "skills",
+)
+
+
+def find_peer_script(
+    peer_skill: str,
+    rel_script: str,
+    *,
+    explicit: str | Path | None = None,
+    env_var: str | None = None,
+    anchor_file: Path | None = None,
+) -> Path | None:
+    """Locate a peer skill's executable script without assuming sibling install layout."""
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit).expanduser())
+    if env_var and os.environ.get(env_var):
+        candidates.append(Path(os.environ[env_var]).expanduser())
+    if anchor_file is not None:
+        for base in (anchor_file.parent.parent.parent, anchor_file.resolve().parents[2]):
+            candidates.append(base / peer_skill / rel_script)
+    cur = Path.cwd().resolve()
+    for parent in (cur, *cur.parents):
+        for sub in SKILL_SEARCH_SUBDIRS:
+            candidates.append(parent / sub / peer_skill / rel_script)
+        if (parent / ".git").exists():
+            break
+    for root in GLOBAL_SKILL_ROOTS:
+        candidates.append(root / peer_skill / rel_script)
+    seen: set[Path] = set()
+    for path in candidates:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved.is_file():
+            return resolved
+    return None
 
 
 def is_int(value) -> bool:
@@ -164,6 +243,9 @@ def voice_config_hash(narration: dict) -> str:
     audio_effects = narration.get("audioEffects")
     if isinstance(audio_effects, dict) and audio_effects:
         payload["audioEffects"] = audio_effects
+    language_code = narration.get("languageCode")
+    if isinstance(language_code, str) and language_code.strip():
+        payload["languageCode"] = language_code.strip()
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return sha256_text(raw)
 
@@ -891,7 +973,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         if not isinstance(meta.get(key), str) or not meta[key].strip():
             err(f"meta.{key} must be a non-empty string")
     if not isinstance(meta.get("effort"), str) or meta["effort"] not in EFFORTS:
-        err("meta.effort must be 'low', 'medium', or 'high'")
+        err("meta.effort must be 'low', 'medium', 'high', or 'ultra'")
+    effort_value = meta.get("effort") if isinstance(meta.get("effort"), str) else ""
     for key in ("fps", "width", "height", "planningWpm"):
         if not is_int(meta.get(key)) or meta[key] <= 0:
             err(f"meta.{key} must be a positive integer")
@@ -912,7 +995,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     if provider == "off":
         for key in (
             "envFile", "voiceId", "voiceName", "voiceNotes", "modelId",
-            "outputFormat", "normalization", "pronunciationDictionary",
+            "languageCode", "outputFormat", "normalization", "pronunciationDictionary",
             "stitching", "audioEffects",
         ):
             if narration.get(key) is not None:
@@ -935,7 +1018,7 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         model_id = narration.get("modelId") if isinstance(narration.get("modelId"), str) else None
         if narration.get("normalization") not in ("auto", "on", "off"):
             err("narration.normalization must be 'auto', 'on', or 'off'")
-        for opt_key in ("voiceName", "voiceNotes"):
+        for opt_key in ("voiceName", "voiceNotes", "languageCode"):
             val = narration.get(opt_key)
             if val is not None and (not isinstance(val, str) or not val.strip()):
                 err(f"narration.{opt_key} must be null or a non-empty string")
@@ -971,9 +1054,9 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         err("plan.presentation must be an object with 'chrome' and 'captionsMode'")
         presentation = {}
     check_keys(presentation, PRESENTATION_KEYS, "presentation")
-    chrome = presentation.get("chrome", "none")
+    chrome = presentation.get("chrome")
     if not isinstance(chrome, str) or chrome not in CHROME_MODES:
-        err("presentation.chrome must be 'none' or 'minimal'")
+        err("presentation.chrome must be 'none' (clean-frame zero-HUD contract)")
         chrome = "none"
     captions_mode = presentation.get("captionsMode")
     if not isinstance(captions_mode, str) or captions_mode not in CAPTIONS_MODES:
@@ -1014,10 +1097,13 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         err("soundDesign.roomTone.prompt must be a non-empty string")
                     elif rt_prompt is not None and (not isinstance(rt_prompt, str) or not rt_prompt.strip()):
                         err("soundDesign.roomTone.prompt must be a non-empty string when present")
-                    rt_vol = room_tone.get("volumeDb", -38)
+                    rt_model = room_tone.get("modelId")
+                    if rt_model is not None and (not isinstance(rt_model, str) or not rt_model.strip()):
+                        err("soundDesign.roomTone.modelId must be a non-empty string or null")
+                    rt_vol = room_tone.get("volumeDb", -22)
                     if not is_number(rt_vol):
                         err("soundDesign.roomTone.volumeDb must be a finite number")
-                        rt_vol = -38
+                        rt_vol = -22
                     rt_loop = room_tone.get("loop", True)
                     if not isinstance(rt_loop, bool):
                         err("soundDesign.roomTone.loop must be true or false")
@@ -1068,6 +1154,9 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         k_prompt = item.get("prompt")
                         if not isinstance(k_prompt, str) or not k_prompt.strip():
                             err(f"{k_where}.prompt must be a non-empty string")
+                        k_model = item.get("modelId")
+                        if k_model is not None and (not isinstance(k_model, str) or not k_model.strip()):
+                            err(f"{k_where}.modelId must be a non-empty string or null")
                         k_dur = item.get("durationSeconds")
                         if k_dur is not None and (not is_number(k_dur) or k_dur < 0.5 or k_dur > 30.0):
                             err(f"{k_where}.durationSeconds must be between 0.5 and 30.0")
@@ -1147,6 +1236,72 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             err(f"{name} contains duplicate IDs")
         registries[name] = set(values)
 
+    # Optional canonical Knowledge Spine linkage (spinePath -> spine.json + linked exports.json)
+    spine_claims: dict[str, dict] | None = None
+    spine_concepts: set[str] | None = None
+    spine_sources: set[str] | None = None
+    exports_claims: dict[str, dict] | None = None
+    spine_path_raw = plan.get("spinePath")
+    if spine_path_raw is not None:
+        if not isinstance(spine_path_raw, str) or not spine_path_raw.strip():
+            err("plan.spinePath must be a non-empty string or null")
+        else:
+            sp_candidate = Path(spine_path_raw.strip())
+            spine_file = sp_candidate.resolve() if sp_candidate.is_absolute() else (base / sp_candidate).resolve()
+            if not spine_file.is_file():
+                err(f"spinePath: spine.json not found: {spine_path_raw}")
+            else:
+                try:
+                    spine_doc = json.loads(spine_file.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    err(f"spinePath: cannot read spine.json: {exc}")
+                else:
+                    if not isinstance(spine_doc, dict) or spine_doc.get("version") != SPINE_VERSION:
+                        err(f"spinePath: spine.json must be an object with version {SPINE_VERSION}")
+                    else:
+                        spine_claims = {
+                            c["id"]: c
+                            for c in spine_doc.get("claims", [])
+                            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip()
+                        }
+                        spine_concepts = {
+                            c["id"]
+                            for c in spine_doc.get("concepts", [])
+                            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip()
+                        } | {
+                            sym["id"]
+                            for sym in spine_doc.get("symbols", [])
+                            if isinstance(sym, dict) and isinstance(sym.get("id"), str) and sym["id"].strip()
+                        }
+                        spine_sources = {
+                            s["id"]
+                            for s in spine_doc.get("sources", [])
+                            if isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"].strip()
+                        }
+                        model_cfg = spine_doc.get("model")
+                        if isinstance(model_cfg, dict) and isinstance(model_cfg.get("exportsPath"), str) and model_cfg["exportsPath"].strip():
+                            exp_raw = Path(model_cfg["exportsPath"].strip())
+                            exp_file = exp_raw.resolve() if exp_raw.is_absolute() else (spine_file.parent / exp_raw).resolve()
+                            if exp_file.is_file():
+                                try:
+                                    exp_doc = json.loads(exp_file.read_text(encoding="utf-8"))
+                                except (OSError, json.JSONDecodeError) as exc:
+                                    err(f"spinePath: cannot read exports.json: {exc}")
+                                else:
+                                    raw_exp_claims = exp_doc.get("claims") if isinstance(exp_doc, dict) else None
+                                    if isinstance(raw_exp_claims, dict):
+                                        exports_claims = {
+                                            k: v if isinstance(v, dict) else {}
+                                            for k, v in raw_exp_claims.items()
+                                            if isinstance(k, str)
+                                        }
+                                    elif isinstance(raw_exp_claims, list):
+                                        exports_claims = {
+                                            item["id"]: item
+                                            for item in raw_exp_claims
+                                            if isinstance(item, dict) and isinstance(item.get("id"), str)
+                                        }
+
     def check_evidence_list(values, where: str) -> list[str]:
         if not isinstance(values, list):
             err(f"{where} must be a list of evidence tags")
@@ -1162,6 +1317,22 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 continue
             if value not in registries[EVIDENCE_PREFIXES[prefix]]:
                 err(f"{where}: {token!r} is not listed in {EVIDENCE_PREFIXES[prefix]}")
+            if spine_claims is not None:
+                if prefix == "claim":
+                    if value not in spine_claims:
+                        err(f"{where}: {token!r} is not listed in spine.json claims")
+                    elif exports_claims is not None:
+                        c_obj = spine_claims[value]
+                        exp_key = c_obj.get("exportKey") or value
+                        needs_export = bool(c_obj.get("exportKey")) or c_obj.get("kind") == "computed"
+                        if needs_export and exp_key not in exports_claims:
+                            err(f"{where}: {token!r} (exportKey {exp_key!r}) is missing from exports.json claims")
+                        elif exp_key in exports_claims and exports_claims[exp_key].get("passed") is False:
+                            err(f"{where}: {token!r} failed verification in exports.json")
+                elif prefix == "ledger" and spine_concepts is not None and value not in spine_concepts:
+                    err(f"{where}: {token!r} is not listed in spine.json concepts or symbols")
+                elif prefix == "source" and spine_sources is not None and value not in spine_sources:
+                    err(f"{where}: {token!r} is not listed in spine.json sources")
             cleaned.append(token)
         if len(set(cleaned)) != len(cleaned):
             err(f"{where}: duplicate evidence tags")
@@ -1661,6 +1832,9 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                     req_id = line_narration.get("requestId")
                     if req_id is not None and (not isinstance(req_id, str) or not req_id.strip()):
                         err(f"{line_id}: narration.requestId must be a non-empty string or null")
+                    gen_at = line_narration.get("generatedAt")
+                    if gen_at is not None and (not isinstance(gen_at, str) or not gen_at.strip()):
+                        err(f"{line_id}: narration.generatedAt must be a non-empty ISO string or null")
 
                     measured_ms = line_narration.get("measuredMs")
                     if not is_int(measured_ms) or measured_ms <= 0:
@@ -1925,6 +2099,42 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 f"pacing: dead-air ratio is {dead_air_ratio * 100:.1f}% (> {int(DEAD_AIR_WARN_RATIO * 100)}%); "
                 "tighten leadInMs/holdAfterMs for presenter flow"
             )
+
+    # Native ultra effort soft reminder: concrete analogies + explicit boundaries
+    all_lines_flat = [line for sc in scene_records for line in sc["lines"]]
+    if effort_value == "ultra" and all_lines_flat:
+        kinds_present = {line.get("kind") for line in all_lines_flat}
+        missing_ultra = [k for k in ("analogy", "boundary") if k not in kinds_present]
+        if missing_ultra:
+            warn(
+                f"ultra: plan has zero {'/'.join(missing_ultra)} line(s); "
+                "ultra effort builds from zero assumed background with concrete analogies and explicit boundaries"
+            )
+
+    # Guided (non-brittle) Delivery soft diagnostics: never hard-error on custom wording
+    if all_lines_flat:
+        blank_delivery = sum(1 for line in all_lines_flat if not (line.get("delivery") or "").strip())
+        if provider == "elevenlabs" and blank_delivery > len(all_lines_flat) / 2:
+            warn(
+                f"delivery: {blank_delivery}/{len(all_lines_flat)} narrated lines have blank delivery; "
+                "add vocal intent cues (e.g. hook/curious, lean-in/quiet, payoff/grounded)"
+            )
+        run_val = ""
+        run_len = 0
+        warned_runs: set[str] = set()
+        for line in all_lines_flat:
+            norm_deliv = normalize(line.get("delivery") or "").casefold()
+            if norm_deliv and norm_deliv == run_val:
+                run_len += 1
+                if run_len == DELIVERY_MONOTONY_RUN_WARN and norm_deliv not in warned_runs:
+                    warned_runs.add(norm_deliv)
+                    warn(
+                        f"delivery: {run_len}+ consecutive lines repeat {norm_deliv!r}; "
+                        "vary vocal pace, volume, or tonality across beats"
+                    )
+            else:
+                run_val = norm_deliv
+                run_len = 1 if norm_deliv else 0
 
     timeline = (
         build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, scene_records, transitions)
@@ -2213,6 +2423,69 @@ def self_test() -> None:
         bad["presentation"]["chrome"] = "hud"
         assert any("presentation.chrome" in item for item in check_plan(bad, "bad_chrome.json")[0])
 
+        bad = copy.deepcopy(example_plan)
+        bad["presentation"]["chrome"] = "minimal"
+        assert any("presentation.chrome" in item for item in check_plan(bad, "minimal_chrome.json")[0])
+
+        bad = copy.deepcopy(example_plan)
+        del bad["presentation"]["chrome"]
+        assert any("presentation.chrome" in item for item in check_plan(bad, "missing_chrome.json")[0])
+
+        # Native ultra effort passes and emits soft warning if analogy/boundary lines are missing
+        ultra_plan = copy.deepcopy(example_plan)
+        ultra_plan["meta"]["effort"] = "ultra"
+        u_errs, u_warns, _ = check_plan(ultra_plan, "ultra_warn.json")
+        assert u_errs == [], u_errs
+        assert any("ultra:" in w and "analogy/boundary" in w for w in u_warns), u_warns
+
+        # Canonical spinePath linkage verifies claims, concepts, sources, and exports.json
+        spine_dir = work / "spine_case" / "spine"
+        video_dir = work / "spine_case" / "video"
+        spine_dir.mkdir(parents=True)
+        video_dir.mkdir(parents=True)
+        (spine_dir / "spine.json").write_text(json.dumps({
+            "version": 1, "slug": "binary-search", "title": "Test", "depth": "medium",
+            "entryState": [{"id": "E01", "label": "Counting"}],
+            "sources": [{"id": "SRC01", "label": "Book", "kind": "citation"}],
+            "concepts": [{"id": "K01", "name": "Halving", "status": "core", "sourceStatus": "explicit", "summary": "S", "boundary": "B", "sourceRefs": ["SRC01"]}],
+            "edges": [], "symbols": [],
+            "claims": [
+                {"id": "C01", "kind": "computed", "statement": "S1", "epistemic": "verified", "scope": "n=16", "exportKey": "C01", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
+                {"id": "C02", "kind": "computed", "statement": "S2", "epistemic": "verified", "scope": "n=16", "exportKey": "C02", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
+                {"id": "C03", "kind": "computed", "statement": "S3", "epistemic": "verified", "scope": "n=16", "exportKey": "C03", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
+            ],
+            "model": {"mode": "executable", "exportsPath": "exports.json"},
+        }), encoding="utf-8")
+        (spine_dir / "exports.json").write_text(json.dumps({
+            "version": 1, "spineSlug": "binary-search", "values": {},
+            "claims": {
+                "C01": {"passed": True},
+                "C02": {"passed": True},
+                "C03": {"passed": True},
+            },
+        }), encoding="utf-8")
+        linked_plan = copy.deepcopy(example_plan)
+        linked_plan["spinePath"] = "../spine/spine.json"
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
+        (video_dir / "script.md").write_text(example_script, encoding="utf-8")
+        sp_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert sp_errs == [], sp_errs
+
+        # Mutated exports.json claim ID is rejected by check_plan.py
+        (spine_dir / "exports.json").write_text(json.dumps({
+            "version": 1, "spineSlug": "binary-search", "values": {},
+            "claims": {"C01": {"passed": True}, "C99": {"passed": True}, "C03": {"passed": True}},
+        }), encoding="utf-8")
+        sp_bad_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("missing from exports.json" in e for e in sp_bad_errs), sp_bad_errs
+
+        # Zero-FP technical terms pass cleanly in spoken prose
+        tech_ok = copy.deepcopy(five_plan)
+        tech_line = "High CPU utilization, a leading underscore, and a smooth loss landscape all show high leverage."
+        tech_ok["scenes"][0]["lines"][0]["text"] = tech_line
+        t_ok_errs, _, _ = check_plan(tech_ok, "tech_ok.json", five_col.replace("That works—and it's fast.", tech_line))
+        assert t_ok_errs == [], t_ok_errs
+
         # Unmapped insight, early promise, extra field, number mismatch
         bad = copy.deepcopy(example_plan)
         bad["chapters"][0]["insightIds"] = ["I02"]
@@ -2231,9 +2504,9 @@ def self_test() -> None:
         bad["scenes"][0]["lines"][1]["ttsText"] = "[warmly] Check 16 cards one at a time."
         assert any("number absent from text" in item for item in check_plan(bad, "number_mismatch.json")[0])
 
-        # Spoken prose rules: allow em-dash, ellipses, contractions, This/That/It; ban AI-slop, tags in text, slashes
+        # Spoken prose rules: allow em-dash, ellipses, contractions, This/That/It; ban Tier-1 slop, tags in text, slashes
         bad = copy.deepcopy(five_plan)
-        bad["scenes"][0]["lines"][0]["text"] = "Let us delve into this pivotal tapestry."
+        bad["scenes"][0]["lines"][0]["text"] = "Let us delve into this vibrant tapestry."
         slop_errs = check_plan(bad, "ai_slop.json", five_col.replace("That works—and it's fast.", bad["scenes"][0]["lines"][0]["text"]))[0]
         assert any("AI-slop" in item for item in slop_errs), slop_errs
 
@@ -2450,7 +2723,7 @@ def self_test() -> None:
             "roomTone": {
                 "prompt": "Subtle warm studio room tone",
                 "file": "sfx/room-tone.mp3",
-                "volumeDb": -38,
+                "volumeDb": -22,
                 "loop": True,
                 "durationSeconds": 10.0,
                 "promptInfluence": 0.6,
@@ -2549,6 +2822,7 @@ def main() -> int:
     parser.add_argument("--write-script", help="Write a 6-column script.md from plan.json")
     parser.add_argument("--extract-prose", help="Write spoken lines as plain Markdown")
     parser.add_argument("--script-prose", help="Lint a screenplay's Spoken column before plan.json exists")
+    parser.add_argument("--lint-style", help="Optional explicit path to clear-guide-writing/scripts/lint_style.py")
     parser.add_argument("--self-test", action="store_true", help="Run built-in fixture checks")
     args = parser.parse_args()
     if args.self_test:
@@ -2563,6 +2837,66 @@ def main() -> int:
                 target = Path(args.script_prose).resolve().parent / target
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(prose_md, encoding="utf-8")
+        peer_lint = find_peer_script(
+            "clear-guide-writing",
+            "scripts/lint_style.py",
+            explicit=args.lint_style,
+            env_var="CLEAR_GUIDE_LINT",
+            anchor_file=Path(__file__),
+        )
+        if peer_lint is not None:
+            proc = subprocess.run(
+                [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "-"],
+                input=prose_md,
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode in (0, 1) and proc.stdout.strip():
+                try:
+                    lint_data = json.loads(proc.stdout)
+                except json.JSONDecodeError:
+                    lint_data = None
+                if isinstance(lint_data, dict):
+                    lint_errors_found = False
+                    for file_entry in lint_data.get("files", []):
+                        if not isinstance(file_entry, dict):
+                            continue
+                        for item in file_entry.get("errors", []):
+                            if not isinstance(item, dict):
+                                continue
+                            lint_errors_found = True
+                            msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
+                            if msg not in prose_errors:
+                                prose_errors.append(msg)
+                        for item in file_entry.get("advisories", []):
+                            if not isinstance(item, dict):
+                                continue
+                            msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
+                            if msg not in prose_warnings:
+                                prose_warnings.append(msg)
+                    for item in lint_data.get("issues", []):
+                        if not isinstance(item, dict):
+                            continue
+                        sev = item.get("severity")
+                        msg = f"lint_style ({item.get('rule', 'spoken')}): {item.get('message', '')}"
+                        if sev == "error":
+                            lint_errors_found = True
+                            if msg not in prose_errors:
+                                prose_errors.append(msg)
+                        elif sev == "advisory" and msg not in prose_warnings:
+                            prose_warnings.append(msg)
+                    if proc.returncode == 1 and not lint_errors_found:
+                        prose_errors.append("lint_style exited with status 1")
+                elif proc.returncode == 1:
+                    prose_errors.append(f"lint_style failed: {proc.stderr.strip() or proc.stdout.strip() or 'exit 1'}")
+            elif proc.returncode == 1:
+                prose_errors.append(f"lint_style failed: {proc.stderr.strip() or 'exit 1'}")
+        else:
+            print(
+                "INFO: clear-guide-writing not installed; using built-in spoken checks "
+                "(install with: npx skills add Akhil-Theerthala/rhapsode --skill clear-guide-writing)",
+                file=sys.stderr,
+            )
         for item in prose_warnings:
             print(f"WARN: {item}", file=sys.stderr)
         if prose_errors:

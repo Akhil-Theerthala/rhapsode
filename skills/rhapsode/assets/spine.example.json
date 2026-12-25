@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "slug": "binary-search",
+  "title": "Why binary search halves the work",
+  "depth": "medium",
+  "entryState": [
+    { "id": "E01", "label": "Comparing numbers with <, =, and >" },
+    { "id": "E02", "label": "Zero-based indexing of an ordered list" }
+  ],
+  "sources": [
+    {
+      "id": "SRC01",
+      "label": "CLRS Introduction to Algorithms (4th ed.), Ch. 2.3 Binary Search",
+      "kind": "citation",
+      "uri": "ISBN:978-0262046305",
+      "sha256": null,
+      "locator": "Exercise 2.3-6"
+    }
+  ],
+  "concepts": [
+    {
+      "id": "K01",
+      "name": "Linear scan",
+      "status": "prereq",
+      "sourceStatus": "explicit",
+      "summary": "Checking elements sequentially eliminates exactly one candidate per comparison.",
+      "boundary": "Works on unsorted arrays, unlike binary search.",
+      "sourceRefs": ["SRC01"]
+    },
+    {
+      "id": "K02",
+      "name": "Sorted order elimination",
+      "status": "core",
+      "sourceStatus": "explicit",
+      "summary": "Sorted order lets one middle comparison eliminate an entire half of the active window.",
+      "boundary": "Fails silently if the array is not monotonically sorted.",
+      "sourceRefs": ["SRC01"]
+    },
+    {
+      "id": "K03",
+      "name": "Logarithmic halving bound",
+      "status": "core",
+      "sourceStatus": "explicit",
+      "summary": "Repeatedly halving an active window of size n reaches a single element in ceil(log2(n)) halvings.",
+      "boundary": "Applies to random-access sequences; linked lists lose O(log n) lookup time.",
+      "sourceRefs": ["SRC01"]
+    },
+    {
+      "id": "K04",
+      "name": "Integer overflow in midpoint arithmetic",
+      "status": "deferred",
+      "sourceStatus": "added",
+      "summary": "Computing lo + (hi - lo) // 2 avoids fixed-width signed integer overflow.",
+      "boundary": "Relevant in fixed-width languages (C/Java), not unbounded Python ints.",
+      "sourceRefs": ["SRC01"],
+      "deferReason": "Implementation safety detail deferred to high-depth mastery pass."
+    }
+  ],
+  "edges": [
+    { "from": "E01", "to": "K01", "relation": "requires" },
+    { "from": "E02", "to": "K01", "relation": "requires" },
+    { "from": "K01", "to": "K02", "relation": "requires" },
+    { "from": "K01", "to": "K02", "relation": "contrasts_with" },
+    { "from": "K02", "to": "K03", "relation": "requires" },
+    { "from": "K02", "to": "K04", "relation": "requires" }
+  ],
+  "symbols": [
+    {
+      "id": "SYM01",
+      "symbol": "n",
+      "quantity": "array length",
+      "domainUnits": "integer n >= 1 (cards)",
+      "spokenForm": "the number of cards n",
+      "onScreen": "n",
+      "conceptId": "K01"
+    },
+    {
+      "id": "SYM02",
+      "symbol": "lo",
+      "quantity": "inclusive lower search bound",
+      "domainUnits": "integer index in [0, n - 1]",
+      "spokenForm": "the low index",
+      "onScreen": "lo",
+      "conceptId": "K02"
+    },
+    {
+      "id": "SYM03",
+      "symbol": "hi",
+      "quantity": "inclusive upper search bound",
+      "domainUnits": "integer index in [0, n - 1]",
+      "spokenForm": "the high index",
+      "onScreen": "hi",
+      "conceptId": "K02"
+    },
+    {
+      "id": "SYM04",
+      "symbol": "mid",
+      "quantity": "middle probe index",
+      "domainUnits": "integer floor((lo + hi) / 2)",
+      "spokenForm": "the middle index",
+      "onScreen": "mid",
+      "conceptId": "K02"
+    }
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "kind": "computed",
+      "statement": "A linear scan eliminates 1 card per comparison, requiring 16 comparisons in the worst case for 16 cards.",
+      "epistemic": "verified",
+      "hedgeNote": null,
+      "scope": "n = 16 distinct cards, target absent or at final slot; exact integer counts",
+      "predicate": "linear_eliminated_per_step == 1 and linear_worst(16) == 16",
+      "exportKey": "C01",
+      "counterexample": "If target is at index 0 (best case), linear scan finishes in 1 comparison rather than 16.",
+      "conceptIds": ["K01"],
+      "sourceRefs": ["SRC01"]
+    },
+    {
+      "id": "C02",
+      "kind": "computed",
+      "statement": "On 16 sorted cards, one middle comparison eliminates 8 cards immediately, halving the active window as 16 -> 8 -> 4 -> 2 -> 1.",
+      "epistemic": "simplified",
+      "hedgeNote": "Uses power-of-two window halving (16 -> 8 -> 4 -> 2 -> 1) to illustrate the invariant; inclusive index updates exclude mid itself so exact sub-windows can shrink to 7 or 8.",
+      "scope": "Monotonically sorted array, n = 16; exact integer arithmetic",
+      "predicate": "halving_trace(16) == [16, 8, 4, 2, 1] and first_drop(16) == 8",
+      "exportKey": "C02",
+      "counterexample": "On an unsorted array, the left side can still hold values larger than the middle card, so eliminating it can discard the target.",
+      "conceptIds": ["K02"],
+      "sourceRefs": ["SRC01"]
+    },
+    {
+      "id": "C03",
+      "kind": "computed",
+      "statement": "Halving 16 sorted cards reaches 1 surviving card in 4 halvings, strictly fewer than 16 linear comparisons.",
+      "epistemic": "verified",
+      "hedgeNote": null,
+      "scope": "n = 16, exact integer halving count log2(16) = 4",
+      "predicate": "halvings(16) == 4 and halvings(16) < linear_worst(16)",
+      "exportKey": "C03",
+      "counterexample": "For n = 1, both linear scan and binary search require 1 comparison (no strict advantage).",
+      "conceptIds": ["K03"],
+      "sourceRefs": ["SRC01"]
+    }
+  ],
+  "model": {
+    "mode": "truth_table",
+    "scriptPath": null,
+    "command": null,
+    "exportsPath": "exports.example.json",
+    "exportsSha256": null
+  },
+  "visualHandoff": {
+    "palette": {
+      "ground": "#11161D",
+      "ink": "#F4F1EA",
+      "muted": "#8A94A3",
+      "accent": "#F59E0B"
+    },
+    "metaphor": "Row of sixteen face-down sorted cards narrowed by an active bracket",
+    "motif": "anchor-window"
+  }
+}

@@ -1,78 +1,83 @@
 ---
 name: rhapsode
 description: >-
-  Create, edit, or audit standalone interactive lessons in computer science,
-  machine learning, statistics, and adjacent technical fields. Use for paper
-  walkthroughs and lessons built from slides, transcripts, notes, or sparse
-  resources, including when the scope or depth is unclear.
+  Create, edit, or audit one verified interactive technical lesson (HTML or
+  document) from papers, slides, notes, or a brief. Builds the verified spine,
+  executable reference model, bound claims, and constructive checks.
 ---
 
 # Rhapsode
 
-Plan and direct the lesson around a coherent set of concepts. Minimise the load on the reader: give the overall idea before a case study applies it, and teach each point once in its best place. A learner should understand the material, connect its ideas, and apply them to fresh cases. Keep the result independent of chat preferences and external files.
+Build one coherent, verifiable interactive lesson anchored on a **verified spine**, a **single teaching home** per concept, **three-register prose**, **constructive checks**, and an **adaptive model oracle**. Keep every delivered artifact self-contained and offline-capable.
 
-For a new lesson, follow all six stages. For an edit, inspect the existing lesson first, apply the relevant stages, and verify the whole result. For an audit, evaluate the existing page against the stages and report findings with locations. Leave the file unchanged.
+For a new lesson, execute all six stages in order. For an edit, inspect the existing lesson and spine first, update affected stages, and re-run every gate. For an audit, evaluate the page against all six stages and report evidence-backed findings without modifying the lesson.
 
-This skill owns the lesson plan, concept and symbol ledger, explanation, practice, and accuracy. It does not own visual design. Route presentation work through [Design routing](references/design-routing.md) and follow the installed skills it names.
+This skill owns the **verified spine**, pedagogy, reference model, practice design, and verification. Delegate presentation craft through [Design routing](references/design-routing.md) to the installed design skills.
 
 ## Workspace layout
 
-Store working files in `.rhapsode/<slug>/`. Use the work folder a caller names, such as Parable's `.rhapsode/<slug>/v<N>/`. Choose a new suffix when the folder already exists. This folder holds the lesson plan, reference model, exports, draft lesson, build files, and verification evidence.
+Store every working artifact inside `.lesson/<slug>/`:
 
-Write the completed lesson to `lessons/<slug>.<ext>`, or to the file the user names. Keep every other file inside `.rhapsode/`. Do not create other visible files or folders in the workspace.
+- `.lesson/<slug>/spine/` — `spine.json`, `exports.json`, `model.*` (canonical **verified spine**; read-only downstream for `parable` and `mimesis`).
+- `.lesson/<slug>/html/v<N>/` — `lesson-plan.md`, `draft.html`, `screenshots/`, `verification.md` (start at `v0`; increment when refining).
+- `.lesson/<slug>/manifest.json` — mutable workspace pointer tracking `activeVersion`, `spineSha256`, `exportsSha256`, and delivered output paths.
 
-## 1. Audit the material and set the scope
+Write the completed lesson to `lessons/<slug>.<ext>` (or the path the user names) and record it in `manifest.json`. Keep all other working files inside `.lesson/<slug>/`.
 
-Read all supplied material. Inventory what it teaches, assumes, mentions without explaining, contradicts, or leaves unresolved. Length or vocabulary does not establish the depth it supplies.
+## 1. Audit material, depth, and entry profile
 
-Establish the learner's starting point and intended use. When depth is unstated, choose it after auditing the material and read [Depth](references/depth.md). Treat depth as the resolution each concept needs, not a word count. Fill a blocking gap from reliable sources only. State the boundary of what the material establishes.
+Read all supplied material. Inventory what it teaches, assumes, omits, contradicts, or leaves unresolved. Compute lowercase SHA-256 digests for every local source file.
 
-**Ready when:** Every selected concept supports the goal and every added prerequisite enables a named concept. You can state what the sources provide and omit.
+Select the target rigor (`depth`: `low` | `medium` | `high`) and optional starting scaffolding (`entry_profile`: `novice` | `practitioner` | `advanced`) using [Depth](references/depth.md). Cover every essential concept in the supplied scope; defer a concept only when the user explicitly requests a time-boxed subset, and record its deferral reason visibly. Fill blocking gaps from reliable primary sources only.
 
-## 2. Build the concept and symbol ledger
+**Ready when:** Every selected concept serves the goal, every added prerequisite unlocks a named concept, and source boundaries are explicit.
 
-Copy [the lesson plan template](assets/lesson-plan.md) to `.rhapsode/<slug>/lesson-plan.md` and start the ledger there. Give each domain concept and symbol one row: source status, domain and units, role and links, and boundary or misconception. Include prerequisites the sources assume or omit. Leave the worked case and first section for Stage 3.
+## 2. Author the verified spine
 
-Use one name and one symbol per quantity. A concept that cannot be grounded in scope stays out of the lesson or appears only as an explicit boundary.
+Write `.lesson/<slug>/spine/spine.json` (schema version `1`) holding `entryState`, `sources` (with SHA-256 digests), `concepts` (including each concept's chosen grounding pattern and boundary), `edges` (acyclic `requires`/`causes` DAG plus `contrasts_with`/`example_of`), `symbols` (strict 1:1 symbol-to-quantity bijection with TTS-safe `spokenForm` and `onScreen`), atomic hedged `claims`, and `model` metadata. If a valid `spine.json` already exists for `<slug>`, reuse it instead of re-auditing.
 
-**Ready when:** Every taught concept has a row and a role, and the path starts from the learner's existing knowledge.
+Validate structure, hashes, DAG acyclicity, entry-state grounding, and symbol bijection with:
 
-## 3. Build and audit the reference model, then order the lesson
+```bash
+python3 scripts/validate_spine.py .lesson/<slug>/spine/spine.json
+```
 
-Choose a small set of examples that expose the relationships. Build the smallest executable model or truth table that produces every worked number, scenario state, diagram value, and control preset. Simulate forward from the initial state. Keep distinct execution phases or branches separate. Assert shapes, spaces, units, domain limits, invariants, and boundary cases.
+**Ready when:** `validate_spine.py` passes (pre-export) and every taught concept traces back to `entryState` or an explicit assumption.
 
-Audit the model rules against the sources now, with a fresh reviewer when one is available. Fix wrong rules before planning the lesson.
+## 3. Build the adaptive model oracle and export ground truth
 
-Have the model export fixed and preset values as JSON or a checked table. Also export a claim record for each distinct essential computational conclusion: a comparison, change, cancellation, direction, algebraic factor, or procedural guard. Evaluate claims on unrounded operands and record their domain, tolerance, tie rule, and counterexample in the ledger. Plan to inject exports at build time into static HTML and embedded data so figures and worked traces consume the same values without a runtime fetch. Do not copy values by hand. For a continuous widget, inline a shared script implementing the same equations and assert its DOM output against the reference model. For a non-executable subject, use a checked state table with independently calculated entries.
+Choose a compact set of examples that expose each core relationship. Build the smallest executable model (`.lesson/<slug>/spine/model.py`, or a checked truth table when non-executable) that generates every worked number, diagram value, control preset, and exercise state. Simulate forward from legal initial states and keep distinct execution phases separate.
 
-Order concepts so each rests on earlier ideas, and place the overall frame before a case study applies it. Complete the worked case and first section columns in the ledger.
+Apply the **adaptive model oracle** regimes in [Verification](references/verification.md) Gate 1 (`continuous`, `piecewise`, `stochastic` with explicit integer `prng_seed`, `discrete_table`). Audit every model rule against the supplied sources using a fresh reviewer when available; fix any rule error before planning prose.
 
-**Ready when:** The model or table passes assertions and source audit. Every planned example comes from its exports. Every concept appears after the concepts it needs.
+Export `.lesson/<slug>/spine/exports.json` containing `model_types`, `prng_seed` (when stochastic), `values`, `claims` (unrounded operands, domain, tolerance, tie rule, discriminating counterexample verdict, and canonical factual `clause`), and `test_vectors` (whenever continuous JS widgets are planned). Re-run `python3 scripts/validate_spine.py .lesson/<slug>/spine/spine.json` to confirm bidirectional claim parity, then initialize `.lesson/<slug>/manifest.json` (`activeVersion: "v0"`).
 
-## 4. Plan explanations and checks
+**Ready when:** All applicable Gate 1 assertions and `validate_spine.py` exit `0`, every planned example lives in `exports.json`, and topological concept order is locked.
 
-Load `clear-guide-writing` for the writing rules. Use its plain language mode for context and explanation, and its strict technical mode for definitions, procedures, warnings, and feedback. Read [Pedagogy](references/pedagogy.md) for the grounding pattern and the reader-load rules.
+## 4. Plan explanations, registers, and constructive checks
 
-For each concept, plan a concrete instance or contrast, a definition, a mechanism or relation, and a condition or common mistake. A concept that appears only in a table, figure, or list is named rather than taught. Give it a grounding passage or remove it from scope. Give each definition, distinction, rationale, and caution one teaching home. Later sections refer back or apply it without re-teaching it. Remove restatement instead of adding a recap.
+Copy [the lesson plan template](assets/lesson-plan.md) to `.lesson/<slug>/html/v<N>/lesson-plan.md` as a concise presentation and practice brief referencing `spine.json` IDs (keep the concept ledger and claim records inside `spine.json` alone).
 
-Before planning questions, apply [Assessment](references/assessment.md). Derive each exercise from a legal origin or assert its initial state invariants. Then feed that state into the reference model and simulate forward. Re-export the checked states and model answers for the lesson text, diagrams, and answers. If an initial state is unreachable, fix the state or the model first.
+- Load `clear-guide-writing` for **three-register prose**: write explanatory narrative in `guide` register (ISO 24495-1 plain language) and definitions, procedures, warnings, and model answers in `spec` / `step` registers (STE-lite).
+- Apply [Pedagogy](references/pedagogy.md) to route each concept to its best grounding pattern (`REFUTATION_POE` strictly when a genuine misconception exists, `CONTRASTING_CASES`, `WORKED_TO_FADED`, or `DIRECT_GROUNDING`), enforce a **single teaching home**, and plan zero-re-explanation retrieval and interleaving callbacks.
+- Apply [Assessment](references/assessment.md) to design **constructive checks** (ICAP >= Constructive widgets, 3–4 plausible-option MCQs, Two-Tier diagnostics for `REFUTATION_POE` concepts, and written recall/faded tasks) whose initial states are simulated forward through the model and re-exported.
 
-**Ready when:** Every graded idea has grounding, one teaching home, and a reachable, model-derived state. The overall frame precedes any case study that applies it. Every question has a unique answer and plausible distractors.
+**Ready when:** Every core concept has a grounding pattern, a **single teaching home**, a **constructive check**, and model-derived states in `exports.json`.
 
-## 5. Write the plan and direct the build
+## 5. Direct the build with Web Adapter routing
 
-Complete `.rhapsode/<slug>/lesson-plan.md`. Route presentation work with [Design routing](references/design-routing.md), loading the needed skills sequentially. Give each skill the part of the plan it owns instead of designing its output here. For an HTML lesson, load `frontend-design` for page identity and interaction states, then `diagram-design` or `anatomy` for explanatory visuals. For another format, use the matching installed skill.
+Route visual and format work sequentially via [Design routing](references/design-routing.md) using the **Web Adapter**: load `frontend-design` for responsive page identity and interaction states, then `diagram-design` or `anatomy` for explanatory visuals (or the matching format skill for non-HTML deliverables). Once palette and visual metaphors settle, optionally record `visualHandoff` in `spine.json` so companion videos carry the same visual identity.
 
-Inject verified model exports into the built page. For continuous widgets, inline the shared model script and use its state for visible text, controls, live-region messages, and accessible descriptions. Bind each exported claim to the factual clause that expresses it in prose, captions, feedback, and accessible text. Keep motivation, transitions, and intuition handwritten. Apply claim clauses after design labels are settled. Regenerate and reverify affected clauses whenever labels or explanations change. Keep a useful static state and native disclosures for essential content when scripts are unavailable.
+Inject `exports.json` values at build time into static HTML and embedded data. For interactive widgets, isolate pure math inside `<script id="rhapsode-model">` matching `exports.json` `test_vectors`, wrap every widget in a constructive task, provide static non-JS fallbacks and native `<details>` disclosures, pre-render `role="status"` / `aria-live` containers, and include `@media (prefers-reduced-motion: reduce)`. Bind every computed conclusion with `data-claim="<id>"` and tag prose blocks with `data-register="spec|step|guide"`.
 
-**Ready when:** Every concept links to an explanation, worked case, boundary, and check. Each display has a named concept and the builder knows what it must show.
+**Ready when:** Every `spine.json` concept links to a grounded passage, bound claim, and constructive check, and static fallbacks render complete content without JavaScript.
 
-## 6. Verify the result
+## 6. Run three-gate verification and deliver
 
-Apply [Verification](references/verification.md) after the build. Run its model audit, claim and prose check, and real-browser sweep. Check the extracted lesson prose and strict blocks with the `clear-guide-writing` linter. Fix findings and repeat affected checks.
+Execute all three gates in [Verification](references/verification.md):
 
-For audits, record each failure and its effect on the learner. In the delivery note, report the depth, skills used, verification evidence, and any check you could not complete.
+1. **Gate 1 (Oracle & Spine):** `python3 scripts/validate_spine.py .lesson/<slug>/spine/spine.json --html <draft.html>` plus Python-to-JS `isclose` parity on `test_vectors`.
+2. **Gate 2 (Static HTML & Prose):** `python3 scripts/check_lesson.py <draft.html> --exports .lesson/<slug>/spine/exports.json --spine .lesson/<slug>/spine/spine.json --extract-prose <prose.md>` followed by `clear-guide-writing`'s `lint_style.py --pedantic` and a full semantic read-through.
+3. **Gate 3 (WCAG 2.2 Browser Sweep):** Verify blocking checks B1–B9 (offline load, widget parity, contrast, 320 px reflow, keyboard/focus, 24x24 px targets, reduced motion, live regions, no-JS & print).
 
-**Done when:** The model, explanatory text, interactions, and rendered display agree. Coverage, type, boundary, and browser checks pass. A failed gate blocks completion.
-
-After every gate passes, write the completed lesson to `lessons/<slug>.<ext>` unless the user names another path. Keep drafts and verification evidence in `.rhapsode/<slug>/`.
+Fix every **hard fault** and repeat affected gates. When every gate passes, publish to `lessons/<slug>.<ext>`, update `manifest.json`, and report depth, `entry_profile`, skills used, and verification evidence (mark the delivery **provisional** if any required check could not run).

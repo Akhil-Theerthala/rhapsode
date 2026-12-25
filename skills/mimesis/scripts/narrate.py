@@ -27,6 +27,7 @@ import argparse
 import base64
 import contextlib
 import dataclasses
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -80,6 +81,7 @@ DEFAULT_DESIGN_TEXT = (
 )
 V3_VALID_STABILITIES = (0.0, 0.5, 1.0)
 RETRYABLE_STATUSES = {429, 500, 503}
+REQUEST_ID_MAX_AGE_SECONDS = 25 * 60
 
 
 @dataclasses.dataclass
@@ -146,6 +148,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Permanently save a preview from --design-voice",
     )
     parser.add_argument("--description", help="Voice description for --save-designed-voice")
+
+    # Audio Effects catalog discovery
+    parser.add_argument(
+        "--list-audio-effects", action="store_true",
+        help="List valid audio_effects catalog IDs via GET /v1/audio-effects/catalog",
+    )
 
     # ElevenLabs Sound Effects (eleven_text_to_sound_v3)
     parser.add_argument(
@@ -380,7 +388,7 @@ def sanitize_voice_settings(model_id: str, settings: dict) -> tuple[dict, list[s
     warnings: list[str] = []
     lower = model_id.strip().lower()
     if lower.startswith("eleven_v4"):
-        for unsupported in ("style", "speed"):
+        for unsupported in ("style", "speed", "use_speaker_boost"):
             if unsupported in cleaned:
                 cleaned.pop(unsupported)
                 warnings.append(
@@ -473,11 +481,17 @@ def audio_duration_ms(audio_bytes: bytes, suffix: str) -> int | None:
 
 
 def scan_roots(plan_dir: Path) -> list[Path]:
-    roots = [plan_dir]
-    if plan_dir.parent.name == ".mimesis":
-        workspace = plan_dir.parent.parent
-        roots.append(workspace / "videos")
-    return [root for root in roots if root.exists()]
+    resolved = plan_dir.resolve()
+    roots = [resolved]
+    if resolved.parent.name == ".mimesis":
+        roots.append(resolved.parent.parent / "videos")
+    elif resolved.name == "video" and resolved.parent.parent.name == ".lesson":
+        roots.append(resolved.parent.parent.parent / "videos")
+    deduped: list[Path] = []
+    for root in roots:
+        if root.exists() and root not in deduped:
+            deduped.append(root)
+    return deduped
 
 
 SKIP_DIRS = {"node_modules", ".git", ".cache", "__pycache__"}
@@ -673,12 +687,32 @@ def _build_entries(plan: dict) -> list[dict]:
     return entries
 
 
+def _request_id_is_fresh(rec: dict, now_ts: float | None = None) -> bool:
+    """ElevenLabs stitching request IDs expire after ~30 minutes; gate at 25 minutes."""
+    generated_at = rec.get("generatedAt")
+    if not isinstance(generated_at, str) or not generated_at.strip():
+        return False
+    raw = generated_at.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    now = time.time() if now_ts is None else now_ts
+    age = now - parsed.timestamp()
+    return -60.0 <= age <= REQUEST_ID_MAX_AGE_SECONDS
+
+
 def _stitching_context(
     entries: list[dict],
     index: int,
     model_id: str,
     stitching_mode: str,
     regenerating_ids: set[str],
+    now_ts: float | None = None,
 ) -> dict:
     mode = (stitching_mode or "auto").strip().lower()
     if mode == "off":
@@ -698,7 +732,7 @@ def _stitching_context(
                     break
                 rec = entries[j]["line"].get("narration")
                 req_id = rec.get("requestId") if isinstance(rec, dict) else None
-                if isinstance(req_id, str) and req_id.strip():
+                if isinstance(req_id, str) and req_id.strip() and _request_id_is_fresh(rec, now_ts=now_ts):
                     prev_ids.append(req_id.strip())
                 else:
                     break
@@ -724,7 +758,7 @@ def _stitching_context(
                     break
                 rec = next_line.get("narration")
                 req_id = rec.get("requestId") if isinstance(rec, dict) else None
-                if isinstance(req_id, str) and req_id.strip():
+                if isinstance(req_id, str) and req_id.strip() and _request_id_is_fresh(rec, now_ts=now_ts):
                     next_ids.append(req_id.strip())
                 else:
                     break
@@ -758,6 +792,15 @@ def _request_payload(
         "voice_settings": cleaned_settings,
         "apply_text_normalization": narration["normalization"],
     }
+    language_code = narration.get("languageCode")
+    if isinstance(language_code, str) and language_code.strip():
+        if model_id.strip().lower().startswith("eleven_multilingual_v2"):
+            print(
+                f"warning: {model_id} does not support language_code; omitting languageCode={language_code.strip()!r}",
+                file=stream,
+            )
+        else:
+            payload["language_code"] = language_code.strip()
     dictionary = narration.get("pronunciationDictionary")
     if dictionary:
         payload["pronunciation_dictionary_locators"] = [{
@@ -886,6 +929,7 @@ def generate(
             "audioFile": audio_rel,
             "alignmentFile": alignment_rel,
             "measuredMs": measured_ms,
+            "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "textSha256": sha256_text(tts_text),
             "voiceConfigHash": config_hash,
             "audioSha256": hashlib.sha256(stored_audio).hexdigest(),
@@ -1201,6 +1245,18 @@ def save_designed_voice(
     return f"saved designed voice: {voice_id} ({name.strip()})"
 
 
+def list_audio_effects(
+    env_file: Path,
+    api_base: str,
+    transport: Transport = _urllib_transport,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> dict:
+    key = read_env_key(env_file)
+    url = f"{api_base.rstrip('/')}/v1/audio-effects/catalog"
+    data, _ = _request_json("GET", url, key, transport=transport, sleep_fn=sleep_fn)
+    return data if isinstance(data, dict) else {}
+
+
 def _sfx_payload(
     prompt: str,
     model_id: str = DEFAULT_SFX_MODEL,
@@ -1235,7 +1291,7 @@ def request_sfx(
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> bytes:
     url = (
-        f"{api_base.rstrip('/')}/v1/sound-effects?"
+        f"{api_base.rstrip('/')}/v1/sound-generation?"
         f"output_format={urllib.parse.quote(output_format, safe='')}"
     )
     audio_bytes, _ = _request_audio_bytes("POST", url, key, payload=payload, transport=transport, sleep_fn=sleep_fn)
@@ -1321,7 +1377,7 @@ def generate_plan_sfx(
         else:
             payload = _sfx_payload(
                 room_tone["prompt"],
-                model_id=model_id,
+                model_id=room_tone.get("modelId") or model_id,
                 duration_seconds=room_tone.get("durationSeconds"),
                 prompt_influence=room_tone.get("promptInfluence"),
                 loop=room_tone.get("loop", True),
@@ -1355,7 +1411,7 @@ def generate_plan_sfx(
                 continue
             payload = _sfx_payload(
                 prompt,
-                model_id=model_id,
+                model_id=item.get("modelId") or model_id,
                 duration_seconds=item.get("durationSeconds"),
                 prompt_influence=item.get("promptInfluence"),
                 loop=item.get("loop"),
@@ -1510,8 +1566,18 @@ def self_test() -> None:
         if method == "POST" and url.endswith("/v1/text-to-voice"):
             return HttpResponse(200, {}, json.dumps({"voice_id": "perm-voice-1"}).encode("utf-8"))
 
-        if method == "POST" and "/v1/sound-effects" in url:
-            assert payload is not None and payload.get("model_id") == DEFAULT_SFX_MODEL, payload
+        if method == "GET" and "/v1/audio-effects/catalog" in url:
+            catalog = {
+                "filter_presets": [{"filter_preset_id": "old_radio", "name": "Old Radio"}],
+                "environments": [{"environment_id": "small_room", "name": "Small Room"}],
+                "background_noises": [{"background_noise_id": "cafe", "name": "Cafe"}],
+            }
+            return HttpResponse(200, {}, json.dumps(catalog).encode("utf-8"))
+
+        if method == "POST" and "/v1/sound-generation" in url:
+            assert payload is not None and payload.get("model_id") in (
+                DEFAULT_SFX_MODEL, "eleven_text_to_sound_v2"
+            ), payload
             return HttpResponse(200, {"content-type": "audio/mpeg"}, b"ID3fake-sfx-audio")
 
         if method == "POST" and "/with-timestamps" in url:
@@ -1578,6 +1644,10 @@ def self_test() -> None:
         )
         assert "perm-voice-1" in saved_msg
 
+        # 1b. Audio effects catalog discovery
+        catalog = list_audio_effects(env_file, base_url, transport=fake_transport, sleep_fn=no_sleep)
+        assert catalog["environments"][0]["environment_id"] == "small_room", catalog
+
         # 2. Standalone --sample-text without plan.json + Retry-After on 429
         fail_once_429[0] = True
         sample_out = root / "standalone.mp3"
@@ -1587,11 +1657,33 @@ def self_test() -> None:
         )
         assert sample_out.is_file() and "sample:" in sample_msg and sleeps == [1.0]
 
-        # 3. Voice settings guard (v4 strips style/speed; v3 strips style/use_speaker_boost & warns on stability)
-        v4_clean, v4_warns = sanitize_voice_settings("eleven_v4", {"stability": 0.4, "similarity_boost": 0.75, "style": 0.2, "speed": 1.1})
-        assert v4_clean == {"stability": 0.4, "similarity_boost": 0.75} and len(v4_warns) == 2
+        # 3. Voice settings guard (v4 strips style/speed/use_speaker_boost, keeps clone_strength; v3 strips style/use_speaker_boost & warns on stability)
+        v4_clean, v4_warns = sanitize_voice_settings(
+            "eleven_v4",
+            {"stability": 0.4, "similarity_boost": 0.75, "clone_strength": 0.2, "style": 0.2, "speed": 1.1, "use_speaker_boost": True},
+        )
+        assert v4_clean == {"stability": 0.4, "similarity_boost": 0.75, "clone_strength": 0.2} and len(v4_warns) == 3
         v3_clean, v3_warns = sanitize_voice_settings("eleven_v3", {"stability": 0.4, "style": 0.1, "use_speaker_boost": True})
         assert v3_clean == {"stability": 0.4} and len(v3_warns) == 3
+
+        # 3b. languageCode forwarded on eleven_v4, omitted + warned on eleven_multilingual_v2
+        lang_buf = io.StringIO()
+        v4_lang = _request_payload(
+            {
+                "modelId": "eleven_v4", "outputFormat": "mp3_44100_128",
+                "settings": {"stability": 0.4}, "normalization": "auto", "languageCode": "es",
+            },
+            "Hola mundo.", None, warn_stream=lang_buf,
+        )
+        assert v4_lang.get("language_code") == "es" and lang_buf.getvalue() == "", v4_lang
+        v2_lang = _request_payload(
+            {
+                "modelId": "eleven_multilingual_v2", "outputFormat": "mp3_44100_128",
+                "settings": {"stability": 0.5}, "normalization": "auto", "languageCode": "es",
+            },
+            "Hola mundo.", None, warn_stream=lang_buf,
+        )
+        assert "language_code" not in v2_lang and "does not support language_code" in lang_buf.getvalue(), v2_lang
 
         # 4. Sanitized HTTPError detail redacts key literal + 402 free-plan fallback hint
         try:
@@ -1735,7 +1827,7 @@ def self_test() -> None:
         updated = json.loads(plan_path.read_text(encoding="utf-8"))
         assert updated["timing"]["mode"] == "estimated"
         l1_rec = updated["scenes"][0]["lines"][0]["narration"]
-        assert l1_rec["requestId"].startswith("req-") and len(l1_rec["cueMsList"]) == 2
+        assert l1_rec["requestId"].startswith("req-") and l1_rec.get("generatedAt") and len(l1_rec["cueMsList"]) == 2
 
         # Resume: S01-L01 is skipped, its saved requestId MUST be passed to S01-L02; S02-L01 has reset=True so NO stitching!
         recorded.clear()
@@ -1752,12 +1844,30 @@ def self_test() -> None:
         assert updated["timing"]["mode"] == "locked"
         assert "cueMs" not in updated["scenes"][0]["lines"][1]["narration"]
 
-        # Single-line regen of S01-L01 should receive next_request_ids from S01-L02!
+        # Single-line regen of S01-L01 should receive next_request_ids from S01-L02 when fresh!
         l2_req = updated["scenes"][0]["lines"][1]["narration"]["requestId"]
         recorded.clear()
         with contextlib.redirect_stderr(stderr_buf):
             generate(plan_path, env_file, ["S01-L01"], None, base_url, transport=fake_transport, sleep_fn=no_sleep)
         assert recorded[-1][2].get("next_request_ids") == [l2_req], recorded[-1][2]
+
+        # Expired (>25 min) or missing generatedAt falls back to previous_text / next_text instead of stale requestIds
+        stale_plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        stale_plan["scenes"][0]["lines"][0]["narration"]["generatedAt"] = "2020-01-01T00:00:00Z"
+        plan_path.write_text(json.dumps(stale_plan), encoding="utf-8")
+        recorded.clear()
+        with contextlib.redirect_stderr(stderr_buf):
+            generate(plan_path, env_file, ["S01-L02"], None, base_url, transport=fake_transport, sleep_fn=no_sleep)
+        stale_payload = recorded[-1][2]
+        assert "previous_request_ids" not in stale_payload and stale_payload.get("previous_text") == "Alpha beta gamma.", stale_payload
+        missing_ts_plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        missing_ts_plan["scenes"][0]["lines"][1]["narration"].pop("generatedAt", None)
+        plan_path.write_text(json.dumps(missing_ts_plan), encoding="utf-8")
+        recorded.clear()
+        with contextlib.redirect_stderr(stderr_buf):
+            generate(plan_path, env_file, ["S01-L01"], None, base_url, transport=fake_transport, sleep_fn=no_sleep)
+        missing_ts_payload = recorded[-1][2]
+        assert "next_request_ids" not in missing_ts_payload and missing_ts_payload.get("next_text") == "Delta epsilon zeta.", missing_ts_payload
 
         # eleven_v3 guard: uses previous_text / next_text, NEVER previous_request_ids
         updated = json.loads(plan_path.read_text(encoding="utf-8"))
@@ -1778,16 +1888,17 @@ def self_test() -> None:
         synced = sync_cues(plan_path)
         assert len(synced) == 2, synced
 
-        # --generate-sfx on plan.json (roomTone loop + kit items, skip existing, --force overwrite)
+        # --generate-sfx on plan.json (roomTone loop + kit items, per-asset modelId override, skip existing, --force overwrite)
         updated = json.loads(plan_path.read_text(encoding="utf-8"))
         updated["soundDesign"] = {
             "mode": "minimal",
             "roomTone": {
                 "prompt": "Subtle warm quiet podcast studio room tone, steady soft air",
+                "modelId": "eleven_text_to_sound_v2",
                 "durationSeconds": 10.0,
                 "promptInfluence": 0.6,
                 "loop": True,
-                "volumeDb": -38,
+                "volumeDb": -22,
             },
             "kit": [
                 {
@@ -1804,7 +1915,8 @@ def self_test() -> None:
         recorded.clear()
         sfx_summary = generate_plan_sfx(plan_path, env_file, base_url, transport=fake_transport, sleep_fn=no_sleep)
         assert len(sfx_summary) == 2 and (run / "sfx" / "room-tone.mp3").is_file() and (run / "sfx" / "tap.mp3").is_file()
-        assert recorded[0][2].get("loop") is True and recorded[1][2].get("duration_seconds") == 0.5
+        assert "/v1/sound-generation" in recorded[0][1] and recorded[0][2].get("model_id") == "eleven_text_to_sound_v2"
+        assert recorded[0][2].get("loop") is True and recorded[1][2].get("model_id") == DEFAULT_SFX_MODEL and recorded[1][2].get("duration_seconds") == 0.5
         updated_sfx = json.loads(plan_path.read_text(encoding="utf-8"))
         assert updated_sfx["soundDesign"]["roomTone"]["file"] == "sfx/room-tone.mp3"
         assert updated_sfx["soundDesign"]["kit"][0]["file"] == "sfx/tap.mp3"
@@ -1913,6 +2025,22 @@ def main(argv: list[str] | None = None) -> int:
             print(save_designed_voice(
                 env_path, args.api_base, args.save_designed_voice, args.name or "", args.description
             ))
+            return 0
+
+        if args.list_audio_effects:
+            catalog = list_audio_effects(env_path, args.api_base)
+            for section, id_key in (
+                ("filter_presets", "filter_preset_id"),
+                ("environments", "environment_id"),
+                ("background_noises", "background_noise_id"),
+            ):
+                items = catalog.get(section) or []
+                print(f"[{section}]")
+                for item in items:
+                    if isinstance(item, dict):
+                        eid = item.get(id_key) or item.get("id") or ""
+                        name = item.get("name") or ""
+                        print(f"  {eid} | {name}")
             return 0
 
         if args.sfx_prompt is not None:

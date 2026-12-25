@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "spineSlug": "binary-search",
+  "model_types": ["discrete_table"],
+  "prng_seed": null,
+  "values": {
+    "n": 16,
+    "linearWorst": 16,
+    "halvingTrace": [16, 8, 4, 2, 1],
+    "halvingSteps": 4,
+    "presets": [
+      { "n": 16, "linearWorst": 16, "halvings": 4 },
+      { "n": 1024, "linearWorst": 1024, "halvings": 10 },
+      { "n": 1000000000, "linearWorst": 1000000000, "halvings": 30 }
+    ]
+  },
+  "claims": {
+    "C01": {
+      "passed": true,
+      "operands": { "n": 16, "eliminatedPerStep": 1, "linearWorst": 16 },
+      "rendered": "16",
+      "result": true,
+      "tolerance": null,
+      "counterexamplePassed": true,
+      "clause": "A linear scan eliminates 1 card per comparison and takes 16 comparisons in the worst case for 16 cards."
+    },
+    "C02": {
+      "passed": true,
+      "operands": { "n": 16, "firstDrop": 8, "trace": [16, 8, 4, 2, 1] },
+      "rendered": "8",
+      "result": true,
+      "tolerance": null,
+      "counterexamplePassed": true,
+      "clause": "One middle check eliminates 8 cards at once, halving the window 16 -> 8 -> 4 -> 2 -> 1."
+    },
+    "C03": {
+      "passed": true,
+      "operands": { "n": 16, "halvings": 4, "linearWorst": 16 },
+      "rendered": "4",
+      "result": true,
+      "tolerance": null,
+      "counterexamplePassed": true,
+      "clause": "Halving 16 sorted cards reaches 1 card in 4 halvings, beating 16 linear comparisons."
+    }
+  }
+}

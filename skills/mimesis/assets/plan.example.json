@@ -1,5 +1,6 @@
 {
   "version": 3,
+  "spinePath": null,
   "meta": {
     "slug": "binary-search",
     "title": "Why binary search halves the work",
@@ -22,6 +23,7 @@
     "voiceName": null,
     "voiceNotes": null,
     "modelId": null,
+    "languageCode": null,
     "outputFormat": null,
     "settings": {},
     "normalization": null,

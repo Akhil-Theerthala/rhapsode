@@ -2,6 +2,29 @@
 
 All notable changes to this repository are recorded here.
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- **Unified Knowledge Spine IR (`.lesson/<slug>/spine/`):** Added `skills/rhapsode/scripts/validate_spine.py`, `skills/rhapsode/assets/spine.example.json`, and `skills/rhapsode/assets/exports.example.json` enforcing source SHA-256 provenance, concept DAG acyclicity, entry-state grounding, 1:1 symbol bijection with ElevenLabs-safe `spokenForm`, hedged atomic claims, optional `visualHandoff`, and bidirectional `spine.json` ↔ `exports.json` parity.
+- **Deterministic Web Lesson Verifier (`check_lesson.py`):** Added `skills/rhapsode/scripts/check_lesson.py` checking `data-claim` bindings against `exports.json`, blocking external runtime URLs while permitting citation links and SVG namespaces, verifying no-JS static fallbacks, WCAG 2.2 live regions (`role="status"`/`aria-live`) and `prefers-reduced-motion`, and running `clear-guide-writing/scripts/lint_style.py` via portable subprocess discovery with graceful standalone degradation.
+- **Repo CI Parity & Standalone Portability Suite (`scripts/check_suite.py`):** Added a stdlib-only 6-suite validator verifying Agent Skills spec compliance and budgets, skill-root link containment and zero cross-skill imports, `install.sh`/`package_skill.py` parity, cross-skill schema/enum/Tier-1 slop parity, golden `spine.example.json` → `plan.example.json` / HTML integration, and isolated single-skill `--self-test` execution with empty `HOME`.
+- **Native `ultra` effort & `spinePath` in Mimesis:** Added `ultra` effort (zero-background analogy ladder + novice-viewer check) and optional `spinePath` linking `plan.json` directly to Rhapsode's `spine.json` + `exports.json` without cross-skill Python imports.
+- **ElevenLabs audio-effects discovery:** Added `--list-audio-effects` (`GET /v1/audio-effects/catalog`), optional `narration.languageCode`, and per-asset SFX `modelId` overrides in `skills/mimesis/scripts/narrate.py`.
+
+### Changed
+
+- **Three-Register `clear-guide-writing` v2:** Unified prose rules around `spec`/`step` (ASD-STE100 Issue 9), `guide` (ISO 24495-1:2023), and `spoken` (presenter voice) with stdlib `HTMLParser` `data-register` extraction, `--register` / `--format json` / `--self-test` CLI support, domain-agnostic examples, and zero-false-positive Tier-1 vs. `--pedantic` Tier-2 slop lists (moving technical collisions like `utilization`, `underscore`, `landscape`, `pivotal`, and `leverage` out of hard errors).
+- **Evidence-First Parable Rubric (Core-7 + `W1–W3` / `V1–V3`):** Upgraded `skills/parable/` to binary evidence checks before anchored 0–5 BARS scoring, a compact 10-code defect vocabulary (`HARD_FAULT | MUST_FIX | POLISH`), `>= 2 pt` council disagreement adjudication, per-round regression guards with `manifest.json` `activeVersion` rollback, unified Web + Video-Plan support, and explicit `PROVISIONAL` capping for human-only video audio/watch taste.
+- **Empirical Rhapsode Pedagogy & Verification:** Upgraded `skills/rhapsode/` with the 4-branch Pedagogical Pattern Decision Tree (`REFUTATION_POE` gated on genuine misconceptions, `CONTRASTING_CASES`, `WORKED_TO_FADED`, `DIRECT_GROUNDING`), ICAP >= Constructive widget/check standards, decoupled `depth` (Webb DOK) × `entry_profile` (Expertise Reversal guard), Web Adapter design routing, Adaptive Model Test Regimes, and WCAG 2.2 real-browser checks.
+- **Unified `.lesson/<slug>/{spine,html,parable,video}/` & `install.sh`:** Consolidated workspace layout across skills, moved `clear-guide-writing` into `install.sh`'s `install_core()` (matching `scripts/package_skill.py`), added `.agents/skills` and `~/.cursor/skills` to `candidate_roots`, tightened all 4 `SKILL.md` descriptions (`<= 280` chars) with a shared positive leading-word lexicon, and updated Mimesis visual/audio references for ITU-R BT.709 4:2:0 strokes, EBU R 95 title safe, two-pass `loudnorm`, and `10^(dB/20)` Remotion volume scaling.
+
+### Fixed
+
+- **Agent Skills Open Spec & Standalone Portability:** Fixed `skills/clear-guide-writing/SKILL.md` frontmatter `name` (`Clear Guide Writing` → `clear-guide-writing`), removed root-escaping `../rhapsode/SKILL.md` in `skills/parable/SKILL.md` and upward `../assets/checkpoint.md` chain in `skills/parable/references/effort.md`.
+- **ElevenLabs SFX & Stitching Bugs (`narrate.py`):** Fixed SFX endpoint (`POST /v1/sound-effects` → `POST /v1/sound-generation`), added 25-minute `requestId` expiry fallback to `previous_text`/`next_text`, stripped `use_speaker_boost` on `eleven_v4`/`eleven_v4_turbo`, and adjusted default `roomTone.volumeDb` to `-22`.
+- **Strict Clean Frame (`check_plan.py`):** Removed legacy `chrome: "minimal"` from `CHROME_MODES` (strictly `{"none"}`) while preserving `SOUND_DESIGN_MODES = {"minimal", "off"}`.
+
 ## [0.2.2] - 2026-12-26
 
 ### Added

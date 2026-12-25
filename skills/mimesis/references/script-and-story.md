@@ -1,71 +1,84 @@
 # Script, story, and presenter craft
 
-Read this reference in Stages 1 and 2. It turns verified source material into a **verified spine** and a YouTube-grade screenplay written in **presenter voice**.
+Read this reference in Stages 1 and 2. It turns a **verified spine** into a YouTube-grade screenplay written in **presenter voice**.
 
 ## Effort and source coverage
 
-Effort (`low`, `medium` default, `high`) sets content scope and depth only. **There is no video length limit**, scene quota, or production tier. Accept `med` as `medium`; map `ultra` to `high` and say so.
+Effort (`low`, `medium` default, `high`, `ultra`) sets content scope, depth, and learner floor only. **There is no video length limit**, scene quota, or production tier. Accept `med` as `medium`. Every effort covers all core insights across supplied resources with **zero silent Pareto cuts**.
 
-| Control | `low` (Exam checkpoint) | `medium` (Understanding pass) | `high` (Mastery pass) |
-|---|---|---|---|
-| Scope | Every core insight across all supplied resources with prerequisite closure (never applies a Pareto cutoff). | All core insights plus commonly missed distinctions, connecting steps, and a fresh application per misconception. | Full capability plus prerequisite ramp, derivations or symbolic traces, implementation, diagnosis, and edge failures. |
-| Delivery | Concise, high-impact presenter pass: concrete anchor, vivid intuition, crisp takeaway. Never dry flashcards. | Mechanism, contrasts, missed steps, and natural checks on key misconceptions. | Deeper stress tests, multiple contrasts, derivations, and diagnostic transfers. |
+| Control | `low` (Exam checkpoint) | `medium` (Understanding pass) | `high` (Mastery pass) | `ultra` (Zero-background to mastery) |
+|---|---|---|---|---|
+| **Learner floor** | Course baseline | Course baseline | Domain prerequisites | **Literacy + everyday arithmetic only** |
+| **Scope** | Every core insight across supplied resources + prerequisite closure. | Core insights + commonly missed distinctions, connecting steps, and a fresh application per misconception. | Full capability + prerequisite ramp, derivations/symbolic traces, implementation, diagnosis, and edge failures. | **Full `high` mastery ceiling**, climbed from zero assumed domain background. |
+| **Delivery & analogies** | Concise presenter pass: concrete anchor, vivid intuition, crisp takeaway. | Mechanism, contrasts, missed steps, and natural checks on misconceptions. | Deeper stress tests, multiple contrasts, derivations, and diagnostic transfers. | **Concrete everyday analogy (`analogy`) before every domain term/symbol**, plus explicit breaking point (`boundary`) and mandatory Stage 3.5 **Novice-Viewer Script Check**. |
 
-Rhapsode depth is a separate per-concept setting. To raise effort from an existing lesson, expand verified claims in Rhapsode before planning.
+Rhapsode depth is a separate per-concept setting. Separating `ultra` from `high` respects the Expertise Reversal Effect (Kalyuga et al., 2003): novices need concrete bridging analogies before formal notation, whereas advanced learners at `high` move directly into formal derivations.
 
-### Build the verified spine
+### Build or link the verified spine
 
-Inventory and SHA-256 hash every supplied resource before choosing a story shape. Give every core insight (essential, central, or directly assessed concept, procedure, relationship, or boundary plus prerequisites) an ID, copy it to `plan.json.insights` (`core` or `deferred` with a reason), and map every `core` insight through `chapters[].insightIds`.
-
-- Tag every factual line with `claim:<id>`, `ledger:<id>`, or `source:<id>`.
-- Tag non-claim lines with one kind tag (`narrative`, `analogy`, or `boundary`); non-claim lines may also carry evidence tags.
-- State explicit limits wherever a simplification, analogy, dated illustration, or contested claim appears.
+- **Tier A / B (preferred):** Point `plan.json.spinePath` to `../spine/spine.json` (`.lesson/<slug>/spine/spine.json`). `check_plan.py` verifies `claim:<id>`, `ledger:<id>`, and `source:<id>` directly against `spine.json` and `exports.json`.
+- **Tier C (standalone):** Inventory and SHA-256 hash every supplied resource in `record.md`, set `spinePath: null`, and register every core insight in `plan.json.insights` (`core` or `deferred` with reason).
+- Tag every factual line with `claim:<id>`, `ledger:<id>`, or `source:<id>`; tag non-claim lines with `narrative`, `analogy`, or `boundary`.
+- At `effort == "ultra"`, complete the **Zero-Background Analogy Ladder** in `record.md` (concept/symbol -> everyday anchor -> first line -> breaking point `boundary` line) so no symbol appears before its concrete intuition.
 
 ## Story architecture and retention
 
-Plan backward in `record.md`: learner and starting misconception -> outcome objective -> central question -> curiosity promise and payoff -> lightest causal spine -> chapter map. Choose one spine and record one rejected alternative:
+Plan backward in `record.md`: learner floor and starting misconception -> outcome objective -> central question -> curiosity promise and payoff -> lightest causal spine -> chapter map. Choose one spine and record one rejected alternative:
 
 | Spine | Best for | Watch for |
 |---|---|---|
 | Contrasting cases | Definitions, categories, algorithms, statistics | Cases differ in one load-bearing way. |
-| Failure and repair | Debugging, systems, misconceptions | Failure follows directly from the naive model. |
+| Failure and repair | Debugging, systems, misconceptions (Muller 2008 refutation) | Genuine misconception exists—never invent fake strawmen. |
 | Worked example with contrast | Procedures, proofs, calculations | Exposes structure rather than mechanical answers. |
-| Invent before telling | Mechanisms with a plausible first guess | Guess is testable visually on screen. |
+| Invent before telling | Mechanisms with a plausible first guess (Sanderson) | Guess is testable visually on screen. |
 | Design challenge | Systems and engineering tradeoffs | Constraints stay concrete and visible. |
 | Mystery or puzzle | Counterintuitive results | Delays the payoff or name, never a needed definition. |
 | Historical discovery / derivation | Shifted models or formal proofs | Keep history accurate; use direct instruction when motivation adds little. |
 
-Each chapter owns one main idea and one answerable question. For longer lessons, structure chapters as **3–5 minute self-contained acts** (matching the ~6-minute engagement plateau of Guo et al. 2014) with no cap on total runtime. Use Feynman's teaching discipline (concrete phenomenon -> naive guess -> test/contrast -> formal rule -> transfer) wherever a concrete contrast or traceable mechanism exists; use direct worked instruction for wide reference coverage or advanced proofs.
+Each chapter owns one main idea and one answerable question. For longer lessons, chunk into **3–5 minute self-contained acts** (Guo, Kim & Rubin 2014 ~6-minute engagement plateau) with no cap on total runtime.
 
 ### Cold open, curiosity loops, and resonant ending
 
 - **Cold open rhythm ("What, then Why"):**
-  - **0–5s hard hook:** Open directly on striking scale, a concrete paradox, or a broken intuition before naming the formal mechanism.
+  - **0–5s hard hook:** Open directly on striking scale, a concrete paradox, or a real broken intuition before naming the formal mechanism.
   - **5–15s pattern interrupt:** Trigger the first crisp visual-audio shift (camera push, contrast flip, or vocal drop) to lock attention.
-  - **15–30s curiosity promise:** Frame the payoff through stakes (`"A billion sorted names, and thirty guesses finds any one of them. Watch why."`) — keep syllabus summaries in the chapter map, never in spoken lines.
-- **Curiosity loops and re-hooks:** Open a real question early and let tension pull across scenes. Plant micro-rehooks every 60–90 seconds (`"That works cleanly—until one edge case wrecks the whole rule."`) and break predictable rhythm with a perspective shift, scale jump, or vocal drop.
-- **Earned tension:** Ground every hook in a real constraint, surprise, or failed prediction. Delay the mechanism or formal name, never a definition the learner needs to reason.
+  - **15–30s curiosity promise:** Frame the payoff through stakes (`"A billion sorted names, and thirty guesses finds any one of them. Watch why."`)—keep syllabus summaries in the chapter map, never in spoken lines.
+- **Curiosity loops and re-hooks:** Open a real question early and plant micro-rehooks every 60–90 seconds (`"That works cleanly—until one edge case wrecks the whole rule."`).
 - **Resonant ending:** End at peak insight with a one-sentence callback to the opening paradox or a forward curiosity bridge (`<= 1.2s` settle). Cut cleanly instead of telegraphing sign-off with *"In conclusion"* or *"Today we learned..."*.
 
-## Presenter voice and vocal direction
+## Presenter voice and guided `Delivery` palette
 
-Write for a magnetic human presenter *guiding and reliving* the discovery, not reporting a textbook. Shape every **spoken beat** using Vinh Giang's five vocal foundations:
+Write for a charismatic human presenter *guiding and reliving* discovery (Mayer Personalization/Voice principles), shaped by Vinh Giang's five vocal foundations:
 
-1. **Rate (Pace):** Contrast energetic **155–180 WPM** hooks and rising builds against measured **125–140 WPM** on dense equations and key pivots (Guo et al. 2014). Pair flowing 18–26 word buildups with crisp 2–5 word punches (`"And it breaks."`, `"Not even close."`).
-2. **Volume and intimacy:** Alternate bright outward energy on hooks and payoffs with quiet lean-in intimacy on twists (`[whispers]` in `ttsText`, or `"Pause right here."`).
-3. **Pitch and melody:** Break flat declarative chains with genuine questions, surprises, and turns of phrase, and land key assertions on a firm downward cadence (**Authority Finish**).
-4. **Tonality (`Delivery`):** Author an intentional `Delivery` cue on every line (`hook/curious`, `build/energetic`, `lean-in/quiet`, `twist/crisp`, `explain/warm`, `payoff/grounded`, `check/inviting`) so vocal texture shifts across beats.
-5. **Pause (Silence):** Use micro-pauses (`—`, `...`) inside `ttsText` to create anticipation before a twist and weight after an insight. Keep macro-holds (`leadInMs`, `holdAfterMs`) tight (`80–250ms`) between connected beats; reserve longer holds (`1200–3500ms`) for visual reveals or real prediction pauses.
+1. **Rate (Pace):** Contrast energetic **155–185 WPM** hooks and builds (Guo et al. 2014) against measured **125–145 WPM** on dense equations and key pivots. Pair flowing 18–26 word buildups with crisp 2–5 word punches (`"And it breaks."`, `"Just four."`).
+2. **Volume and intimacy:** Alternate bright outward energy on hooks/payoffs with quiet lean-in intimacy on twists (`[whispers]` in `ttsText`, or `"Pause right here."`).
+3. **Pitch and melody:** Break flat declarative chains with genuine questions and surprises, and land key assertions on a firm downward pitch (**Authority Finish**).
+4. **Tonality (`Delivery`):** Author an intentional vocal cue on every line so texture shifts across beats.
+5. **Pause (Silence):** Use micro-pauses (`—`, `...`) in `ttsText` for anticipation; keep macro-holds (`leadInMs`, `holdAfterMs`) tight (`80–250 ms`) between connected beats and reserve `1200–3500 ms` holds for visual reveals or real prediction pauses.
+
+### Guided (non-brittle) Vinh Giang `Delivery` starter palette
+
+`line.delivery` is a **free-form string** (`check_plan.py` never crashes on custom modifiers or spelling variants, emitting soft warnings only if >50% of narrated lines are blank or 6+ consecutive lines repeat identically). Start from these 7 canonical beats and append free-form modifiers when helpful (e.g., `lean-in/quiet, slow on integral`):
+
+| Canonical beat | Vinh Giang focus | Pacing / hold | Typical `eleven_v4` `ttsText` cue |
+|---|---|---|---|
+| `hook/curious` | Rate (brisk) + Pitch (bright lift) | `80–150 ms` lead-in, `—` pivot | `[curious]` or `[warmly]` |
+| `build/energetic` | Rate (rising) + Volume (forward) | Tight linked gaps (`80–200 ms`) | `[energetic]` / `[excited]` (sparingly) |
+| `lean-in/quiet` | Volume (intimate drop) + Pause | `—` / `...` before reveal | `[whispers]` or `[softly]` |
+| `twist/crisp` | Pause + Pitch (sharp contrast) | 2–5 word punch; `200–350 ms` settle | `[surprised]` or clean `[matter-of-fact]` |
+| `explain/warm` | Tonality (coach) + Rate (135–155 WPM) | Fluid multi-cue `cues[]` beats | `[warmly]` or `[thoughtful]` |
+| `payoff/grounded` | Pitch (**Authority Finish**) + Pause | `300–600 ms` absorb hold (`<= 1200 ms` final) | `[grounded]` / `[calm]` (resets earlier excitement) |
+| `check/inviting` | Volume (pull) + Pause (thinking hold) | `holdAfterMs: 1200–3500 ms` | `[curious]` + shared-curiosity prompt |
 
 ### Coach aloud, keep a clean frame
 
-- **Narrate intuition, not numbered manuals:** When teaching a procedure, reveal compact steps progressively on canvas while the **presenter voice** explains *why* the move works and where people trip (`"Here's the move that makes this effortless: lock down one student first, then count who they can actually point to."`).
-- **Visual silence on screen:** Leave `On-screen text` empty (`-` in `script.md`, `""` in `plan.json`) whenever the animation carries the beat. Reserve short visual anchor labels (`<=6` words) for key terms, equations, or values; see [Visuals and motion](visuals-and-motion.md) for **clean frame** rules and progressive reveals.
-- **Natural prediction beats over pop quizzes:** Chapter checks are optional (`checkLineIds: []` is valid when narrative flow benefits). When used, voice them as shared curiosity (`"Before I flip that middle card—take a guess. Which half is dead on arrival?"`) followed by a crisp reveal, with a hold (`>=1200ms`) matched to the question's weight.
+- **Narrate intuition, not numbered manuals:** Reveal compact steps progressively on canvas while **presenter voice** explains *why* the move works and where intuition trips.
+- **Visual silence on screen:** Leave `On-screen text` empty (`-` in `script.md`, `""` in `plan.json`) whenever the animation carries the beat; reserve anchor labels (`<= 6` words) for key terms, equations, or values.
+- **Natural prediction beats over pop quizzes:** Chapter checks are optional (`checkLineIds: []` is valid). When used, voice them as shared curiosity (`"Before we peek—take a guess."`) with a hold `>= 1200 ms`.
 
 ## Screenplay format (`script.md`)
 
-Write `script.md` as scene sections (`## <scene-id>: <title>`) with a six-column table matching `check_plan.py --write-script`. Each row is one **spoken beat** (one to three connected sentences). Use `cues[]` in `plan.json` when multiple visual cues land inside one fluid beat rather than chopping speech into fragments.
+Write `script.md` as scene sections (`## <scene-id>: <title>`) with a six-column table matching `check_plan.py --write-script`. Each row is one **spoken beat** (1–3 connected sentences); use `cues[]` in `plan.json` for multiple visual beats inside one fluid line.
 
 ```markdown
 ## S01: Sixteen cards, one cut
@@ -73,42 +86,35 @@ Write `script.md` as scene sections (`## <scene-id>: <title>`) with a six-column
 | Line | Spoken line | Delivery | Visual action | On-screen text | Tags |
 |---|---|---|---|---|---|
 | S01-L01 | Sixteen closed cards, sorted low to high. Most people start at the left and flip one by one—until they hit a billion cards. | hook/curious | Reveal 16 cards in a clean row, then sweep a faint scan pulse across the left edge. | 16 sorted cards | narrative |
-| S01-L02 | A linear scan checks each card in turn, so worst case you flip all sixteen. | build/crisp | Flip cards one through four rapidly while the remaining twelve loom ahead. | - | claim:C01 |
+| S01-L02 | A linear scan checks each card in turn, so worst case you flip all sixteen. | explain/warm, crisp | Flip cards one through four rapidly while the remaining twelve loom ahead. | - | claim:C01 |
 | S01-L03 | What if one single flip wiped out half the table? | lean-in/quiet | Spotlight pushes gently onto the middle card; outer cards dim. | - | narrative |
 ```
 
-- `Spoken line` is exact display and caption text (`text`). Escape literal pipes as `\|` (e.g., `P(A\|B)`).
-- Put `[audio tags]` (`[warmly]`, `[curious]`, `[whispers]`, `[pause]`) and expanded math/code pronunciations in `ttsText` only — never in display `text`. See [Narration and captions](narration-and-captions.md).
-- Record `ttsText`, holds, and timing in `plan.json`, never inside `Spoken line`.
+- `Spoken line` is exact display and caption text (`text`); escape literal pipes as `\|`.
+- Put `[audio tags]` and expanded math/code pronunciations in `ttsText` only—never in display `text`.
 
 ## Spoken syntax and technical forms
 
-Validate spoken prose with `check_plan.py`'s built-in spoken check:
+Validate spoken prose with `check_plan.py` (which delegates to `clear-guide-writing/scripts/lint_style.py --register spoken` when installed and uses built-in zero-FP spoken checks standalone):
 
 ```bash
 python3 "$MIMESIS/scripts/check_plan.py" --script-prose script.md
 ```
 
-- **Welcome in presenter speech:** contractions (`it's`, `don't`, `you'll`), natural `This`/`That`/`It` starts when clear in context, em dashes (`—`) and ellipses (`...`) for micro-pauses, short punch fragments, deliberate callbacks/refrains, and call-and-response (`"Why? Because half the row just vanished."`).
-- **Rejected by the checker:** semicolons, slash tokens (`foo/bar` breaks ElevenLabs v4), raw SSML, `[audio tags]` in display `text`, and AI-slop clichés (`delve`, `tapestry`, `utilize`, `underscore`, `pivotal`, `testament`, `furthermore`, `moreover`, `it is important to note`, `in conclusion`). Watch soft warnings for >30-word sentences or >35% dead-air ratio.
-
-Agree on one spoken form per technical element before drafting (and list cross-notation mappings in `record.md`'s notation contract):
+- **Welcome in `spoken` register:** contractions, conversational `This`/`That`/`It`, em dashes (`—`) and ellipses (`...`) for micro-pauses, short punch fragments, callbacks, and legitimate technical terms (`CPU utilization`, `leading underscore`, `loss landscape`, `high leverage`).
+- **Hard-blocked:** semicolons, slash tokens (`foo/bar` breaks TTS), raw SSML, `[audio tags]` in display `text`, and Tier-1 editorial slop (`delve*`, `tapestry`, `testament`, verb `utiliz*`, `vibrant`, `boast*`, `seamlessly`, `furthermore`, `moreover`, `additionally`, `in conclusion`, `to summarize`, meta-throats). Watch soft warnings for >30-word sentences, >35% dead-air ratio, or monotonous `Delivery` runs.
 
 | Element | Spoken treatment |
 |---|---|
 | Definition | Concrete anchor first -> name -> plain spoken meaning -> symbol if needed -> boundary. |
-| Equation | State the intuition first, symbols second. Read grouping aloud (`"the fraction x plus one over n"`). Hold 1–2s on reveal. |
+| Equation | Intuition first, symbols second. Read grouping aloud (`"the fraction x plus one over n"`). Hold 1–2 s on reveal. |
 | Derivation | Narrate the *reason* for each move; leave routine algebra to the visual morph. |
-| Number and unit | Speak rounded intuitive numbers while exact values sit on screen; say units one consistent way. |
+| Number & unit | Speak rounded intuitive numbers while exact values sit on screen; expand powers (`10^6` -> `"one million"`) in words in `ttsText`. |
 | Code | Explain what the line achieves, name only load-bearing identifiers, and trace one concrete pass. |
-| Diagram / Edge case | Narrate the *change and consequence*, not screen layout; state edge cases in one crisp boundary line. |
+| Diagram / Edge case | Narrate the *change and consequence*, not screen layout; state edge cases in one crisp `boundary` line. |
 
 ## Runtime estimate and Stage 2 check
 
-Estimate provisional runtime in `record.md` from words and holds (`60 * words / WPM + holds`), using `155–180` WPM on hooks and conversational builds and `125–140` WPM on dense notation and pivots (planning baseline ~`150` WPM). Never cut a core insight to hit a clock; split a long lesson into 3–5 minute chapters or complete parts when comprehension benefits.
+Estimate provisional runtime in `record.md` (`60 * words / WPM + holds`, `155–185` WPM hooks/builds, `125–145` WPM dense pivots; baseline `155–165` WPM). Never cut a core insight to hit a clock.
 
-**Stage 2 is ready when:**
-1. `check_plan.py --script-prose script.md` passes with zero errors and healthy pacing warnings.
-2. Every core insight, promise, and notation contract item appears with valid provenance or kind tags.
-3. Reading the `Spoken line` column aloud sounds like an engaging YouTube presenter with clear vocal contrast.
-4. A fresh reader recovers the hook, through-line, and core takeaways from the `Spoken line` column alone.
+**Stage 2 is ready when:** `--script-prose` passes with zero errors; every core insight, promise, and notation item has valid tags; reading aloud has clear vocal contrast; and a fresh reader recovers the hook, through-line, and core takeaways from the `Spoken line` column alone.

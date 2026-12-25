@@ -1,67 +1,76 @@
 ---
 name: parable
 description: >-
-  Run an iterative, critique-driven version of a Rhapsode lesson at low,
-  medium, high, or ultra effort. Use when the user asks for Parable, repeated
-  lesson critique and refinement, an advisor model, a council of reviewer
-  models, or an exam-focused, mastery, or expert-level lesson loop. It
-  generates a lesson, scores it with the ten-dimension lesson rubric, and
-  refines it until it passes the effort gate or reaches the round limit.
+  Run an iterative critique-and-refinement loop on a Rhapsode lesson or Mimesis
+  video plan at low, medium, high, or ultra effort. Use for blind review,
+  advisor models, reviewer councils, or scored mastery loops.
 ---
 
 # Parable
 
-Parable is the iterative companion to Rhapsode. Rhapsode creates one verified lesson. Parable generates that lesson at the chosen effort, obtains a critique against the lesson rubric, sends accepted findings back to the author for refinement, and repeats until the lesson passes the effort gate or the round budget ends. Every effort gates reader load, so repeated points and late orientation block a pass.
+Parable runs a scored, bias-resistant critique and refinement loop over a **Rhapsode** web lesson or a **Mimesis** video plan/render. Parable owns effort tiers, blind review, Core-7 + Modality Pack BARS scoring, council adjudication, regression guards, and checkpoints. Target skills own content creation and deterministic verification: load `rhapsode` for web lessons (`Web` pack) or `mimesis` for video plans/renders (`Video-Plan` pack) via native skill discovery.
 
-Load the `rhapsode` skill for every generation and refinement pass. If skill discovery is unavailable, read [`../rhapsode/SKILL.md`](../rhapsode/SKILL.md). Parable owns the effort levels, review loop, scoring, checkpoints, and iteration record. Rhapsode owns the lesson plan, concept model, explanation, and verification.
+If the required target skill is missing, stop and ask the user to install it with `npx skills add Akhil-Theerthala/rhapsode --skill rhapsode` (web) or `npx skills add Akhil-Theerthala/rhapsode --skill mimesis` (video). Keep the full verified workflow intact rather than substituting a shortened pass.
 
-If Rhapsode is not installed, ask the user to install it with `npx skills add Akhil-Theerthala/rhapsode --skill rhapsode`. Do not replace Rhapsode with a shorter lesson workflow.
+## Resolve run options
 
-## Set the run options
+Confirm these settings before planning or generation, and state the resolved modality, effort, depth, entry profile, and reviewer models up front:
 
-Resolve these choices before generation. At invocation, state the resolved effort and depth. State the reviewer models once the user names them. If the user named no effort, say that `medium` is the default. If the host supports reasoning-effort variants and a named reviewer model has none, say that `medium` reasoning effort is the default. Ask for any missing reviewer model and wait before generation.
+1. **Modality pack:** Select `Web (W1–W3)` for Rhapsode lessons or `Video-Plan (V1–V3)` for Mimesis Stage 3.5 plans and Stage 6 pre-delivery audits.
+2. **Effort & entry profile:** Choose `low`, `medium` (default), `high`, or `ultra`, plus optional `entry_profile` (`novice`, `practitioner`, or `advanced`; inferred from request/sources when omitted). Read [effort.md](references/effort.md) for scope rules, research ceilings, council size, plan-review stages, budgets, pass gates, and plateau stops.
+3. **Depth:** Pass the effort's default depth to Rhapsode or Mimesis. An explicit user depth wins; raise depth when the requested capability requires it and log the reason.
+4. **Review strategy & models:** Use `council` (sized per [effort.md](references/effort.md)), `advisor`, or `self-critique` (only on explicit user request or agreed fallback). Use only user-named reviewer models distinct from the author model; ask and wait whenever a required advisor, council, novice-reader, or held-out confirmer seat is unnamed. Default reasoning effort to `medium` when the host supports variants and the user names none. If the host lacks the required council, disclose the limit, obtain agreement before proceeding with a weaker setup, and mark the run **provisional**.
+5. **Round budget & gate:** Apply the pass gate and refinement ceiling in [effort.md](references/effort.md) unless overridden by the user. Critique the final version after the last refinement.
+6. **Workspace (`.lesson/<slug>/`):** Share `.lesson/<slug>/spine/` (**verified spine**: `spine.json`, `exports.json`, `model.*`) and `.lesson/<slug>/manifest.json` (`activeVersion` atomic rollback pointer) with the target skill. Store Parable artifacts under `.lesson/<slug>/parable/` (`versions/v<N>/`, `critiques/`, `iteration-log.md` from [iteration-log.md](assets/iteration-log.md), and `checkpoint.md` from [checkpoint.md](assets/checkpoint.md)). Keep modality build files in `.lesson/<slug>/html/v<N>/` or `.lesson/<slug>/video/`. Add a numeric suffix when starting a separate run on an existing slug.
 
-1. **Effort:** Use `low`, `medium`, `high`, or `ultra`. Default to `medium` when the user names no effort. Read [Effort](references/effort.md) for scope, research allowance, default depth, council size, plan reviews, refinement budget, and pass gate.
-2. **Depth:** Pass the effort's default depth to Rhapsode. An explicit user depth wins. Raise depth when the requested capability needs it and record the change.
-3. **Review strategy and reviewer models:** Use `self-critique`, `advisor`, or `council`. Effort expects a council sized as [Effort](references/effort.md) states. Explicit user choices win. The user must explicitly name every advisor, council, and confirmation reviewer model. Do not use host defaults, the author model, or another fallback model. If the user has not named enough models, ask for them and wait before generation. When the host supports reasoning-effort variants and the user names no reasoning effort, use `medium`. If the host cannot provide that council, disclose the limit and ask the user before a weaker setup. Label the result provisional. Advisor and council reviewers must differ from the author model.
-4. **Round budget and gate:** Use the effort's refinement budget and pass gate unless the user overrides them. Record every override. Always critique the final version after the last refinement.
-5. **Run folder:** Use `.parable/<slug>/` in the task workspace unless the user gives another path. Use the same `<slug>` for both hidden folders, and add a numeric suffix when the run folder already exists. Save each complete version under `versions/v<N>/`. Save raw reviews under `critiques/`. Write the running record as `iteration-log.md` with [the log template](assets/iteration-log.md). Write the checkpoint as `checkpoint.md` with [the checkpoint template](assets/checkpoint.md). Store each version's Rhapsode working files under `.rhapsode/<slug>/v<N>/`. Write the selected final lesson to `lessons/<slug>.<ext>` unless the user names a lesson file. Keep all other files inside `.parable/` and `.rhapsode/`.
+## 1. Plan and generate `v0`
 
-## 1. Plan and generate the first version
+Build the **verified spine** (`.lesson/<slug>/spine/`) and modality plan with `rhapsode` or `mimesis`. Run the effort's staged plan reviews from [protocol.md](references/protocol.md) until every required stage closes with zero `HARD_FAULT` or `MUST_FIX` findings.
 
-Build the Rhapsode lesson plan and reference model for the selected scope, depth, and research allowance. Run the staged plan reviews in [the loop protocol](references/protocol.md) with the effort's council. Revise the plan before generation.
+Generate a complete `v0` candidate and pass every deterministic target-skill verification gate (`validate_spine.py`, `check_lesson.py` + WCAG 2.2 browser sweep for Web; `check_plan.py` + telemetry/contact sheet for Video) before dispatching any review. Freeze `v0` under `.lesson/<slug>/parable/versions/v0/`, record `activeVersion: "v0"` in `manifest.json`, and log verification evidence in `iteration-log.md`.
 
-Run Rhapsode as a single pass to generate a complete lesson. Save it under `.parable/<slug>/versions/v0/` with its Rhapsode working files under `.rhapsode/<slug>/v0/`. Complete Rhapsode's model, claim, prose, and browser verification before review. Record the effort, depth, sources, plan and model files, plan-review results, and verification evidence in the log. Fix any failed Rhapsode gate before review. Do not send an incomplete draft to a reviewer.
+**Ready when:** required plan-review stages pass, deterministic target-skill gates pass, and `v0` is frozen in `manifest.json`.
 
-## 2. Critique the current version
+## 2. Run blind review
 
-Brief reviewers with [the loop protocol](references/protocol.md). Give each reviewer [the rubric](references/rubric.md), the original request, the supplied sources, the agreed scope and deferred list, and the current lesson. Reviewers do not edit the lesson. Do not give them author reasoning, plan-review findings, prior reviews, or scores.
+Brief each reviewer with [protocol.md](references/protocol.md) and [rubric.md](references/rubric.md). Supply only the original request, supplied sources, agreed scope/deferrals, effort/depth/`entry_profile`, pass gate, deterministic pre-check summary, and frozen candidate. Withhold author rationale, plan-review logs, prior drafts, and prior scores to prevent Refinement-Aware and Bandwagon bias.
 
-- For self-critique, start a fresh reviewer context with the author model when the host supports it. Otherwise record same-context self-critique as a limitation.
-- For the advisor review strategy, run one fresh reviewer with the named model.
-- For the council review strategy, run each named model in a separate fresh reviewer. Keep the reviewers independent until all reports are complete.
-- For ultra, use the novice-reader brief when the effort assigns that role, and run the confirmation council when a candidate passes the loop gate.
+- **Council:** Run every named model in its own fresh, parallel context; collect all reports before reading or comparing them.
+- **Advisor / Self-critique:** Run one fresh reviewer context (record same-context self-critique as a limitation if the host cannot isolate it).
+- **Novice reader (`entry_profile: novice` at `high`/`ultra`):** Assign one reviewer to audit from literacy + arithmetic only and flag every unexplained term, symbol, or step.
 
-## 3. Check the gate and triage findings
+Save every raw Evidence-First Markdown report unaltered under `.lesson/<slug>/parable/critiques/`.
 
-Record every reviewer score and finding. Verify each reported hard fault against the lesson, source, or model. A confirmed hard fault blocks the gate. A dismissed hard fault needs concrete evidence in the log. Mark each other finding as accepted, rejected, or deferred with a short reason. Build the refinement brief from the triage decisions with [the loop protocol](references/protocol.md).
+**Ready when:** every assigned reviewer report is saved with completed binary checks, coded findings, and BARS scores.
 
-Apply the effort's pass gate. For ultra, a passing version goes to the confirmation council before it is selected. Stop on a pass or a plateau stop. Otherwise continue while refinement rounds remain.
+## 3. Adjudicate, check gate, and triage
 
-## 4. Refine the lesson
+Record all reviewer scores and findings in `iteration-log.md`. Verify every reported **hard fault** against deterministic exports, sources, or rendered artifacts. Resolve every `>= 2` point council disagreement using the 3-step adjudication protocol in [protocol.md](references/protocol.md).
 
-Send the author model the current version, the refinement brief, and the rubric. Follow [the refinement rules](references/protocol.md) within the effort's refinement budget. Fix the cause of each accepted finding and preserve verified content, the agreed scope, and the deferred list. Reject a finding only with evidence. Update the Rhapsode plan, model, claim records, and verification when a change affects them.
+Check the effort's pass gate (and `V3` Stage 6 human-gate honesty cap on Video). For `ultra`, freeze any passing candidate and run the fresh confirmation council (including `>= 1` held-out model never used in the loop). Stop immediately on a confirmed pass, plateau stop, or budget exhaustion; otherwise build one deduplicated refinement brief from accepted findings plus protected `Strengths`.
 
-Save the refined lesson under `.parable/<slug>/versions/v<N>/` with its Rhapsode working files under `.rhapsode/<slug>/v<N>/`. Complete Rhapsode verification before the next critique. Parable records each change and its linked finding in the log.
+**Ready when:** every hard fault and `>= 2 pt` split is adjudicated, gate status is recorded, and either stopping criteria trigger or the refinement brief is ready.
 
-## 5. Repeat or stop
+## 4. Refine with regression guard
 
-Repeat steps 2 through 4 until the effort's gate passes or its budget ends. After the final refinement, run one final critique on the latest version. For ultra, any edit after a confirmation resets that confirmation. Apply the effort's plateau stop. If no version passes, choose the best verified version by the protocol and state that the threshold was not met. Never describe an unpassed version as satisfactory.
+Send the author model the current candidate, the deduplicated refinement brief (with protected `Strengths` and `>= 4` dimensions), and [rubric.md](references/rubric.md). Fix root causes across related locations rather than patching isolated clauses.
 
-## 6. Deliver the result and record
+- **Presentation-only edits:** Keep `.lesson/<slug>/spine/spine.json` byte-immutable so `spineSha256` stays stable across HTML and Video.
+- **Semantic/model edits:** Archive the prior spine under `.lesson/<slug>/spine/revisions/v<N-1>.spine.json`, update `spine.json`, re-run the model and `validate_spine.py`, and record the new hashes.
+- **Deterministic pre-critique gate:** Pass every Rhapsode or Mimesis deterministic gate before freezing `v<N>`. If a refinement fails deterministic verification, discard it and leave `manifest.json.activeVersion` on the prior verified version.
 
-Write the selected lesson to `lessons/<slug>.<ext>` in the task workspace, or to the path the user names. Write `checkpoint.md` with covered concepts, deferred concepts and weights, demonstrated capabilities, open findings, the next recommended task, and assessment evidence. Keep every version and review inside `.parable/<slug>/` and every Rhapsode working file inside `.rhapsode/<slug>/`. Complete the iteration log and report the effort, depth, review strategy, models, reasoning effort, plan-review results, round count, score history, hard faults, accepted changes, rejected findings, deferred concepts, remaining gaps, verification evidence, and paths to the versions, raw reviews, and checkpoint.
+Freeze `v<N>`, critique it in Step 2, and run the 4-point **Regression Guard** in [protocol.md](references/protocol.md). Advance `manifest.json.activeVersion` only when `v<N>` beats or maintains the best verified version `v*`; on regression, run a surgical merge or roll back atomically to `v*`.
+
+## 5. Repeat, confirm, or stop
+
+Repeat Steps 2–4 until the gate passes (plus confirmation council for `ultra`), the 2-round plateau or regression stop triggers, or the refinement budget ends. Any edit after an `ultra` confirmation resets confirmation. If no version passes the gate, select the highest-ranked verified version `v*` via [protocol.md](references/protocol.md), set `manifest.json.activeVersion`, and state clearly that the threshold was not met.
+
+## 6. Deliver and write checkpoint
+
+Write the selected deliverable to `lessons/<slug>.<ext>` (Web) or `videos/<slug>.mp4` + `videos/<slug>.srt` (Video), or to the user-named path, and update `manifest.json.delivered`. Complete `.lesson/<slug>/parable/iteration-log.md` and `.lesson/<slug>/parable/checkpoint.md` (referencing `spine.json` concept IDs). Label the delivery **provisional** whenever any required check, council seat, or human video listening/watch sign-off remains open.
+
+Report in chat: selected deliverable path, gate/confirmation status (`Verified`, `Provisional`, or `Threshold not met`), modality pack, effort, depth, `entry_profile`, review strategy/models/reasoning effort, round count, score trajectory, adjudicated disagreements, regression events, accepted/rejected/deferred findings, deterministic verification evidence, and workspace paths.
 
 ## Continue from a checkpoint
 
-When the user asks to continue an existing lesson, read `.parable/<slug>/checkpoint.md` and the selected lesson. Use the requested effort or depth. Otherwise keep the checkpoint's effort and depth. Ask the user to name reviewer models for the new run unless they already named them. Load the selected lesson as the new `v0`, reuse verified content and the concept map, and plan-review the deferred concepts and deeper treatment. Save the new version under the same run folder without overwriting earlier versions. If the user wants a separate lesson, start a new slug and cite the old checkpoint.
+Read `.lesson/<slug>/parable/checkpoint.md`, `.lesson/<slug>/manifest.json`, `.lesson/<slug>/spine/spine.json`, and the active deliverable. Keep the checkpoint's effort, depth, and `entry_profile` unless overridden, and ask for reviewer models if unnamed. Load `activeVersion` as the new baseline without overwriting prior `versions/`, reuse the **verified spine**, and plan-review deferred concepts or deeper coverage before refining.

@@ -1,59 +1,54 @@
 ---
-name: Clear Guide Writing
-description: Use this skill whenever writing, rewriting, editing, or reviewing explanatory prose such as guides, tutorials, study guides, handbooks, READMEs, documentation pages, HTML learning pages, or any text that mixes narrative explanation with procedures, definitions, scripts, or checkpoint answers. Applies the standing two-mode rule: ASD-STE100 or STE-lite for procedures, recovery scripts, definitions, and checkpoint answers; ISO 24495-1:2023 Plain language for the broader guide voice in scenes and motivations. Includes a deterministic style linter.
+name: clear-guide-writing
+description: Write, edit, or lint technical prose across three registers: spec (STE-lite procedures, definitions, answers), guide (ISO 24495-1 plain-language narrative), and spoken (presenter scripts). Use for guides, docs, READMEs, or prose linting.
 ---
 
 # Clear Guide Writing
 
-Write and edit explanatory documents in two modes. The split keeps procedures unambiguous without flattening the narrative voice that makes a guide worth reading.
+Write and lint technical prose across **three registers**. Separating exact specifications, plain-language explanations, and spoken narration keeps procedures unambiguous without flattening narrative flow or presenter cadence.
 
-## The rule
+Read [Style Guide](references/style-guide.md) for the complete register matrix, curated lexical lists, craft principles, and worked examples.
 
-> Follow ASD-STE100 or STE-lite rules for procedures, recovery scripts, definitions, and checkpoint answers. Use ISO 24495-1:2023 (Plain language) for the broader guide voice in scenes and motivations.
+## The three registers
 
-Read `references/style-guide.md` for the full rules, examples, and lint mapping.
+Assign one register to every block before writing or editing:
+
+- **`spec` (`step` sub-register), ASD-STE100 Issue 9 (STE-lite):** Definitions, invariants, preconditions, recovery scripts, schema or API rules, checkpoint answers (`A:`), and ordered procedures (`step`). Use explicit actors, active voice, imperative steps, a 25-word descriptive cap, a 20-word procedural cap, and a 6-sentence paragraph cap.
+- **`guide`, ISO 24495-1:2023 plus Williams and Pinker:** Lesson narrative, conceptual framing, motivation, worked stories, analogies, transitions, checkpoint prompts (`Q:`), and frontmatter `lede`. Write warm, reader-centered prose with cohesive transitions. Mechanical checks are advisory (`--pedantic`), while Tier-1 editorial slop remains a hard error.
+- **`spoken`, Mayer Personalization and Voice Principles:** Video screenplays and TTS voiceover (**presenter voice**). Contractions, conversational pronouns, em-dash (`—`) micro-pauses, and short punches are welcome. Semicolons, all slashes, raw SSML, leaked `[audio tags]`, Tier-1 slop, and formal essay transitions (`furthermore`, `moreover`, `in conclusion`) are hard errors.
 
 ## Workflow
 
-1. **Read the source and its audience.** Identify what the reader is trying to do. They may follow a step, check an answer, understand a concept, or stay calm under pressure.
-2. **Assign a mode to each block.**
-   - **Strict technical mode (STE-lite):** procedures, ordered steps, recovery scripts, worst-case moves, definitions, schema or query explanations that must be exact, checkpoint answers, mutation drills, can-do lists, source annotations.
-   - **Guide voice (ISO 24495-1:2023 plain language):** chapter openings, scenes, motivation, transitions, worked stories, reflections, hero and section copy.
-3. **Rewrite in the block's mode.** Do not run narrative scenes through a controlled vocabulary, and do not leave a checkpoint answer in loose conversational prose.
-4. **Run the linter before finishing.**
+1. **Identify the audience and task.** Determine whether the block directs action (`step`), states an exact rule (`spec`), builds understanding (`guide`), or is delivered aloud (`spoken`).
+2. **Tag blocks with their register.**
+   - **HTML lessons (Rhapsode):** Add `data-register="spec|step|guide|spoken"` on semantic containers (`<section>`, `<div>`, `<ol>`, `<p>`, `<aside>`). Mark interactive controls or UI chrome with `data-lint="ignore"`.
+   - **Markdown docs:** Wrap strict or spoken blocks in `:::spec`, `:::step`, `:::guide`, `:::spoken`, or `:::checkpoint` (`Q:` -> `guide`, `A:` -> `spec`). Legacy fences (`:::script`, `:::worst`, `:::can-do`, `:::strict`) map to `spec`.
+3. **Draft or revise in the block's register.** Keep each register in its own lane. Move exact invariants or steps into `spec` or `step` blocks so narrative scenes stay human and spoken lines sound natural aloud.
+4. **Run the deterministic linter.**
 
    ```bash
-   python3 scripts/lint_style.py path/to/source-directory
+   python3 scripts/lint_style.py lesson.html --pedantic
+   python3 scripts/lint_style.py path/to/docs --register auto --pedantic
+   python3 scripts/lint_style.py script-prose.md --register spoken
+   python3 scripts/lint_style.py lesson.html --format json
    ```
 
-   - With no arguments, the linter checks `./source/*.md`.
-   - Exit code 1 means hard errors remain in strict or step blocks. Fix every error there.
-   - Guide-voice checks are advisory: `--pedantic` lists them, including long sentences, sentence-initial pronouns, punctuation, filler words, lede length, paragraphs over six sentences and question-then-fragment patterns. Review these by hand. Keep an advisory only when the guide voice needs it and the referent is clear.
-   - Block conventions in the linter: lines inside `:::script`, `:::worst`, and `:::can-do` are strict, plus the `A:` answer part of `:::checkpoint`. Ordered list items are steps. Checkpoint `Q:` prompts, ordinary prose and the frontmatter `lede` are guide voice. For other Markdown formats, pass files and treat the same line types as strict.
+   - **Exit `0`:** Zero hard errors (`--pedantic` prints advisories without failing).
+   - **Exit `1`:** Fix every hard error before finishing.
+   - **Exit `2`:** Missing input files or invalid CLI arguments.
+   - Run `python3 scripts/lint_style.py --self-test` to verify the linter in isolation.
 
-5. **Rebuild and test the deliverable** if the document feeds an HTML page, PDF, or site. Recheck anchors, interactions, and the final rendered layout.
+5. **Review human craft separately.** Check ordering, main-fact-first openings, old-before-new cohesion, active characters and verbs, and factual accuracy against project sources. Read key passages aloud.
 
-## Hard rules at a glance
+## Hard errors vs. craft guidance
 
-- Main fact first. No rhetorical question before the answer.
-- One idea or instruction per sentence.
-- Maximum 25 words per descriptive sentence. Maximum 20 words per ordered step or procedure instruction.
-- Strict mode: active voice, imperative steps, explicit subject. Never start a strict sentence with an unclear `This`, `That`, `It`, `These`, `Those`, or `They`.
-- Guide voice: warm second person and scenes are welcome. Name the actor when a pronoun's referent is not obvious.
-- No semicolons, em dashes, spaced en dashes, or prose slashes. Use periods, commas, `and`, or `or`.
-- One name for one thing. Use plain verbs: `use`, not `utilize` or `leverage`.
-- Put a condition before the command it guards.
-- Each paragraph adds a new idea. Do not restate the previous paragraph or repeat a point in a summary.
-- Keep reference-like paragraphs to six sentences or fewer. Narrative scenes may run longer when they need room.
-
-## Why this works
-
-- STE's short sentences, active voice, and explicit subjects remove the two main sources of ambiguity in technical answers: unclear actors and overloaded clauses.
-- ISO 24495-1 puts the reader's purpose first: relevant, findable, understandable, usable. It allows a guide to motivate, reassure, and tell a story while keeping the main point easy to find.
-- A linter catches mechanical drift across revisions. It cannot judge whether the explanation is ordered well, whether a metaphor lands, or whether a claim matches the code. Read key passages aloud and check facts against the project files.
+| Layer | Enforced by | Scope |
+|---|---|---|
+| **Hard Python errors (Exit `1`)** | `scripts/lint_style.py` | Zero-false-positive mechanical invariants: `spec` (>25w, >6 sentences, bare vague pronouns, `;`, `—`, non-allowlisted slashes), `step` (>20w), `spoken` (`;`, all slashes, SSML/`[tag]` leaks, formal essay transitions), and Tier-1 editorial slop across all registers. |
+| **Advisory notices (`--pedantic`)** | `scripts/lint_style.py` | High-signal heuristics for 2-second author judgment: `guide` (>25w, >6 sentences, bare pronouns, `;`, `—`, slashes, question-fragments, lede >25w), `spoken` (>30w), and Tier-2 context-dependent LLM excess words (`landscape`, `enhance`, `leverage`, `underscore`, `pivotal`, `crucial`). |
+| **Craft & critic only (never regex-gated)** | Author & reviewer | Sentence-length rhythm (burstiness CV), nominalizations, clause depth, readability scores, old-before-new cohesion, Curse of Knowledge, and conceptual structure. Automating these produces false positives and reward hacking. |
 
 ## Limits
 
-- This is STE-lite, not full ASD-STE100 compliance. It does not apply the controlled dictionary, because a narrative guide needs ordinary descriptive words.
-- Do not turn the guide voice into a manual. If a strict rule would make a scene sound like a specification, move the fact into a strict block (a callout, script, or answer) and let the scene stay human.
-- Do not hide uncertainty behind short sentences. Keep technical precision and honest limitations.
+- `spec` uses STE-lite rules without the aerospace controlled dictionary. Domain technical nouns (`CPU utilization`, `loss landscape`, `leading underscore`, `high-leverage point`) are always permitted.
+- Keep technical precision and honest boundaries. Short sentences never justify dropping conditions or uncertainty.

@@ -1,104 +1,103 @@
-# House style: two modes for clear guides
+# House Style: Three Registers for Clear Technical Writing
 
-A guide using this house style uses two writing modes. The split is deliberate: procedures need strict, unambiguous sentences, while scenes and motivations need a human guide voice.
+Every technical explanation mixes distinct jobs: specifying exact rules, guiding a reader through an idea, and speaking naturally aloud. Applying one rule set to all three either makes specifications ambiguous or makes narratives and video scripts sound robotic.
 
-> Follow ASD-STE100 or STE-lite rules for procedures, recovery scripts, definitions and checkpoint answers. Use ISO 24495-1:2023 (Plain language) for the broader guide voice in scenes and motivations.
+## 1. The Three Registers
 
-This is an STE-lite adaptation. It borrows ASD-STE100 Issue 9 (January 2025) writing rules and ISO 24495-1:2023 principles. It does not claim full ASD-STE100 compliance and does not impose the controlled dictionary on narrative prose.
+| Register | Primary Standard | Use For | Core Goal |
+|---|---|---|---|
+| **`spec`** (`step` sub-register) | ASD-STE100 Issue 9 (STE-lite) | Definitions, invariants, preconditions, schemas, checkpoint answers (`A:`), recovery steps, ordered procedures (`step`). | Zero ambiguity on first read; explicit actors and guards. |
+| **`guide`** | ISO 24495-1:2023 + Williams & Pinker | Lesson narrative, framing, motivation, analogies, worked stories, transitions, checkpoint prompts (`Q:`), hero/lede copy. | Relevant, findable, understandable, and usable explanation. |
+| **`spoken`** | Mayer (2021) Personalization & Voice | Video screenplays, spoken beats, and TTS voiceover (`text` and `ttsText`). | Conversational **presenter voice**, rhythmic contrast, clean TTS/captions. |
 
-## Mode 1: Strict technical mode (STE-lite)
+### Register Rules at a Glance
 
-Use this for:
-- procedures and ordered steps.
-- recovery scripts and worst-case moves.
-- definitions and schema or query explanations that must be exact.
-- checkpoint answers, mutation drills and can-do lists.
-- source annotations and verification notes.
+- **`spec` / `step`:** Main fact first. One idea or instruction per sentence. Max **25 words** in `spec` descriptive sentences, **20 words** in `step` procedural sentences, **6 sentences** per `spec` paragraph. Active voice with explicit subjects; imperative mood in `step`; condition before the command it guards. No semicolons, em dashes, or ambiguous prose slashes. One name for one quantity.
+- **`guide`:** Put the reader first (ISO 24495-1). Lead with the main point, then give context. Target <=25 words per sentence and <=6 sentences per paragraph, breaking rules intentionally when narrative flow needs room. Warm second person (`you`), contractions, and cohesive `This <noun>` openings are welcome. Each paragraph adds a new fact, contrast, or step.
+- **`spoken`:** Write for the ear, not the page. Contractions, natural `This`/`That` starts, em dashes (`—`) for vocal micro-pauses, short 2–5 word punches, and call-and-response questions are welcome. Spell out every slash as spoken words (slashes break TTS engines), avoid semicolons, keep `[audio tags]` and `<break>` tags out of display captions, and drop stiff written transitions (`furthermore`, `moreover`, `in conclusion`). Target <=30 words per spoken sentence.
 
-Rules:
-1. State the fact first. Never open with a rhetorical question or suspense hook.
-2. One idea or instruction per sentence.
-3. Limit descriptive sentences to 25 words. Limit procedural sentences and ordered steps to 20 words.
-4. Use active voice. Name the actor, especially at the start of a sentence. Write `The PRAGMA in db.py...`, not `It...` when the referent could be unclear.
-5. Write instructions in the imperative. Put a condition before the command.
-6. Use one name for one thing. Do not alternate between `message`, `post` and `row` when the referent is the same.
-7. Do not use semicolons, em dashes or prose slashes. Use periods, commas, `and`, or `or`.
-8. Use a vertical list for three or more parallel steps or conditions.
-9. Keep a paragraph to six sentences or fewer when the text is reference-like.
-10. State each fact once. Do not repeat it in a later paragraph or summary.
+## 2. Deterministic Linter Matrix (`scripts/lint_style.py`)
 
-## Mode 2: Guide voice (plain-language narrative)
+| Check | `spec` / `step` | `guide` | `spoken` |
+|---|---|---|---|
+| Sentence length cap | **Hard error** (`spec` >25w, `step` >20w) | Advisory (`>25w`) | Advisory (`>30w`) |
+| Paragraph length (>6 sentences) | **Hard error** (`spec`) | Advisory | Off (per-beat) |
+| Semicolon (`;`) | **Hard error** | Advisory | **Hard error** |
+| Em dash (`—`) / spaced en dash (` – `) | **Hard error** | Advisory | **Allowed** |
+| Prose slash (`a/b`) | **Hard error** (tech/unit allowlist) | Advisory (allowlist) | **Hard error** (all non-URL slashes) |
+| Bare vague pronoun (`It...`, `They...`, `This is...`) | **Hard error** (`spec`; allows `This <noun>`) | Advisory | **Allowed** |
+| Question + short fragment (`<10w`) | **Hard error** (`spec`) | Advisory | **Allowed** |
+| TTS/caption hazards (`<speak>`, `<break>`, display `[tag]`) | Off | Off | **Hard error** |
+| Tier-1 AI slop (pure editorial fillers) | **Hard error** | **Hard error** | **Hard error** |
+| Tier-1-Spoken written transitions | Advisory | Advisory | **Hard error** |
+| Tier-2 excess vocabulary (context-dependent) | Advisory | Advisory | Advisory |
 
-Use this for:
-- chapter openings and scenes in the viva room.
-- motivation and the "why this matters" passages.
-- transitions, worked stories and "Enough for now" reflections.
-- the front page, hero copy and part blurbs.
+**Extraction:** HTML inputs use `data-register="spec|step|guide|spoken"` (aliases `strict`, `procedure`, `narrative`) and skip `<script>`, `<style>`, `<svg>`, `<pre>`, `<math>`, and `data-lint="ignore"`. Inline `<code>` and LaTeX math (`$...$`, `\(...\)`) are masked so code and equations never trigger false punctuation or word-count errors. Markdown inputs use `:::spec`, `:::step`, `:::guide`, `:::spoken`, `:::checkpoint` (`Q:`/`A:`), and legacy aliases (`:::script`, `:::worst`, `:::can-do`, `:::strict`).
 
-Rules:
-1. Put the reader first (ISO 24495-1: relevant, findable, understandable, usable).
-2. Lead with the main point, then give context.
-3. Keep descriptive sentences to 25 words. Break long chains into separate sentences.
-4. One idea per sentence. Vary sentence length for rhythm.
-5. Name the actor when a sentence opens with `This`, `That`, `It`, `These` or `They`. Do this when the referent is not obvious from the previous sentence.
-6. A rhetorical question is allowed only when the next sentence answers it directly and completely. Never use a question as a detour before the point.
-7. Active voice by default. Warm second person (`you`) and contractions are welcome.
-8. No semicolons, em dashes or prose slashes. Use periods or commas.
-9. Headings tell the reader what the section will do.
-10. Paragraphs longer than six sentences are allowed when a scene needs room. Split them when a tired reader would lose the thread.
-11. Each paragraph adds a new idea. Do not restate the previous paragraph in new words.
+**Technical slash allowlist (`spec` and `guide` only):** Standard protocols/acronyms (`I/O`, `TCP/IP`, `HTTP/2`, `CI/CD`, `A/B`, `0/1`, `24/7`), numeric ratios (`1/2`, `13/15`), and SI/computing rates (`m/s`, `GB/s`, `ms/token`, `ops/s`). Disabled in `spoken` so TTS pronounces explicit words.
 
-## How the linter maps modes
+## 3. Curated Two-Tier Lexical Lists (Zero-False-Positive Design)
 
-`lint_style.py` reads Markdown source and assigns each line a mode:
+Grounded in Kobak et al. (*Science Advances*, 2025) excess-vocabulary findings, lexical checks split into two tiers so legitimate domain terms never fail a build:
 
-- `strict`: lines inside `:::script`, `:::worst` and `:::can-do` blocks, plus the `A:` answer part of `:::checkpoint` blocks.
-- `step`: ordered list items (`1.`, `2.`, ...) anywhere, including inside strict blocks.
-- `guide`: ordinary prose, `Q:` checkpoint prompts and frontmatter `lede`.
-- Code blocks, tables, headings and frontmatter fields other than `lede` are skipped.
+- **Tier 1 — Hard Error (all registers):** Pure editorial slop with zero legitimate technical collisions: `delve`/`delves`/`delved`/`delving`, `tapestry`/`tapestries`, `testament`, verb `utilize`/`utilise` (explicitly exempts noun `utilization`/`utilisation`, e.g., `CPU utilization`), `vibrant`, `boasts`/`boasting`, `seamlessly`, `ever-evolving`, `game-changer`/`game-changing`, `it is important to note`, `it is worth noting`, `it should be noted`, `needless to say`, `at the end of the day`, `in today's fast-paced/modern/digital world`, `embark on a journey`, `serves/stands as a testament/reminder/beacon`.
+- **Tier 1-Spoken — Hard Error in `spoken` only (advisory elsewhere):** `furthermore`, `moreover`, `additionally`, `in conclusion`, `to summarize`.
+- **Tier 2 — Advisory Only (`--pedantic`):** Excess LLM style words that carry valid CS, ML, math, or engineering senses: `underscore` (Python `_`), `landscape` (`loss landscape`), `scaffolding` (`instructional scaffolding`), `paradigm` (`functional paradigm`), `ratchet` (`Double Ratchet`), `flywheel` (`flywheel inertia`), `enhance` (`contrast enhancement`), `leverage` (`high-leverage point`), `pivotal` (`pivotal quantity`), `crucial`, `foster`, `showcase`, `intricate`, `comprehensive`, `meticulous`, `realm`, `nuanced`, `notably`, `in order to`, `north star`, `serves as`, `stands as`.
 
-Hard errors (strict and step blocks, exit code 1):
-- sentence over 25 words in strict mode.
-- sentence over 20 words in an ordered step.
-- semicolon, em dash, spaced en dash or prose slash.
-- filler vocabulary such as `leverage`, `utilize`, `delve` or `in order to`.
-- strict-mode sentence starting with a vague `This`, `That`, `It`, `These`, `Those` or `They`.
+## 4. Craft-Only Principles (Never Regex-Gated)
 
-Advisory notices (`--pedantic`, needing human judgement):
-- guide-voice sentence over 25 words or a guide-voice sentence starting with a vague pronoun.
-- guide-voice punctuation or filler-word hit.
-- frontmatter `lede` sentence over 25 words.
-- guide paragraph over six sentences.
-- a question followed by a short fragment answer.
+The linter enforces mechanics only. The following qualities require human or critic judgment and **must never** be turned into hard regex gates—primary linguistics and assessment research proves mechanical proxies produce severe false positives and reward hacking:
 
-The linter treats narrative guide voice as advisory because scenes often need a
-sentence-initial pronoun or a longer rhythm. Strict procedures, scripts and
-checkpoint answers remain hard failures.
+- **Characters and actions (Williams):** Name the real actor as grammatical subject and the real action as verb. Unpack empty nominalizations (*"performed an evaluation"* -> *"evaluated"*) while keeping legitimate technical nouns (*normalization*, *attention*, *distribution*, *convergence*). Do not gate on `-tion`/`-ment`/`-ity` suffixes.
+- **Old-before-new cohesion (Williams):** Start sentences with familiar context (`This shifted vector...`) and land new or emphatic information in the end stress position.
+- **Classic style and Curse of Knowledge (Pinker):** Point directly at concrete mechanisms as equals; define symbols and acronyms before relying on them.
+- **Sentence rhythm (burstiness) and clause structure:** Vary short and medium sentences organically for cadence—never game a sentence-length variance (CV) metric or delete helpful causal connectives (`because`, `when`, `if`) to flatten clause depth.
+- **Reader usability over readability scores (ISO 24495-1):** Judge prose by whether the reader can locate, understand, and act on it—never by Flesch-Kincaid or Gunning Fog grade formulas.
 
-The linter catches mechanics. It cannot judge whether the explanation is ordered well or whether the facts match the code. Read the result aloud and check the first sentence of every paragraph: does it carry the main fact?
+## 5. Worked Examples Across All Three Registers
 
-## Before and after
+### Register 1: `spec` + `step` (Numerical Stability of Softmax)
 
-Before (roundabout, 89 words):
+```markdown
+:::spec
+The softmax function maps a real vector $z \in \mathbb{R}^K$ to a probability distribution whose entries sum to 1.
+Evaluating $\exp(z_i)$ directly overflows 64-bit floating-point arithmetic when $z_i > 709.78$.
+Subtracting $m = \max_j z_j$ from every entry keeps every exponent at or below zero without changing the output probabilities.
+:::
 
-> You have it at the top of `schema.sql`, so it must be active, right? Only in the terminal session where you ran `sqlite3 board.db < schema.sql`. SQLite disables foreign-key enforcement by default on every new connection and does not store that setting inside the database file. When Flask opens a connection through `db.connect()`, that PRAGMA runs again on every request. Remove it from `db.py`, and all those foreign keys in `schema.sql` become decorative.
+:::step
+1. Find the maximum logit $m = \max_j z_j$ across the input vector.
+2. Subtract $m$ from every entry to form the shifted vector $z' = z - m$.
+3. Compute $e_i = \exp(z'_i)$ for each entry.
+4. Divide each $e_i$ by $\sum_j e_j$ to produce the normalized probabilities.
+:::
+```
 
-After (fact first, 68 words, all sentences under 25 words):
+### Register 2: `guide` (Before and After)
 
-> That line is not saved inside `board.db`. It switches foreign-key enforcement on only for the connection that executes it. The setup command `sqlite3 board.db < schema.sql` opens one connection, turns enforcement on, creates the tables, and exits. Every later connection starts with enforcement off again, so each call to `db.connect()` must run `PRAGMA foreign_keys = ON` itself.
+**Before (AI slop, buried actors, roundabout, 72 words):**
+> When delving into neural classifiers, it is important to note that utilizing naive softmax creates a challenging numerical landscape. Why does this happen? Because of overflow. In order to foster stability, practitioners leverage a pivotal shift; they subtract the maximum logit before exponentiating, showcasing an invariant property and underscoring why raw logits/scores cannot be exponentiated safely without preprocessing.
 
-## Quick checklist
+**After (ISO 24495-1 + Williams/Pinker guide voice, 64 words):**
+> Naive softmax overflows 64-bit floats as soon as a single logit passes 709.78. Once `exp(z)` hits infinity, dividing infinity by infinity produces `NaN` and halts training. You can prevent that overflow without changing a single output probability. Subtract the largest logit from every entry before calling `exp`. Because the same constant factor cancels from numerator and denominator, every exponent stays safely at or below zero.
 
-- What mode is this paragraph: strict or guide?
-- Is the main fact in the first sentence?
-- Does every sentence carry one idea and stay under the word limit?
-- Does every paragraph add something not already said?
-- Does every `this`, `that` or `it` have an obvious noun?
-- Any rhetorical question left unanswered or answered by a fragment?
-- Any semicolon, em dash or slash in prose?
-- Does the result still sound like a person guiding a reader?
+### Register 3: `spoken` (Mimesis Presenter Beat)
 
-## Standards
+```markdown
+:::spoken
+Give softmax a single score above seven hundred and ten, and sixty-four-bit math blows straight to infinity.
+Divide infinity by infinity—and your whole training run turns into NaN.
+Here's the fix, and it's almost unfair how clean it is.
+Subtract the biggest score from every entry first.
+That common factor cancels right out of the fraction, so the probabilities never move—not by a single bit—while every exponent stays safely below zero.
+:::
+```
 
-- ASD-STE100 Simplified Technical English, Issue 9 (January 2025): <https://www.asd-ste100.org/>. Rules borrowed: 20-word procedural limit, 25-word descriptive limit, active voice, one word one meaning, consistent technical nouns, no semicolons, short paragraphs.
-- ISO 24495-1:2023 Plain language, Part 1: <https://www.iso.org/standard/78907.html>. Principles: relevant, findable, understandable, usable. Put the main message first and evaluate with readers.
+## 6. Standards and Primary Sources
+
+- **ASD-STE100 Issue 9** (January 2025): <https://www.asd-ste100.org/> — Rules 1.5, 3.6, 5.1, 5.2, 6.1, 6.4, 8.1.
+- **ISO 24495-1:2023** Plain language, Part 1: <https://www.iso.org/standard/78907.html> — Relevant, findable, understandable, usable.
+- **Diátaxis** (Daniele Procida): <https://diataxis.fr/> — Separating Reference/How-to from Tutorials/Explanation.
+- **Kobak et al. (2025):** *Science Advances* 11(27), eadt3813 (<https://doi.org/10.1126/sciadv.adt3813>) — LLM excess vocabulary across 15M abstracts.
+- **Mayer, R. E. (2021):** *Multimedia Learning* (3rd ed., Cambridge University Press) — Personalization ($d = 1.00$) and Voice ($d = 0.74$) principles.
+- **Williams & Bizup:** *Style: Lessons in Clarity and Grace*; **Pinker (2014):** *The Sense of Style*.
