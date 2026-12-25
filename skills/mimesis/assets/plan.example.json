@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "meta": {
+    "slug": "binary-search",
+    "title": "Why binary search halves the work",
+    "compositionId": "BinarySearchLesson",
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "targetSeconds": 30,
+    "toleranceSeconds": 2,
+    "planningWpm": 140
+  },
+  "narration": {
+    "provider": "off",
+    "envFile": null,
+    "voiceId": null,
+    "modelId": null,
+    "outputFormat": null,
+    "settings": {}
+  },
+  "timing": {
+    "mode": "estimated",
+    "lock": 0
+  },
+  "claims": ["C01", "C02"],
+  "continuity": [
+    {
+      "id": "array",
+      "label": "Sorted array",
+      "symbols": ["lo", "hi", "mid"],
+      "visualToken": "anchor-array"
+    }
+  ],
+  "captions": null,
+  "scenes": [
+    {
+      "id": "S01",
+      "title": "A sorted row",
+      "purpose": "The viewer sees one sorted row and the question the video will answer.",
+      "startMs": 0,
+      "endMs": 16000,
+      "enter": {"array": "covered"},
+      "exit": {"array": "window[0,16)"},
+      "reset": false,
+      "transitionIn": null,
+      "lines": [
+        {
+          "id": "S01-L01",
+          "text": "Suppose sixteen sorted numbers sit in one row.",
+          "kind": "claim",
+          "claims": ["C01"],
+          "onScreenClaims": ["C01"],
+          "onScreen": "16 sorted numbers",
+          "cue": "sixteen",
+          "visual": "Reveal the sorted row and keep it fixed on screen.",
+          "anchor": "array",
+          "stateChange": "covered row becomes visible",
+          "invariant": "The numbers keep their sorted order.",
+          "startMs": 800,
+          "endMs": 4800,
+          "narration": null
+        },
+        {
+          "id": "S01-L02",
+          "text": "Each comparison tells us which half can still hold the value.",
+          "kind": "claim",
+          "claims": ["C02"],
+          "onScreenClaims": ["C02"],
+          "onScreen": "keep one half",
+          "cue": "half",
+          "visual": "Mark the full window and split it once.",
+          "anchor": "array",
+          "stateChange": "full row becomes one active window",
+          "invariant": "Only one contiguous window stays active.",
+          "startMs": 5200,
+          "endMs": 10400,
+          "narration": null
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "The middle comparison",
+      "purpose": "The viewer sees one comparison remove half of the active window.",
+      "startMs": 15400,
+      "endMs": 30000,
+      "enter": {"array": "window[0,16)"},
+      "exit": {"array": "window[8,16)"},
+      "reset": false,
+      "transitionIn": {
+        "kind": "match",
+        "meaning": "The same array window stays in place while its middle element becomes the focus.",
+        "carrier": "array",
+        "ms": 600
+      },
+      "lines": [
+        {
+          "id": "S02-L01",
+          "text": "We look at the middle number, and compare it with the target.",
+          "kind": "claim",
+          "claims": ["C02"],
+          "onScreenClaims": [],
+          "onScreen": "mid",
+          "cue": "middle",
+          "visual": "Move the focus to the middle cell without changing its position.",
+          "anchor": "array",
+          "stateChange": "window gains a marked middle cell",
+          "invariant": "The row stays in place during the focus move.",
+          "startMs": 16000,
+          "endMs": 22000,
+          "narration": null
+        },
+        {
+          "id": "S02-L02",
+          "text": "One comparison discards half of the remaining window.",
+          "kind": "claim",
+          "claims": ["C02"],
+          "onScreenClaims": ["C02"],
+          "onScreen": "8 left, 8 gone",
+          "cue": "half",
+          "visual": "Fade the rejected half while the kept half stays in place.",
+          "anchor": "array",
+          "stateChange": "active window shrinks to the right half",
+          "invariant": "The kept window occupies its original cells.",
+          "startMs": 22600,
+          "endMs": 28600,
+          "narration": null
+        }
+      ]
+    }
+  ]
+}

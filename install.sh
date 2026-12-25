@@ -11,11 +11,11 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options] [skills-directory]
 
-Install Rhapsode and Parable skills.
+Install Rhapsode, Parable, and Mimesis skills.
 
 Options:
-  --with-dependencies  Also install all dependency skills
-  --dependencies-only  Install dependency skills only
+  --with-dependencies  Also install shared skill dependencies
+  --dependencies-only  Install shared dependencies only
   -h, --help           Show this help
 
 The default skills directory is ~/.agents/skills.
@@ -124,7 +124,7 @@ clone_repo() {
 
 install_core() {
   local skill
-  for skill in rhapsode parable; do
+  for skill in rhapsode parable mimesis; do
     install_skill_dir "$skill" "$repo/skills/$skill"
   done
 }

@@ -8,7 +8,7 @@ def main():
     root = Path(__file__).resolve().parents[2]
     output_dir = root / "dist"
     output_dir.mkdir(exist_ok=True)
-    for name in ("rhapsode", "parable", "clear-guide-writing"):
+    for name in ("rhapsode", "parable", "mimesis", "clear-guide-writing"):
         skill = root / "skills" / name
         output = output_dir / f"{name}.skill"
         files = [

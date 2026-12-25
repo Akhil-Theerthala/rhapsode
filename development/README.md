@@ -1,6 +1,6 @@
 # Rhapsode development record
 
-The production skills are Rhapsode and Parable at `skills/rhapsode/` and `skills/parable/`. This directory preserves the work that produced Rhapsode. The numbered snapshots are working iterations from development, not separate releases.
+The production skills are Rhapsode, Parable, and Mimesis at `skills/rhapsode/`, `skills/parable/`, and `skills/mimesis/`. This directory preserves the work that produced Rhapsode. The numbered snapshots are working iterations from development, not separate releases.
 
 ## Contents
 

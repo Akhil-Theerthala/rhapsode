@@ -1,8 +1,8 @@
 # Rhapsode
 
-Rhapsode builds one verified lesson. Parable critiques and refines it.
+Rhapsode builds one verified lesson. Parable critiques and refines it. Mimesis turns a verified lesson into one narrated video built with Remotion.
 
-**v0.1.3**
+**v0.2.0**
 
 ## What we set out to do
 
@@ -25,14 +25,14 @@ Rhapsode builds one verified lesson. Parable critiques and refines it.
 
 Scoring and the golden-reference suite are deferred.
 
-## Rhapsode vs Parable
+## Rhapsode, Parable, and Mimesis
 
-| | Rhapsode | Parable |
-|---|---|---|
-| Job | Build one verified lesson | Critique and refine a lesson |
-| Run | One pass | Iterative loop |
-| Gate | Verification gates | Rubric gate |
-| Output | Lesson and checks | Versioned lesson and review log |
+| | Rhapsode | Parable | Mimesis |
+|---|---|---|---|
+| Job | Build one verified lesson | Critique and refine a lesson | Turn verified content into one narrated lesson video |
+| Run | One pass | Iterative loop | Six gated stages |
+| Gate | Verification gates | Rubric gate | Plan, content, and rendered-output gates |
+| Output | Lesson and checks | Versioned lesson and review log | Video, screenplay, scene plan, and verification record |
 
 ## Install
 
@@ -40,4 +40,10 @@ Scoring and the golden-reference suite are deferred.
 ./install.sh --with-dependencies
 ```
 
-[`rhapsode`](skills/rhapsode/SKILL.md) · [`parable`](skills/parable/SKILL.md)
+Mimesis also requires the Remotion skill:
+
+```sh
+npx skills add remotion-dev/skills --skill remotion-best-practices
+```
+
+[`rhapsode`](skills/rhapsode/SKILL.md) · [`parable`](skills/parable/SKILL.md) · [`mimesis`](skills/mimesis/SKILL.md)
