@@ -2,6 +2,18 @@
 
 All notable changes to this repository are recorded here.
 
+## [0.2.1] - 2026-12-25
+
+### Added
+
+- Added a critique gate between Stages 3 and 4. Self-critique, a fresh-context reviewer, another model, Parable, or the user reviews the planning package before voice lock and video build. Findings carry severity, target IDs, evidence, and resolutions, and the loop records outcomes in `record.md`.
+- Added `references/critique.md` and a critique log to the narrative record template.
+
+### Changed
+
+- Updated Mimesis routing, verification, effort, and the narrative record for the critique gate.
+- Refined Mimesis documentation after a self-critique pass. Fixed the timing-change rerun order in routing and aligned critic terminology across the skill.
+
 ## [0.2.0] - 2026-12-25
 
 Changes since v0.1.3.

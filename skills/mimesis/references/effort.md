@@ -47,6 +47,7 @@ Use the same production standard at every effort. Effort sets no scene quota, tr
 - Build every lesson around the continuity stack and semantic transitions in [Scenes, continuity, and timing](scenes-and-continuity.md).
 - Run the same previsualization: beat board, greybox animatic, boundary strip, and contact-sheet review.
 - Use the same voice profile or audition, model settings, timing, caption checks, and audio QA in [Narration, timing, and captions](narration-and-timing.md).
+- Run the same critique gate between Stages 3 and 4, with one critic and the same readiness bar.
 - Run all three verification gates and keep the same render permission rule.
 - Give a low-effort video the same visual craft and choreography as a high-effort video.
 

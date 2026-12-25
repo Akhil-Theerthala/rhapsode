@@ -13,7 +13,7 @@ Mimesis turns one verified content scope into one lesson video built with Remoti
 
 There is **no video length limit**. Effort changes content scope and depth only. Animation, choreography, scene count, voice work, previsualization, and verification stay at the same standard.
 
-- **New video:** follow all six stages.
+- **New video:** follow all six stages and run the critique gate between Stages 3 and 4.
 - **Edit:** inspect existing artifacts, start from the earliest invalidated stage, and verify the whole result.
 - **Audit:** evaluate existing artifacts against the stages and gates, report findings, and leave files unchanged.
 
@@ -45,7 +45,7 @@ Resolve these before Stage 1 and write them in `record.md`.
 - **Narration and secrets:** Default narration to `off`. Enable ElevenLabs only when the user asks for it and names an `.env` file, in words or as `--narrate elevenlabs --env-file /path/to/.env`. If no path is given, ask and wait. **The agent never opens the `.env` file.** `scripts/narrate.py` reads it in a separate process and returns only safe metadata. Record the env path, model, output format, settings, and normalization defaults before Stage 1, and the voice profile or supplied voice ID in Stage 4.
 - **Render intent:** Build and preview first unless the user explicitly asks to render or asks for the final MP4. Confirm an ambiguous request.
 
-Run the six stages in order. Each stage ends at a concrete gate. A failed gate blocks the next stage and delivery. When a change invalidates an earlier artifact, redo the stage that owns it. Because the timeline is derived from the plan, text, hold, and audio changes update timing without hand-edited millisecond fields.
+Run the six stages in order, with the critique gate after Stage 3. Each stage ends at a concrete gate, and so does the critique gate. A failed gate blocks the next stage and delivery. When a change invalidates an earlier artifact, redo the stage that owns it. Because the timeline is derived from the plan, text, hold, and audio changes update timing without hand-edited millisecond fields.
 
 Run commands from the run folder. `$MIMESIS` names this skill's installed folder. Commands resolve relative outputs such as `timeline.json` and `script-prose.md` against the plan folder.
 
@@ -105,6 +105,18 @@ python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage plan --extract-prose 
 Review the beat board before animation. Leave captions unset at this stage. Stage 4 creates them.
 
 **Ready when:** The plan-stage checker passes every structural, insight, promise, chapter, provenance, prose, continuity, and speech-overlap check. Every core insight maps to a chapter. Every chapter has a real check line and an answer follows it. The beat board shows one visible change and one invariant per line.
+
+## Critique gate
+
+Run this gate after Stage 3 and before Stage 4. The gate reviews the planning package while every change is still cheap. Load [Critique](references/critique.md) for the critic choices, review checklist, findings, and triage loop.
+
+- Use one critic: self-critique, a fresh-context reviewer, another model, the user, or Parable when installed and requested. Fresh context or another model gives stronger independence. Use the critic the user names.
+- Give the critic the sources plus `record.md`, `script.md`, `plan.json`, and `timeline.json`. Withhold the author's reasoning from a fresh-context critic.
+- Ask for findings, not rewrites. Each finding needs a severity, one target ID, evidence, and one proposed correction.
+- Resolve every must-fix finding or reject it with a reason. Redo the owning stage after an accepted edit, then rerun the Stage 3 checks and timeline.
+- Record the critic, findings, and resolutions in the `record.md` critique log.
+
+**Ready when:** Every must-fix finding is resolved or rejected with a reason. Accepted edits are in their owning stage, and the Stage 3 checks pass again. Typos, examples, checks, and narrative are clean enough to lock voice and build.
 
 ## 4. Lock voice, timeline, and captions
 

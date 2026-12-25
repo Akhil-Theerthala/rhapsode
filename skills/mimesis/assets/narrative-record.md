@@ -125,6 +125,14 @@ Runtime is derived from the content, spoken words, holds, and measured audio. No
 - [ ] Every cross-notation symbol appears in the notation contract.
 - [ ] Every extraneous detail fails the removal test.
 
+## Critique log
+
+Record the critic for every round. Withhold the author's reasoning from a fresh-context critic. A must-fix finding needs a source, calculation, or check as evidence.
+
+| Round | Critic | Finding ID | Severity | Target | Evidence | Resolution |
+|---|---|---|---|---|---|---|
+| {{1}} | {{Self-critique, fresh context, model name, Parable, or user}} | {{F01}} | {{must-fix, should-fix, or optional}} | {{S01-L03, CH01, I01, or S02}} | {{Source, calculation, or check}} | {{Fixed, rejected with reason, deferred, or open}} |
+
 ## Open risks
 
 {{Coverage, fidelity, timing, narration, notation, or continuity risks that later stages must watch}}

@@ -2,7 +2,7 @@
 
 Rhapsode builds one verified lesson. Parable critiques and refines it. Mimesis turns one verified content scope into a captioned or narrated lesson video built with Remotion.
 
-**v0.2.0**
+**v0.2.1**
 
 ## Skills
 
@@ -10,7 +10,7 @@ Rhapsode builds one verified lesson. Parable critiques and refines it. Mimesis t
 |---|---|---|
 | [Rhapsode](skills/rhapsode/SKILL.md) | Build one verified lesson from supplied material or a brief | Lesson, concept ledger, model, and checks |
 | [Parable](skills/parable/SKILL.md) | Critique and refine a lesson over low, medium, high, or ultra effort | Versioned lesson and review log |
-| [Mimesis](skills/mimesis/SKILL.md) | Plan, script, narrate, and verify one lesson video with Remotion | Video, screenplay, scene plan, timeline, captions, and verification record |
+| [Mimesis](skills/mimesis/SKILL.md) | Plan, script, critique, narrate, and verify one lesson video with Remotion | Video, screenplay, critique log, scene plan, timeline, captions, and verification record |
 
 Clear Guide Writing is bundled as a shared prose dependency.
 

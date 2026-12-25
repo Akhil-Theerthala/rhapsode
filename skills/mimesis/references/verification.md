@@ -1,12 +1,12 @@
 # Verification and delivery
 
-Read this reference in Stage 4 for the lock check, Stage 5 before animation, and Stage 6 before delivery. A failed gate blocks delivery. Record every check in `verification.md`.
+Read this reference in Stage 4 for the lock check, Stage 5 before animation, and Stage 6 before delivery. Read [Critique](critique.md) for the critique gate after Stage 3. A failed gate blocks delivery. Record every check in `verification.md`.
 
 ## Three gates
 
 | Gate | Checks | Methods |
 |---|---|---|
-| 1. Content, coverage, and claims | Source hashes. Coverage matrix and `plan.insights` account for every core insight. Every factual line and on-screen value has valid provenance. Spoken numbers, directions, units, and qualifiers match the ledger or exports. Simplifications and analogies have limits. Chapters each map a core insight and a check. Every promise maps to a later delivery line. Notation contract covers every cross-notation label. | `check_plan.py`, prose linter, coverage audit, notation audit, promise audit, source-backed review when available |
+| 1. Content, coverage, and claims | Source hashes. Coverage matrix and `plan.insights` account for every core insight. Every factual line and on-screen value has valid provenance. Spoken numbers, directions, units, and qualifiers match the ledger or exports. Simplifications and analogies have limits. Chapters each map a core insight and a check. Every promise maps to a later delivery line. Notation contract covers every cross-notation label. The critique log records the critic, findings, and resolutions. | `check_plan.py`, prose linter, coverage audit, notation audit, promise audit, critique log audit, source-backed review when available |
 | 2. Plan, continuity, timeline, narration, and captions | Schema, IDs, script order, scene order, evidence registries, insight mapping, promise order, chapter checks, anchors, carrier state changes, audio bridges, speech overlap, transition midpoint clearance, derived timeline, narration hashes, audio files, captions, SRT agreement, and key-leak scan. Boundary and continuity stills hold. | `check_plan.py --stage lock`, `narrate.py` checks, boundary strip, audio probes, listening handoff |
 | 3. Rendered output and accessibility | Project builds. Encoded format, resolution, fps, duration, frame count, codecs, and audio stream match `timeline.json`. Contact sheet shows truthful labels, no clipping, no overlap, readable values, and valid notation. Captions, contrast, audio loudness, and sidecar match hold in the encoded file. Licenses and attribution are recorded. | Remotion CLI, `ffprobe`, `ffmpeg` loudness and silence checks, contact sheet, full watch with sound, muted watch with captions, `verification.md` |
 
@@ -42,6 +42,7 @@ The agent runs every deterministic and inspectable check. The agent does not cla
 ### Agent-executable
 
 - Run every `check_plan.py` stage command and the prose linter.
+- Confirm the critique log records the critic, every must-fix finding, and its resolution.
 - Audit the coverage matrix against every supplied resource.
 - Audit every promise in the promise ledger against real line IDs.
 - Audit every label in rendered frames against the notation contract.
@@ -108,6 +109,7 @@ Use a web speech target near -16 LUFS and true peak at or below -1 dBTP. Pick an
 | Gate | Check | Result | Command, artifact, or reviewer | Note |
 |---|---|---|---|---|
 | 1 | Plan, script, and evidence checks | {{Pass or fail}} | {{command and output}} | {{note}} |
+| 1 | Critique gate | {{Pass or fail}} | {{critic, model, and record.md critique log}} | {{note}} |
 | 1 | Source coverage audit | {{Pass or fail}} | {{coverage matrix rows reviewed}} | {{note}} |
 | 1 | Promise audit | {{Pass or fail}} | {{promise line IDs}} | {{note}} |
 | 1 | Prose linter | {{Pass or fail}} | {{command and output}} | {{note}} |
