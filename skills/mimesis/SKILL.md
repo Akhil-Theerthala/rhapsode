@@ -1,168 +1,133 @@
 ---
 name: mimesis
 description: >-
-  Create, edit, or audit narrated lesson videos in computer science, math, and
-  adjacent technical fields, including Feynman-style explanations. Use for a
-  lesson screenplay, Remotion scene plan, visual continuity, or optional
-  ElevenLabs narration from a verified lesson or brief.
+  Create, edit, or audit engaging YouTube-grade lesson videos in computer
+  science, math, and technical fields built in Remotion. Use for presenter-style
+  video screenplays, clean-frame motion plans, ElevenLabs voice discovery and
+  narration, or captioned silent explainers from a verified lesson or brief.
 ---
 
 # Mimesis
 
-Mimesis turns one verified content scope into one lesson video built with Remotion. Mimesis owns the source coverage record, chapter and narrative plan, spoken screenplay, scene plan, continuity, derived timeline, narration state, and delivery gates. Rhapsode owns verified claims. `clear-guide-writing` owns prose. `remotion-best-practices` and installed design skills own Remotion mechanics and visual presentation.
+Mimesis turns a verified technical scope into a captivating, Remotion-built lesson video anchored on five commitments: **presenter voice**, **clean frame**, **sidecar captions**, **spoken beat**, and **verified spine**. Rhapsode owns verified claims; `remotion-best-practices` and installed design skills own Remotion mechanics and editorial visuals; ElevenLabs `text-to-speech` and `sound-effects` own voice and SFX model conventions (executed via `scripts/narrate.py` so the agent never opens `.env`).
 
-There is **no video length limit**. Effort changes content scope and depth only. Animation, choreography, scene count, voice work, previsualization, and verification stay at the same standard.
+There is **no video length limit**. Effort changes content scope and depth only—scriptcraft, motion choreography, voice quality, and verification stay at full craft.
 
-- **New video:** follow all six stages and run the critique gate between Stages 3 and 4.
-- **Edit:** inspect existing artifacts, start from the earliest invalidated stage, and verify the whole result.
-- **Audit:** evaluate existing artifacts against the stages and gates, report findings, and leave files unchanged.
+- **New video:** run Stages 1–6 in order, including the Stage 3.5 Critique Gate.
+- **Edit:** inspect existing artifacts, restart from the earliest invalidated stage, and re-verify downstream gates.
+- **Audit:** evaluate existing artifacts against the stages and gates without modifying files.
 
-If `remotion-best-practices` is missing, ask the user to install it with `npx skills add remotion-dev/skills --skill remotion-best-practices`. Keep the video build in Remotion.
+If `remotion-best-practices` is missing, ask the user to install it: `npx skills add remotion-dev/skills --skill remotion-best-practices`.
 
 ## Workspace
 
-Store working files in `.mimesis/<slug>/` under the workspace unless the caller names another folder. Add a suffix when that folder exists.
+Store working files in `.mimesis/<slug>/` (add a suffix if it exists):
 
-- `record.md`: run options, source coverage matrix, chapter map, narrative decisions, Feynman fit, procedure and notation contracts, promises, and time budget. Copy [the narrative record](assets/narrative-record.md).
-- `script.md`: the five-column screenplay with line IDs and provenance tags.
-- `plan.json`: the single authored source for insights, promises, chapters, scenes, lines, roles, holds, cues, continuity, provenance, and narration metadata. Start from [the example plan](assets/plan.example.json) and [matching screenplay](assets/script.example.md).
-- `timeline.json`: derived by `check_plan.py`. Holds scene windows, line speech windows, cue landings, frames, transition midpoints, audio bridge windows, and `sampleFrames` for contact sheets.
-- `script-prose.md`: extracted spoken lines for the prose linter.
-- `captions.json` and `captions.srt`: caption cues. Captions carry the explanation when narration is off.
-- `narration/`: generated audio and alignment files when narration is enabled.
-- `video/`: the Remotion project.
-- `verification.md`: evidence for every gate. Fill the template in [Verification](references/verification.md).
+- `record.md`: run options, presenter & retention plan, visual style brief, source coverage matrix, chapter/promise map, notation limits, and critique log. Start from [narrative-record.md](assets/narrative-record.md).
+- `script.md`: six-column presenter screenplay (`Line | Spoken line | Delivery | Visual action | On-screen text | Tags`). Start from [script.example.md](assets/script.example.md).
+- `plan.json`: v3 authored source of truth for `presentation`, insights, promises, chapters, continuity, scenes, **spoken beats**, cues, and narration metadata. Start from [plan.example.json](assets/plan.example.json).
+- `timeline.json`: derived by `check_plan.py` (never hand-edited).
+- `captions.json` & `captions.srt`: `@remotion/captions`-compatible cues and SRT sidecar.
+- `narration/`: generated audio, alignment JSON, and audition samples when ElevenLabs is enabled.
+- `sfx/`: generated looping room tone and restrained micro-SFX assets when sound design is enabled.
+- `video/`: Remotion project (`narration/` and `sfx/` copied into `video/public/` before preview/render).
+- `verification.md`: evidence for all three delivery gates.
 
-Write the completed video to `videos/<slug>.mp4` and its caption sidecar to `videos/<slug>.srt` unless the user names another path. Keep other files inside `.mimesis/<slug>/`. `record.md`, `script.md`, and `plan.json` form a portable, secret-free planning package.
+Deliver final outputs to `videos/<slug>.mp4` and `videos/<slug>.srt` unless the user names another path. Run commands from `.mimesis/<slug>/`; `$MIMESIS` names this skill's installed folder.
 
 ## Run options
 
-Resolve these before Stage 1 and write them in `record.md`.
+Resolve before Stage 1 and record in `record.md`:
 
-- **Effort:** Default to `medium`. Choose `low`, `medium`, or `high` for the content scope, using Parable's content scopes. Load [Effort](references/effort.md) for the content contract. Low includes every core insight across all supplied resources and never applies Parable's Pareto cutoff. Effort sets no length limit, scene quota, or production tier.
-- **Content tier and ownership:** Tier A is a verified Rhapsode lesson with its ledger, model, claim records, exports, and verification evidence. Tier B is a ledger and claim records without a finished lesson. Tier C is a raw topic, notes, or brief. For Tier C, run Rhapsode stages 1 through 4 before narrative work. Keep Rhapsode inputs read-only and return content defects to Rhapsode. If the user refuses Rhapsode, label every artifact and the delivery note unverified.
-- **Scope, format, and captions:** Set the learner, objective, format, and sources. Default to 1920 by 1080 at 30 fps. Captions are always part of delivery. When narration is off, the video is a captioned explainer whose burned-in captions and SRT carry the spoken explanation. Derive length from the source coverage and spoken script.
-- **Narration and secrets:** Default narration to `off`. Enable ElevenLabs only when the user asks for it and names an `.env` file, in words or as `--narrate elevenlabs --env-file /path/to/.env`. If no path is given, ask and wait. **The agent never opens the `.env` file.** `scripts/narrate.py` reads it in a separate process and returns only safe metadata. Record the env path, model, output format, settings, and normalization defaults before Stage 1, and the voice profile or supplied voice ID in Stage 4.
-- **Render intent:** Build and preview first unless the user explicitly asks to render or asks for the final MP4. Confirm an ambiguous request.
+- **Effort:** default `medium` (`low`, `medium`, `high`). Low still covers every core insight across supplied resources without dropping core ideas.
+- **Content tier:** Tier A (verified Rhapsode lesson), Tier B (ledger + claims), Tier C (raw topic/notes — run Rhapsode stages 1–4 first, keep Rhapsode files read-only; if user waives Rhapsode, label deliverables unverified).
+- **Format & clean frame:** default `1920x1080` at `30 fps`, `presentation.chrome: "none"`.
+- **Narration & secrets:** default `off`. Enable ElevenLabs only when requested with a user-named `.env` path (`--narrate elevenlabs --env-file /path/to/.env`); if no path is given, ask and wait. **Never open `.env`**—`scripts/narrate.py` executes both TTS (`text-to-speech`) and SFX (`sound-effects`) in an isolated process and scans outputs for key leaks. Always discover, design, or audition voices via `narrate.py`—never guess a voice ID from memory.
+- **Sound design (`soundDesign.mode`):** default `"minimal"` when narrated (looping room tone + 4–6 restrained micro-SFX via `sound-effects` / `narrate.py --generate-sfx`); `"off"` when silent.
+- **Captions mode (`presentation.captionsMode`):** always generate verified `captions.json` and `videos/<slug>.srt`. Default `"sidecar"` when narration is on (keep video pixels clean unless the user explicitly asks for burned-in subtitles); default `"burned"` when narration is off (clean floating subtitles, zero chrome).
+- **Render intent:** build and preview in Remotion Studio first; render the final MP4 only when explicitly requested.
 
-Run the six stages in order, with the critique gate after Stage 3. Each stage ends at a concrete gate, and so does the critique gate. A failed gate blocks the next stage and delivery. When a change invalidates an earlier artifact, redo the stage that owns it. Because the timeline is derived from the plan, text, hold, and audio changes update timing without hand-edited millisecond fields.
+## 1. Story, coverage, and style brief
 
-Run commands from the run folder. `$MIMESIS` names this skill's installed folder. Commands resolve relative outputs such as `timeline.json` and `script-prose.md` against the plan folder.
+Load [Script and story](references/script-and-story.md) and the art-direction section of [Visuals and motion](references/visuals-and-motion.md).
 
-## 1. Decide the narrative and source coverage
+- Copy [narrative-record.md](assets/narrative-record.md) to `record.md`.
+- Audit and hash every supplied resource; map every core insight into the source coverage matrix (**verified spine**).
+- Plan the **presenter voice** arc: 10-second Cold Open ("What, then Why"), central curiosity loop, re-hooks, vocal contrast shifts, chapters, promises, and notation/simplification limits.
+- Lock the **clean frame** `styleBrief` upfront (4-token subject-grounded palette, display + body/mono fonts, `chrome: "none"`, `captionsMode`).
 
-Load [Narrative decisions and spoken screenplay](references/narrative-and-script.md) for the coverage matrix, chapter model, spine choices, Feynman checks, and topic fit.
+**Ready when:** every core insight maps to a chapter or has a documented deferral reason; promises name future payoffs; Cold Open hooks without syllabus meta-talk; `styleBrief` is set.
 
-- Copy [the narrative record](assets/narrative-record.md) to `record.md`.
-- Audit and hash every supplied resource. Build the **source coverage matrix** with an ID for every core insight. Each maps to a chapter and a check, or has an explicit non-core deferral reason.
-- Define one through-line and at least one chapter. Each chapter has one main idea, one question, one Feynman cycle, and at least one check.
-- Give every promise an ID with its spoken line and later delivering lines.
-- Choose the lightest spine that serves the objective and record one rejected alternative.
-- Record the procedure card, persistent reference panel, notation contract, and promise ledger where the lesson needs them.
-- Label every simplification, analogy, dated explanation, and contested claim with its limit.
+## 2. Write the presenter screenplay
 
-**Ready when:** Every core insight across all supplied resources has an ID and a coverage-matrix row. The row names a chapter and a check or a documented non-core reason. Every promise names its spoken line and later delivery lines. Every factual beat has evidence. The opening gives a concrete entry point and the overall frame before any case applies it. Every new claim names its source and verification step.
+Follow [Script and story](references/script-and-story.md) to write `script.md` in natural, magnetic **presenter voice** (Vinh Giang's 5 vocal foundations, conversational rhythm, `Delivery` intent, coach aloud with minimal on-screen text). Tag every line with provenance (`claim:`, `ledger:`, `source:`) or kind (`narrative`, `analogy`, `boundary`).
 
-## 2. Write the screenplay
-
-Use the screenplay format and spoken-form tables in the narrative reference to write `script.md`.
-
-- Give each spoken line one stable ID and provenance tags. Use `claim:<id>`, `ledger:<id>`, and `source:<id>`. Non-claim lines carry one kind tag: `narrative`, `analogy`, or `boundary`. Non-claim lines may also carry evidence tags.
-- Write for one pass through the ear. State meaning before notation, expand symbols into `ttsText` when needed, and keep one term per concept.
-- Apply `clear-guide-writing`: guide voice for motivation and transitions, strict technical mode for definitions and procedures.
-- Include every check, worked trace, and promised item from the chapter map and promise ledger.
-- Check the Spoken column, then estimate runtime in `record.md` from the words and holds. Split a long lesson into complete parts when comprehension benefits.
-
-Run the screenplay prose gate before building the plan:
+Validate spoken lines with the built-in spoken checker (do not run `clear-guide-writing` strict manual mode on spoken narration):
 
 ```bash
 python3 "$MIMESIS/scripts/check_plan.py" --script-prose script.md --extract-prose script-prose.md
 ```
 
-Run the `clear-guide-writing` `lint_style.py` on `script-prose.md` with `--pedantic`. Ask a fresh context to retell the through-line and chapter checks from the Spoken column alone.
+Ask a fresh context to retell the through-line and key takeaways from the Spoken column alone.
 
-**Ready when:** Every line appears once with valid provenance or kind tags. Every on-screen factual value is evidence-tagged. Spoken numbers match exports or recorded calculations. Both the built-in spoken check and the prose linter pass. A fresh reader recovers the through-line and every chapter check without confusion.
+**Ready when:** `--script-prose` passes with zero hard errors; every factual value is evidence-tagged; reading aloud sounds like a captivating human presenter rather than a manual.
 
-## 3. Plan chapters, scenes, and continuity
+## 3. Plan scenes, motion, and continuity (`plan.json` v3)
 
-Load [Scenes, continuity, and timing](references/scenes-and-continuity.md) for the state model, transition meanings, cue timing, and beat board. Build `plan.json` from the example plan.
+Load [Visuals and motion](references/visuals-and-motion.md) and build v3 `plan.json` (you may also sync `script.md` via `--stage plan --write-script script.md`).
 
-- Copy every coverage-matrix insight into `insights` with status `core` or `deferred`. Give every deferred insight a reason. Map each core insight through one or more `chapters[].insightIds`.
-- Copy every promise into `promises` with `spokenBy` and later `deliveredBy` line IDs.
-- Declare chapters and assign every scene to one chapter. Point each chapter at real `check` lines inside its scenes.
-- Register continuity entities and anchors. Give every line a role, anchors, visual action, state change, invariant, cue word, lead-in, and hold. Check lines need at least 3 seconds of hold.
-- Give every scene `enter` and `exit` states. A cut preserves state unless `reset` is true. A non-cut transition may change only its carrier.
-- Make every transition state its relation and name its carrier. Put non-speech audio bridges in `audioOverlapMs`, separate from picture overlap.
-- Keep visual choreography in `plan.json`. `script.md` owns spoken words and on-screen display text.
+- Set `presentation` (`chrome: "none"`, `captionsMode`, `styleBrief`), `insights`, `promises`, `chapters`, and `continuity` anchors.
+- Author connected **spoken beats** using `visualBeat`, `delivery`, multi-cue `cues[]` inside fluid lines, `onScreen: ""` by default, crisp holds (no excessive dead air), and speech-bridged transitions (`allowSpeechBridge`) where flow continues.
+- Leave `captions: null` until Stage 4.
 
-Run the planning checks and derive the timeline:
+Run the plan check and derive the timeline:
 
 ```bash
 python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage plan --write-timeline timeline.json
-python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage plan --extract-prose script-prose.md
 ```
 
-Review the beat board before animation. Leave captions unset at this stage. Stage 4 creates them.
+**Ready when:** plan checks pass, every core insight and promise is mapped, visual beats vary cleanly, and dead-air warnings are resolved.
 
-**Ready when:** The plan-stage checker passes every structural, insight, promise, chapter, provenance, prose, continuity, and speech-overlap check. Every core insight maps to a chapter. Every chapter has a real check line and an answer follows it. The beat board shows one visible change and one invariant per line.
+## Critique gate (Stage 3.5)
 
-## Critique gate
+Load [Critique and verification](references/critique-and-verification.md) before locking voice or building video. Give a fresh-context critic (or user-named critic/model/Parable, withholding author rationale) the sources, `record.md`, `script.md`, `plan.json`, and `timeline.json`.
 
-Run this gate after Stage 3 and before Stage 4. The gate reviews the planning package while every change is still cheap. Load [Critique](references/critique.md) for the critic choices, review checklist, findings, and triage loop.
+Resolve every `must-fix` finding—including 10-second Cold Open failures, textbook/robotic cadence, bloated dead air, or HUD/card clutter—in its owning stage, record resolutions in `record.md`, and rerun Stage 3 checks.
 
-- Use one critic: self-critique, a fresh-context reviewer, another model, the user, or Parable when installed and requested. Fresh context or another model gives stronger independence. Use the critic the user names.
-- Give the critic the sources plus `record.md`, `script.md`, `plan.json`, and `timeline.json`. Withhold the author's reasoning from a fresh-context critic.
-- Ask for findings, not rewrites. Each finding needs a severity, one target ID, evidence, and one proposed correction.
-- Resolve every must-fix finding or reject it with a reason. Redo the owning stage after an accepted edit, then rerun the Stage 3 checks and timeline.
-- Record the critic, findings, and resolutions in the `record.md` critique log.
-
-**Ready when:** Every must-fix finding is resolved or rejected with a reason. Accepted edits are in their owning stage, and the Stage 3 checks pass again. Typos, examples, checks, and narrative are clean enough to lock voice and build.
+**Ready when:** zero open `must-fix` findings remain and Stage 3 checks pass cleanly.
 
 ## 4. Lock voice, timeline, and captions
 
-Add `captions` paths (`captions.json`, `captions.srt`) to `plan.json`. The delivery format is always captioned.
+Load [Narration and captions](references/narration-and-captions.md).
 
-**Narration off:** Keep `timing.mode: "estimated"`. Generate captions from the derived timeline:
-
-```bash
-python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage lock --write-captions
-```
-
-The result is a complete captioned explainer.
-
-**ElevenLabs on:** Load [Narration, timing, and captions](references/narration-and-timing.md). Choose a reusable voice profile or test a supplied voice ID with `--sample-text`. Never open the `.env` file. Generate audio through the helper:
+- **Narration off:** keep `timing.mode: "estimated"` and `captionsMode: "burned"`, add `captions` paths to `plan.json`, and run `check_plan.py plan.json --stage lock --write-captions`.
+- **ElevenLabs on:** load `text-to-speech` (and `sound-effects` when `soundDesign.mode` is `"minimal"`). Discover or design a warm, expressive voice via `narrate.py` (`--list-voices`, `--search-voices`, or `--design-voice`), audition 2–3 real expressive script sentences via `--sample-text`, and get the user's pick before full synthesis. Generate stitched `eleven_v4` audio, optional restrained micro-SFX/room tone, and lock captions:
 
 ```bash
 python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env
+python3 "$MIMESIS/scripts/narrate.py" plan.json --env-file /path/to/.env --generate-sfx
 python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage lock --write-captions
 ```
 
-`narrate.py` reads the key in its own process and saves audio, alignment, cue time, measured duration, and hashes after each line. The helper skips lines that are already current and sets `timing.mode: "locked"` only when every line is current. The helper also scans the run folder and outputs for a key leak. Use `--line ID` to regenerate one line, `--force` for every line, or `--voice-id ID` to lock a supplied voice. For a cue-only edit, use `--sync-cues` to recompute cue times from existing alignment with no API calls.
-
-**Ready when:** The lock-stage checker passes. Narration files are current and hashed when ElevenLabs is on. Captions match the spoken text verbatim, fit the timing, and match the SRT sidecar. The key scan reports no leak.
+**Ready when:** lock checks pass, all narration hashes are current, captions match display text verbatim and agree with `captions.srt`, and the key-leak scan is clean.
 
 ## 5. Previsualize and build in Remotion
 
-Load [Routing](references/routing.md), then follow it to load `remotion-best-practices` and any design owner the visuals need. Build the project under `.mimesis/<slug>/video/`.
+Follow [Visuals and motion](references/visuals-and-motion.md) to load `remotion-best-practices` and apply `frontend-design` (adapted for full-bleed 16:9 cinema), plus `diagram-design` or `anatomy` with web-card chrome stripped when figures fit. Build under `.mimesis/<slug>/video/`.
 
-Before full animation, render a greybox animatic from `timeline.json` and the locked or captioned audio. Capture a boundary still strip for each non-cut transition. Review the contact sheet built from `sampleFrames`. When audio exists, run a sound-only listen and a muted greybox watch.
+1. Build a greybox animatic from `timeline.json` and audio; inspect boundary strips and the `sampleFrames` contact sheet (plus sound-only listen and muted greybox watch).
+2. Build the full **clean frame** composition with editorial motion choreography, copy `narration/*` to `video/public/narration/` and `sfx/*` to `video/public/sfx/`, mix room tone and micro-SFX under dialogue per [Visuals and motion](references/visuals-and-motion.md), render `<CaptionsLayer>` only when `captionsMode === "burned"`, and open Remotion Studio. Render the MP4 only when run options allow it.
 
-Follow the Remotion contract in [Routing](references/routing.md). Keep generated text, timing, captions, and audio in the plan, render anchors in one composition-level layer, and keep audio and captions on the absolute timeline.
-
-Open the Studio preview once the project runs. Render only when the run options allow it.
-
-**Ready when:** Every scene has an implemented component and no placeholder remains. Composition frame count and fps match `timeline.json`. Narration and captions land on their cue frames. Greybox review and boundary strips pass. Studio previews the complete video.
+**Ready when:** every scene is implemented with zero HUD chrome, frame count and fps match `timeline.json`, cues land on beat, and Studio previews cleanly.
 
 ## 6. Verify and deliver
 
-Load [Verification](references/verification.md) and run its three gates: content and coverage, plan and media agreement, rendered output and accessibility. Run:
+Load [Critique and verification](references/critique-and-verification.md) and run all three gates:
 
 ```bash
 python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage deliver --write-timeline timeline.json
 ```
 
-Run every agent-executable check: prose lint, coverage, notation, and promise audits, contact-sheet inspection, audio probes, and secret scan. Hand off voice taste, pronunciation listening, and the final watch to the user. Without that sign-off, label the delivery provisional.
+Run every deterministic check (`ffprobe`, `-16 LUFS` / `-1 dBTP` `ebur128`, `silencedetect`, key-leak scan, and the **clean frame** contact-sheet visual audit). Hand off voice taste, pronunciation listening, and final watch (with **sidecar captions** tested when narrated) to the user; mark delivery provisional if user review is skipped. Record all evidence in `verification.md`.
 
-Record every check in `verification.md`. Write the delivery note with runtime, format, narration and caption mode, output path, evidence, skipped checks, and any provisional status.
-
-**Done when:** All three gates pass with recorded evidence, and the user sign-off is recorded or the delivery is explicitly provisional. The encoded file matches the timeline. Every core insight and promised payoff is accounted for.
+**Done when:** all three gates pass in `verification.md`, the encoded MP4 and delivered `videos/<slug>.srt` match `timeline.json`, and user sign-off or explicit provisional status is recorded.

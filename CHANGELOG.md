@@ -2,6 +2,26 @@
 
 All notable changes to this repository are recorded here.
 
+## [0.2.2] - 2026-12-26
+
+### Added
+
+- **ElevenLabs voice discovery, Voice Design v4, and SFX v3 in `narrate.py`:** Added secret-safe `--list-voices`, `--search-voices` (with free `--download-previews`), `--add-voice`, `--design-voice` (`eleven_ttv_v4`), `--save-designed-voice`, standalone `--sample-text`, `--generate-sfx` / `--sfx-prompt` (`eleven_text_to_sound_v3` looping room tone and micro-SFX), `narration.audioEffects` passthrough, free-plan `402` pre-made voice guidance, and sandbox-safe in-process `--self-test`.
+- **ElevenLabs skill routing:** Wired Mimesis directly to the official `text-to-speech` and `sound-effects` skills while preserving strict `.env` isolation through `scripts/narrate.py`.
+- **Plan schema v3 (`check_plan.py`):** Added top-level `presentation` (`chrome: "none" | "minimal"`, `captionsMode: "sidecar" | "burned"`, `styleBrief`), optional `soundDesign` (`mode`, `roomTone`, `kit`, `sfxEvents` in `timeline.json`), multi-cue `cues[]` & nullable `cue`, `delivery` and `visualBeat` fields, `transitionIn.allowSpeechBridge`, `--write-script`, `@remotion/captions`-compatible `captions.json` fields (`timestampMs`, `confidence`), and craft warnings (static visual droughts `>7s`, `>2` SFX/scene, `>35%` dead-air).
+- **Evidence-backed lesson-video craft:** Integrated Vinh Giang's five vocal foundations, cold-open/curiosity-loop/resonant-ending structure, Mayer's cognitive multimedia principles, 1080p/mobile typography floors (`>= 28-32 px`), 4-7s visual rhythm, and four-tier audio mixing (continuous studio room tone + restrained tactile micro-SFX + `-14` to `-16 LUFS`, `LRA 4-8 LU`).
+
+### Changed
+
+- **Clean Frame / Zero-HUD default:** Replaced forced burned-in captions, persistent reference panels, and procedure cards with `chrome: "none"`, `captionsMode: "sidecar"` default when narrated, `onScreen: ""` default, progressive on-canvas reveals, and explicit Gate 3 visual bans on progress bars, clocks, `CAPTIONS ON` badges, scene/chapter counters, and boxes-inside-boxes dashboard layouts.
+- **Presenter voice over manual prose:** Decoupled spoken narration from `clear-guide-writing` strict manual mode (`lint_style.py --pedantic`) in favor of `check_plan.py`'s built-in spoken check (allowing contractions, `This/That/It`, em dashes, ellipses, short punches, and `[audio tags]` in `ttsText` while blocking AI-slop clichés, semicolons, slash tokens, and raw SSML).
+- **Consolidated Mimesis references (7 → 4):** Replaced `effort.md`, `narrative-and-script.md`, `scenes-and-continuity.md`, `narration-and-timing.md`, `routing.md`, `critique.md`, and `verification.md` with `script-and-story.md`, `visuals-and-motion.md`, `narration-and-captions.md`, and `critique-and-verification.md`; trimmed `narrative-record.md` and rewrote `script.example.md` and `plan.example.json` in energetic presenter style.
+
+### Fixed
+
+- Fixed ElevenLabs request stitching in `narrate.py`: persisted `requestId`, preserved stitching across skipped lines, added `next_text` / `next_request_ids` lookahead, reset boundaries on chapter changes and `scene.reset`, guarded model-specific `voice_settings` (`eleven_v4` vs `eleven_v3`), sanitized `HTTPError` detail messages with key redaction, honored `Retry-After`, and fixed `O(N^2)` re-hashing.
+- Fixed fast-speech caption validation self-contradiction in `check_plan.py` (short punchline duration floor and `240 WPM` hard ceiling) and stripped `[audio tags]` during cue counting and alignment matching with `normalized_alignment` fallback.
+
 ## [0.2.1] - 2026-12-25
 
 ### Added

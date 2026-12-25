@@ -1,19 +1,19 @@
 # Why binary search halves the work
 
-## S01: One comparison, many candidates
+## S01: One check, half the board
 
-| Line | Spoken line | Visual action | On-screen text | Tags |
-|---|---|---|---|---|
-| S01-L01 | Imagine sixteen sorted numbers behind sixteen closed cards. | Reveal sixteen closed cards in one ordered row. | 16 sorted cards | narrative |
-| S01-L02 | A linear scan turns over cards one at a time. | Turn over the leftmost card, then pause. | one card per check | claim:C01 |
-| S01-L03 | We will finish by counting how many halvings reach one item. | Bank an empty step counter at the edge of the row. | end: count the halvings | narrative |
-| S01-L04 | If the middle card is too small, which cards can you rule out? | Mark the middle card and hold for a prediction. | Which cards can go? | narrative |
+| Line | Spoken line | Delivery | Visual action | On-screen text | Tags |
+|---|---|---|---|---|---|
+| S01-L01 | Sixteen sorted cards, all face down. Most people start on the left and flip them one by one. | warm hook, conversational pace | Deal sixteen clean closed cards across the canvas with generous negative space; gently tilt the leftmost card. | - | narrative |
+| S01-L02 | That linear scan crosses off just a single card per flip. It works—until the row gets huge. | grounded, crisp em-dash pivot | Flip only the first card and dim it while fifteen closed cards stretch cleanly across the frame. | 1 card per flip | claim:C01 |
+| S01-L03 | Now flip the game. Jump straight to the middle card—and watch what sorted order hands you for free. | energetic lift, build curiosity | Smoothly spotlight-push onto the middle card with a warm amber halo while outer cards soften. | - | narrative |
+| S01-L04 | Before we peek—take a guess. If that middle card is too small, which cards can you rule out? | lean-in quiet, inviting prediction | Hold the marked middle card closed with a subtle amber pulse; leave both halves fully visible. | Which cards are out? | narrative |
 
-## S02: Halve the window
+## S02: Halve until one survives
 
-| Line | Spoken line | Visual action | On-screen text | Tags |
-|---|---|---|---|---|
-| S02-L01 | Check the middle card. If it is too small, the left half cannot hold the target. | Reveal the middle value and grey the left half. | too small: drop left half | claim:C02 |
-| S02-L02 | Each comparison keeps one half of the remaining window. | Collapse the rejected half while the kept half stays fixed. | keep one half | claim:C02 |
-| S02-L03 | For sixteen items, how many halvings reach one item? | Show the row and a blank step counter. | 16 to 1: how many steps? | narrative |
-| S02-L04 | Four halvings take sixteen items to one. | Fill the step counter with four marks. | 4 halvings | claim:C03 |
+| Line | Spoken line | Delivery | Visual action | On-screen text | Tags |
+|---|---|---|---|---|---|
+| S02-L01 | Every card to the left is even smaller, so the entire left half vanishes in one move. Eight cards gone—from a single check. | crisp reveal, punchy contrast | Reveal the middle value, dim the entire left half in one fluid sweep, then pulse the count of eliminated cards. | - | claim:C02 |
+| S02-L02 | Repeat that move, and the surviving window cuts in half every single step. | steady build, crisp cadence | Animate clean bracket contractions across the remaining cards as each step halves the span. | 16 → 8 → 4 → 2 → 1 | claim:C02 |
+| S02-L03 | Count it with me—starting from sixteen cards, how many halvings land you on the last card? | warm curiosity, lean-in | Reset the row cleanly to sixteen with four faint unlit step dots beneath the active bracket. | - | narrative |
+| S02-L04 | Just four. Four flips beat sixteen—and that's why sorted search scales effortlessly. | punchy 2-word landing, warm close | Snap each halving dot amber in sync with the shrinking bracket until one glowing card remains. | 4 halvings | claim:C03 |

@@ -2,7 +2,7 @@
 
 Rhapsode builds one verified lesson. Parable critiques and refines it. Mimesis turns one verified content scope into a captioned or narrated lesson video built with Remotion.
 
-**v0.2.1**
+**v0.2.2**
 
 ## Skills
 
@@ -10,9 +10,9 @@ Rhapsode builds one verified lesson. Parable critiques and refines it. Mimesis t
 |---|---|---|
 | [Rhapsode](skills/rhapsode/SKILL.md) | Build one verified lesson from supplied material or a brief | Lesson, concept ledger, model, and checks |
 | [Parable](skills/parable/SKILL.md) | Critique and refine a lesson over low, medium, high, or ultra effort | Versioned lesson and review log |
-| [Mimesis](skills/mimesis/SKILL.md) | Plan, script, critique, narrate, and verify one lesson video with Remotion | Video, screenplay, critique log, scene plan, timeline, captions, and verification record |
+| [Mimesis](skills/mimesis/SKILL.md) | Plan, script, critique, narrate, sound-design, and verify one clean-frame lesson video with Remotion | Video, presenter screenplay, critique log, v3 scene plan, timeline, sidecar/burned captions, and verification record |
 
-Clear Guide Writing is bundled as a shared prose dependency.
+Clear Guide Writing is bundled as a shared prose dependency for written lessons.
 
 ## Install
 
@@ -20,13 +20,13 @@ Clear Guide Writing is bundled as a shared prose dependency.
 ./install.sh --with-dependencies
 ```
 
-Mimesis also requires the Remotion skill:
+Mimesis also uses the Remotion skill and, when ElevenLabs narration or sound design is enabled, the official ElevenLabs `text-to-speech` and `sound-effects` skills:
 
 ```sh
 npx skills add remotion-dev/skills --skill remotion-best-practices
 ```
 
-Mimesis narration is optional. Without narration it produces a captioned explainer. ElevenLabs narration is enabled only when requested with a user-named `.env` file.
+Mimesis narration is optional. Without narration it produces a clean-frame captioned explainer (`captionsMode: "burned"` + SRT). With ElevenLabs enabled (`--narrate elevenlabs --env-file /path/to/.env`), it discovers or designs expressive voices, generates stitched `eleven_v4` speech plus restrained `eleven_text_to_sound_v3` micro-SFX/room tone, and defaults to clean video pixels with `sidecar` SRT captions.
 
 ## Package
 
