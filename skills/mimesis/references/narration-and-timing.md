@@ -1,28 +1,42 @@
 # Narration, timing, and captions
 
-Read this reference in Stage 4. Narration is off by default. Use it only when the user asks for ElevenLabs and names an `.env` file. Treat provider facts in this document as a December 2026 baseline and check current official documentation before changing settings.
+Read this reference in Stage 4 when ElevenLabs narration is enabled. Captions are always delivered, even when narration is off. Provider facts are a December 2026 baseline. Check current official documentation before changing settings.
 
-## Invocation and states
+## Modes and invocation
 
-Resolve narration from the user's request before Stage 1.
+Narration is off by default. When off, the video is a captioned explainer: burned-in captions and the SRT carry the spoken script.
+
+Enable ElevenLabs only when the user asks for it and names an `.env` file.
 
 - `--narrate elevenlabs --env-file /path/to/.env` is the canonical option form.
-- A natural-language request that names ElevenLabs and a file path resolves to the same options.
+- A natural-language request naming ElevenLabs and a file path resolves to the same choice.
 - If ElevenLabs is requested without a path, ask for the path and wait.
 - Search only the user-named `.env` path.
-- If narration is not requested, record `provider: "off"`, use estimated line timing, and label the delivery silent.
 
-Store the provider, the user-named env path, voice id, model id, output format, and settings in `plan.json`. Keep the API key out of the plan and all artifacts. When narration is on, `timing.mode` is `locked` and `timing.lock` is a positive integer that increments whenever timing changes.
+The agent never opens the env file. Use `scripts/narrate.py` for every API call. The script reads the key in its own process and calls ElevenLabs. The script writes audio and alignment files, updates `plan.json`, and scans the run folder for the literal key.
 
-## Load the API key safely
+```bash
+python3 scripts/narrate.py plan.json --env-file /path/to/.env
+python3 scripts/narrate.py plan.json --env-file /path/to/.env --line S02-L03
+python3 scripts/narrate.py plan.json --env-file /path/to/.env --voice-id VOICE_ID
+python3 scripts/narrate.py plan.json --env-file /path/to/.env --force
+```
 
-Read only the exact file the user names. Do not source, evaluate, or shell-expand it. Parse it as text with a dotenv parser and extract `ELEVENLABS_API_KEY`.
+By default the helper skips lines whose audio is already current. `--line ID` regenerates specific lines, and `--force` regenerates every selected line. The helper saves `plan.json` after each successful line, so a failed run resumes without rebilling finished lines. The helper sets `timing.mode: "locked"` only when every line is current and valid.
 
-Before use, confirm the file is a readable regular file and not a directory, binary file, or symlink that leaves the intended location. Confirm the path is outside the Remotion `public` directory, the run folder, and the output folder. If it sits inside a Git repository, confirm it is ignored and untracked before reading. Warn on group or world-readable permissions and recommend `chmod 600`, without rewriting the file.
+## Secret handling
 
-Keep the key in memory and send it only in the `xi-api-key` header. Keep it out of command-line arguments, URLs, renderer props, browser variables, logs, and workspace files. Redact provider error bodies before printing because some errors echo request data. After generation, scan the run folder, logs, and output folder for the literal key value without printing it. Any match blocks delivery.
+`narrate.py` enforces these rules. Do not bypass the script with a manual curl call.
 
-Stop without retry on 400, 401, 402, 403, 404, and 422. Back off on 429 and cap retries on 500, 503, and timeouts. Text-to-speech has no documented idempotency key, so a retry can bill twice.
+- Accept only the user-named file and confirm it is a readable regular file under 64 KB.
+- Reject paths inside the run folder or the Remotion `video/public` folder.
+- Parse `KEY=VALUE` as text. Never source, evaluate, or shell-expand the file.
+- Keep `ELEVENLABS_API_KEY` in the script process and send it only in the `xi-api-key` header.
+- Print only safe metadata: line IDs, audio paths, durations, and cue times.
+- Redact provider error bodies. Report only the HTTP status.
+- Scan text-like files under the run folder and the workspace `videos/` output folder for the literal key. Skip `node_modules`, `.git`, media, and files over 2 MB. Any hit blocks delivery.
+
+Stop without retry on 400, 401, 402, 403, 404, and 422. The script retries 429, 500, and 503 up to three attempts. Text-to-speech has no documented idempotency key, so a retry can bill twice.
 
 ## Choose the voice
 
@@ -30,80 +44,75 @@ Voice choice is a rights decision before a taste decision.
 
 | Route | Use |
 |---|---|
-| Licensed Voice Library voice | Default. Prefer Studio Quality and Infinity voices on a paid plan. |
-| Voice Design v4 | Original narrator for a series when Library voices fail. Treat it as experimental and audition carefully. |
-| Professional Voice Cloning | Creator's own verified voice or a fully consented voice for long-term series. |
+| User-supplied voice ID | Fast path. Verify rights and catalog status, run a short pronunciation test on terms from this script, and lock. |
+| Reusable voice profile | Fast path for a series. Reuse the approved voice unless the user asks to change it. |
+| Licensed Voice Library voice | Default for a new series narrator. Prefer current Studio Quality and Infinity voices on a paid plan. |
+| Voice Design v4 | Original narrator when Library voices fail. Audition carefully. |
+| Professional Voice Cloning | Creator's own verified voice or a fully consented voice for a long-term series. |
 | Instant Voice Cloning | Scratch tracks only. |
-| Legacy Default voices | Avoid. ElevenLabs announced expiry for 31 December 2026. |
 
-Do not clone, imitate, or prompt a named real person's voice without explicit rights. A normal API key does not grant access to licensed iconic voices. An ElevenLabs marketplace listing for a real person needs a separate rights-holder license and approval. Free-plan output is non-commercial. Paid output still requires cleared rights and compliance with provider policy. Disclose synthetic narration in the credits or description.
+Avoid Legacy Default voices. Check current catalog status before use. Do not clone, imitate, or prompt a named real person's voice without explicit rights. A normal API key does not grant access to licensed iconic voices.
 
-Audition for a knowledgeable colleague at a whiteboard, not an announcer. Build a shortlist of six to eight candidates. Generate two takes per candidate with identical model, settings, text, and normalization. Store the raw audio and metadata.
+Free-plan output is non-commercial. Paid output still requires cleared rights and provider policy compliance. Disclose synthetic narration in the credits or description.
 
-Reject a take before scoring if it has a wrong technical term, number, unit, negation, clipped ending, audible artifact, or theatrical sales delivery. Score independently, then compare.
+### Voice fast path
 
-| Criterion | Weight | Pass signal |
-|---|---:|---|
-| Clarity and articulation | 20% | Clear on headphones and phone speaker. |
-| Pronunciation and technical accuracy | 20% | Every critical term, number, unit, and negation is right. |
-| Pace and pausing | 15% | 130 to 150 words per minute, slower for dense notation. |
-| Warmth and approachability | 10% | Friendly without chirpiness or condescension. |
-| Authority and credibility | 10% | Grounded confidence without trailer gravitas. |
-| Stamina and consistency | 15% | Timbre, pace, loudness, and energy hold for 3 to 5 minutes and across seams. |
-| Topic and audience fit | 10% | Register, accent, and age impression fit the learner. |
+If the user supplies a voice ID, skip the full audition. Verify rights and availability. Generate one short test with ten to twenty terms from the script. Lock the voice if the user accepts the sample.
 
-Advance the top two voices to one direction note and a 3-to-5-minute stitched stamina pass. Record the winning voice id, source type, license snapshot date, model id, settings, normalization, dictionary version, fallback voice, audition files, and a 20-to-30-term pronunciation set.
+Use sample mode so the test never edits plan lines:
 
-## Model settings and chunking
+```bash
+python3 scripts/narrate.py plan.json --env-file /path/to/.env --voice-id VOICE_ID \
+  --sample-text "The candidate key is unique and minimal." --sample-out voice-sample.mp3
+```
 
-As a December 2026 baseline, default to `eleven_v4` with `stability` near 0.55 and `similarity_boost` near 0.75. Set `model_id` explicitly because the create-speech API defaults to `eleven_multilingual_v2` when it is omitted. If pacing or consistency disappoints, compare `eleven_multilingual_v2` on the chosen voice for three minutes.
+### New narrator shortlist
 
-Eleven v4 uses only Stability and Similarity, plus clone strength for professional clones. The model has no speed slider, style slider, or SSML break control. Control pace through voice choice, sentence length, punctuation, and post-production silence. Avoid audio tags unless you have listened to their effect. Generation is non-deterministic even with the same inputs, and `seed` is best effort.
+When the user asks Mimesis to choose a narrator, shortlist three candidates: two Voice Library options and one Voice Design option, or three Library options. Generate one identical short test per candidate. Reject any take with a wrong technical term, number, unit, negation, clipped ending, or theatrical delivery. Present the three samples to the user and record the selected voice profile.
 
-Use one screenplay line of one to three sentences as the default chunk and regeneration unit. Aim for about 600 to 1,200 characters per chunk and stay under 800 characters for dense text. Generate chunks in order and send up to three `previous_request_ids` for prosody continuity. Regenerate only the failing chunk with its neighbors' request ids.
+Store the voice profile with voice ID, source type, license snapshot date, model ID, settings, normalization, dictionary version, fallback voice, and a golden pronunciation set. Do not run a new multi-candidate audition on every lesson.
 
-Estimate cost before generating. Check current pricing and quota. Multiply the character cost by expected takes. Warn the user when a voice or setting change will stale every line.
+## Model settings and request shape
 
-## Prepare spoken text
+As a December 2026 baseline, default to `eleven_v4` with `stability` near 0.55 and `similarity_boost` near 0.75. Set `model_id` explicitly. If pacing or consistency disappoints, compare `eleven_multilingual_v2` on the chosen voice for three minutes.
 
-Keep two representations for every line.
+Eleven v4 uses Stability and Similarity, plus clone strength for professional clones. Control pace through voice choice, sentence length, punctuation, and holds in the timeline. Treat generation as non-deterministic.
 
-- `display_text` is the exact screenplay line and caption text.
-- `tts_text` expands symbols, equations, units, code identifiers, dates, and risky numbers into spoken words. Strip Markdown, LaTeX, and code fences before sending it.
+Use one screenplay line as one request and one regeneration unit. Do not merge lines to reach a character target. Request stitching is used when multiple lines are generated in one run through `previous_request_ids`. Request IDs expire, so a later single-line regeneration may omit them. If a line exceeds the provider limit, split it into chunks and stitch them. The response duration becomes the line's `measuredMs`.
 
-Map `tts_text` back to `display_text` so captions and timings stay aligned. Set text normalization deliberately. Use `auto` or `on` for prose, and `off` only when the text is fully verbalized. Avoid slash-delimited tokens in v4 text because v4 treats slash pairs as pronunciation input.
+Keep two text forms per line:
 
-Keep recurring terms in a versioned pronunciation dictionary. Use alias rules first and phoneme rules only when needed. Pin the dictionary `version_id` on every request. Choose one pronunciation per term. Add pauses in post-production, not with ellipses or tags.
+- `text` is the exact display and caption text.
+- `ttsText` is the optional voice text. The voice text expands symbols, equations, units, code identifiers, dates, and risky numbers into spoken words.
 
-Listen for every number, unit, acronym, identifier, equation, negation, qualifier, and chunk seam.
+When `ttsText` is omitted, the voice receives `text`. Strip Markdown, LaTeX, and code fences before speaking. Avoid slash-delimited tokens in v4 text because v4 treats slash pairs as pronunciation input. Keep recurring terms in a versioned pronunciation dictionary. Pin its ID and version. Use alias rules first and phoneme rules only when needed.
 
-## Get word timestamps and build timing
+`narrate.py` sends `ttsText`, `model_id`, `voice_settings`, `apply_text_normalization`, and the pinned pronunciation dictionary locator when present.
 
-Use `POST /v1/text-to-speech/{voice_id}/with-timestamps` for each chunk. The response returns base64 audio plus character-level `alignment` and `normalized_alignment` arrays. Validate that both arrays exist, have the same length, and advance monotonically. Compare the joined characters with the sent `tts_text`. Decode the audio and measure its real duration.
+## Timed response and plan fields
 
-Use the later of measured audio duration and final alignment end as the line's `measuredMs`. Group contiguous characters into words for cues. Use a fixed gap between lines or scenes and start a visual change just before its cue word.
+Use `POST /v1/text-to-speech/{voice_id}/with-timestamps` through `narrate.py`. The helper validates `alignment` and `normalized_alignment`, saves audio, measures duration, computes the cue time, and updates the line.
 
-Use `POST /v1/forced-alignment` when audio already exists or comes from another source. Check any reported alignment offset near audio tags by listening and by sampling frames.
-
-## Lock timing and detect stale narration
-
-Timing has two modes.
-
-- `estimated`: used with silent delivery or before voice generation. Store planned line windows in milliseconds.
-- `locked`: used after measured audio replaces the estimates. Every spoken line has `narration`.
-
-Each line's narration record in `plan.json` has this shape:
+Each narrated line stores:
 
 ```json
 {
   "audioFile": "narration/S03-L02.mp3",
+  "alignmentFile": "narration/S03-L02.alignment.json",
   "measuredMs": 2840,
-  "textSha256": "<sha256 of exact spoken text>",
-  "voiceConfigHash": "<sha256 of canonical voice config>"
+  "cueMs": 1210,
+  "textSha256": "<sha256 of ttsText>",
+  "voiceConfigHash": "<sha256 of the voice configuration>",
+  "audioSha256": "<sha256 of the audio bytes>"
 }
 ```
 
-Compute `textSha256` over the exact UTF-8 bytes of the line's `text`. Compute `voiceConfigHash` over this object, serialized with sorted keys, no whitespace, and UTF-8:
+- `cueMs` is the offset from speech start to the end of the cue word or phrase.
+- `textSha256` covers the exact UTF-8 bytes of `ttsText`, or `text` when `ttsText` is absent.
+- `audioSha256` covers the exact audio file bytes.
+- `voiceConfigHash` covers provider, voice ID, model ID, output format, settings, normalization, and pronunciation dictionary ID and version.
+
+The canonical voice payload is serialized with sorted keys, no whitespace, and UTF-8:
 
 ```json
 {
@@ -111,66 +120,92 @@ Compute `textSha256` over the exact UTF-8 bytes of the line's `text`. Compute `v
   "voiceId": "voice-id",
   "modelId": "eleven_v4",
   "outputFormat": "mp3_44100_128",
-  "settings": {"stability": 0.55, "similarity_boost": 0.75}
+  "settings": {"stability": 0.55, "similarity_boost": 0.75},
+  "normalization": "auto",
+  "pronunciationDictionary": {"id": "dict-id", "versionId": "3"}
 }
 ```
 
-Exclude `envFile` from the voice hash. Changing a key path does not change the voice. Changing provider, voice, model, output format, or settings does.
+Do not compute these hashes in another language or by hand. `check_plan.py` and `narrate.py` share one implementation.
 
-Derive state from these hashes and the audio file rather than typing a status.
+## Timing and freshness
+
+Stage 3 uses `timing.mode: "estimated"` and estimated speech duration from `planningWpm`. Partial narration is allowed while the mode is estimated: existing lines are validated, missing lines use estimates, and `check_plan.py --stage plan` still passes. `narrate.py` switches the plan to `timing.mode: "locked"` only after every spoken line has current measured audio. Silent captioned plans remain `"estimated"`.
+
+The timeline is derived from the plan on every check. There is no manual start time, end time, or lock counter. Any change to text, holds, cues, voice configuration, or audio either updates the derived timeline or fails a hash check.
+
+Derived state:
 
 | State | Condition | Action |
 |---|---|---|
-| `pending` | Line exists, audio has not been generated | Generate it. |
-| `current` | Text hash, config hash, audio file, and measured duration all match | Eligible for lock and render. |
-| `stale` | Text or voice config changed after lock | Regenerate, relock, rebuild, and reverify. |
+| `pending` | Line exists, narration is null while timing is estimated | Generate it in Stage 4. |
+| `current` | Audio exists, hashes match, and cue fits | Eligible for delivery. |
+| `stale` | `ttsText`, voice config, or dictionary version changed | Regenerate that line, then rerun lock checks. |
 | `failed` | Generation failed after allowed retries | Fix the cause and regenerate that line only. |
-| `mismatch` | Measured duration does not fit the line window | Adjust holds or scene timing and relock. |
-| `retired` | Line no longer exists in the script | Remove its audio reference after relock. |
+| `mismatch` | Cue time or measured duration does not fit | Inspect alignment or cue text and regenerate. |
 
-A narrated run is deliverable only when every spoken line is `current`. A change to `timing.lock` invalidates the render. Any later edit to text, timing, captions, or audio reopens Stage 4.
+Changing a voice setting, normalization, or dictionary version stales every line. Warn with line and character counts before spending credits.
+
+## Edit after narration
+
+Edit mode works once narration exists.
+
+- For a wording change, update `text` and `ttsText` in the plan and matching `script.md`. Run `narrate.py plan.json --env-file /path/to/.env --line S02-L03`. The helper regenerates only that line, keeps timing estimated until every line is current, and locks automatically when the set is complete. Then run `check_plan.py plan.json --stage lock --write-captions`.
+- For a hold, lead-in, cue, or transition change, leave audio alone. Rerun `check_plan.py plan.json --stage plan`, then `--stage lock --write-captions`. The derived timeline updates from the new plan.
+- For a voice, normalization, or dictionary change, regenerate all lines with `--force` after warning about credit cost.
+
+## Audio files in Remotion
+
+Narration lives in `.mimesis/<slug>/narration/`. Remotion `staticFile()` reads from `video/public/`. Copy narration audio and alignment files into `video/public/narration/` before render, or configure an equivalent public path. Keep the plan paths relative to the run folder. Re-copy files after any regeneration.
 
 ## Captions
 
-Write `captions.json` as a JSON list. Each cue includes `lineId`, `text`, `startMs`, and `endMs`. Extra Remotion Caption fields such as `timestampMs` and `confidence` are allowed. The checker requires cues in each line to join back to the exact spoken text.
+Captions are always delivered. `captions.json` is a JSON list of cues in the Remotion Caption shape plus `lineId`.
 
 ```json
 [
   {
     "lineId": "S01-L01",
-    "text": "Suppose sixteen sorted numbers sit in one row.",
+    "text": "Suppose sixteen sorted numbers\nsit in one row.",
     "startMs": 800,
-    "endMs": 4200
+    "endMs": 4229
   }
 ]
 ```
 
-Caption rules enforced by `check_plan.py`:
+Generate captions with `check_plan.py --write-captions`. The writer balances cue chunks, uses up to two lines of 42 characters, and uses the 500 ms display tail when speech is fast. Cue ends stop before the next speech start and any transition midpoint. The writer then enforces these rules:
 
 - Every spoken line has at least one cue.
-- Cues are ordered, do not overlap, and stay inside the line window.
-- In locked mode, cues end by speech end, not after the following hold.
+- Cues are ordered, do not overlap, and stay inside the speech window plus at most 500 ms.
 - Each cue lasts at least 700 ms.
 - Cues with three or more words stay at or below 180 words per minute.
+- A cue never straddles a transition midpoint.
+- Cue text joins back to the spoken display text verbatim.
+- `captions.srt` matches `captions.json`.
 
-Write the matching `captions.srt` sidecar. In locked mode, the plan must name both files. Burned-in captions and the sidecar must use the same cues. Keep captions readable, off the anchor, and clear of every transition midpoint and landing frame.
+In silent mode, captions carry the full explanation and should be burned in. In narrated mode, burn in the same cues and ship the SRT sidecar. Do not use lightly edited captions.
 
-## Audio QA
+## Audio QA and normalization
 
-Run automatic checks before listening: alignment shape, audio decodability, measured duration, loudness, presence of expected technical terms, hashes, and secret leakage.
+Run automatic checks, then hand listening checks to the user:
 
-Then listen on headphones, a phone speaker, and the final encoded file. Check content and pronunciation, delivery, technical audio, timing, sync, and tone. Confirm loudness with a meter. Keep true peak at or below -1 dBTP. Pick the target loudness for the destination, such as -23 LUFS for EBU R 128 broadcast or a web-appropriate target. Use a measured destination target and cite its source.
+1. `narrate.py` validates alignment, hashes, and key leakage.
+2. Run `ffprobe` on audio files and the final video to confirm duration and an audio stream.
+3. Measure loudness and true peak with `ffmpeg`. Use a web speech target near -16 LUFS and keep true peak at or below -1 dBTP. Example:
 
-## Invalidation
+```bash
+ffmpeg -hide_banner -i video.mp4 -af ebur128=peak=true -f null -
+```
 
-| Change | What becomes stale |
-|---|---|
-| Rhapsode claim, model, or ledger | Affected lines, timing, captions, visuals, and render |
-| Spoken text | That line's audio, timing, captions, and render |
-| Voice id, model, format, or settings | Every narration line, timing, captions, and render |
-| Line window or scene timing | `timing.lock`, captions bounds, and render |
-| Narration turned off | All measured timings, captions, and render |
-| Remotion version or render settings | Rendered-output verification |
+4. Apply `loudnorm` before final encode when the mix misses the target:
+
+```bash
+ffmpeg -i input.wav -af loudnorm=I=-16:TP=-1.0:LRA=11 -ar 48000 output.wav
+```
+
+5. Run `ffmpeg -af silencedetect=noise=-45dB:d=0.4 -f null -` on the mix to locate unintended silence or clipped gaps.
+6. Compare an automatic transcript, when available, with `ttsText` to catch missing words or wrong numbers.
+7. Hand pronunciation listening, voice taste, and the final watch to the user. Without sign-off, mark delivery provisional.
 
 ## Official sources
 
@@ -180,5 +215,4 @@ Then listen on headphones, a phone speaker, and the final encoded file. Check co
 - [Speech with timestamps](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps)
 - [Forced alignment](https://elevenlabs.io/docs/api-reference/forced-alignment/create)
 - [Pronunciation dictionaries](https://elevenlabs.io/docs/eleven-api/guides/how-to/text-to-speech/pronunciation-dictionaries)
-- [Request stitching](https://elevenlabs.io/docs/eleven-api/guides/how-to/text-to-speech/request-stitching)
 - [Pricing](https://elevenlabs.io/pricing/api)

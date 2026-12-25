@@ -1,64 +1,97 @@
 # Verification and delivery
 
-Read this reference in Stage 3 before previz and in Stage 6 before delivery. A failed gate blocks delivery. Record every check in `verification.md`.
+Read this reference in Stage 4 for the lock check, Stage 5 before animation, and Stage 6 before delivery. A failed gate blocks delivery. Record every check in `verification.md`.
 
 ## Three gates
 
-| Gate | Checks | Method |
+| Gate | Checks | Methods |
 |---|---|---|
-| 1. Content and claims | Input provenance and hashes. Every factual spoken line and on-screen factual value has a claim or source tag. Spoken numbers, directions, units, and qualifiers match the ledger or exports. Analogies and simplifications have limits. Strict prose passes the linter. The opening frame precedes cases. A listener without pictures and a muted viewer with captions both get the explanation. | `check_plan.py`, `clear-guide-writing` linter, author read-through, and a source-backed reviewer when available |
-| 2. Plan, continuity, timing, narration, and captions | Schema, unique IDs, script agreement, continuity references, state inheritance, transition carriers, integer milliseconds, non-overlapping lines, target runtime, narration hashes, audio file presence, caption text and timing, reading rate, and SRT agreement. Visual continuity holds across boundary stills. | `check_plan.py`, `ffprobe`, loudness and silence checks, boundary stills, and recorded listening review |
-| 3. Rendered output and accessibility | The project builds and lists the composition. Encoded format, resolution, fps, duration, frame count, codecs, and audio stream match the plan. Sampled stills at scene starts, line landings, guards, transition midpoints, and the final frame are free of blank frames, clipping, overlap, collisions, and unreadable values. Contrast, text size, motion safety, captions, and audio hold in the encoded file. Licenses and attribution are recorded. | Remotion CLI, `ffprobe`, frame extraction, visual review, full watch with sound and muted with captions, and `verification.md` |
+| 1. Content, coverage, and claims | Source hashes. Coverage matrix and `plan.insights` account for every core insight. Every factual line and on-screen value has valid provenance. Spoken numbers, directions, units, and qualifiers match the ledger or exports. Simplifications and analogies have limits. Chapters each map a core insight and a check. Every promise maps to a later delivery line. Notation contract covers every cross-notation label. | `check_plan.py`, prose linter, coverage audit, notation audit, promise audit, source-backed review when available |
+| 2. Plan, continuity, timeline, narration, and captions | Schema, IDs, script order, scene order, evidence registries, insight mapping, promise order, chapter checks, anchors, carrier state changes, audio bridges, speech overlap, transition midpoint clearance, derived timeline, narration hashes, audio files, captions, SRT agreement, and key-leak scan. Boundary and continuity stills hold. | `check_plan.py --stage lock`, `narrate.py` checks, boundary strip, audio probes, listening handoff |
+| 3. Rendered output and accessibility | Project builds. Encoded format, resolution, fps, duration, frame count, codecs, and audio stream match `timeline.json`. Contact sheet shows truthful labels, no clipping, no overlap, readable values, and valid notation. Captions, contrast, audio loudness, and sidecar match hold in the encoded file. Licenses and attribution are recorded. | Remotion CLI, `ffprobe`, `ffmpeg` loudness and silence checks, contact sheet, full watch with sound, muted watch with captions, `verification.md` |
 
-## Run the deterministic check
+## Commands
 
-The validator lives in `scripts/check_plan.py`. Run it from the skill folder or through its installed path.
+Run from the run folder. `$MIMESIS` names the installed Mimesis skill folder. Relative outputs such as `timeline.json` and `script-prose.md` resolve against the plan folder.
 
 ```bash
-python3 scripts/check_plan.py /path/to/.mimesis/<slug>/plan.json
+python3 "$MIMESIS/scripts/check_plan.py" --script-prose script.md --extract-prose script-prose.md
+python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage plan --write-timeline timeline.json
+python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage lock --write-captions
+python3 "$MIMESIS/scripts/check_plan.py" plan.json --stage deliver --write-timeline timeline.json
 ```
 
-The checker defaults to `script.md` beside the plan. Use `--script` to name another file. Run `--self-test` after editing the checker.
+Run the `clear-guide-writing` linter on `script-prose.md` with `--pedantic`. Fix every hard error and review advisories.
 
-The checker enforces:
+The checker enforces allowed fields, schema, metadata, effort, evidence registries, insight mapping, promise order, chapters, roles, cue holds, anchors, continuity, transitions, and audio overlap. The checker also enforces derived speech timing, non-overlapping speech, transition midpoint clearance, script order, and spoken prose limits. The checker validates numeric text agreement, narration hashes, file hashes, caption rules, and SRT agreement.
 
-- plan version, metadata, effort value, target runtime, and numeric fields
-- claims registry, claim tags, on-screen claim tags, and line kinds
-- screenplay headings, line IDs, exact spoken text, visual action, on-screen text, and tags
-- unique scene and line IDs, scene boundaries, overlap subtraction, and line order
-- continuity registry, anchors, transition carriers, transition arithmetic, and enter and exit state inheritance
-- narration config shape, audio file presence, exact text hash, voice config hash, measured speech fit, and timing lock
-- caption coverage, text agreement, bounds, minimum duration, reading rate, ordering, and SRT agreement
+`check_plan.py` cannot judge meaning, claim truth, coverage quality, analogy truth, notation correctness, pronunciation, prosody, caption phrase quality, pixels, accessibility contrast, or rights. The remaining checks need audit and user review.
 
-The checker cannot judge meaning, claim fidelity, analogy truth, narrative order, scene purpose, pronunciation, prosody, caption phrase quality, pixels, accessibility, or rights. The remaining judgments need recorded human or reviewer evidence.
+## Lock and silent modes
 
-## Locked and silent modes
+Narration off: the plan stays `timing.mode: "estimated"`. Captions are required from Stage 4 onward. The delivery is a captioned explainer.
 
-In silent mode, the plan uses estimated timing and `narration` is null on every line. Run the plan and script checks. If captions exist, the checker validates them. Label the timing estimated in the delivery note.
+ElevenLabs on: every spoken line needs audio, alignment, measured duration, cue time, and matching hashes. The plan uses `timing.mode: "locked"`. Run `narrate.py` and never open `.env`. After generation, confirm the run folder has no literal key hit.
 
-In ElevenLabs mode, every spoken line needs current audio, matching hashes, and measured duration inside its window. The plan also needs `timing.mode: "locked"`, a positive `timing.lock`, and matching JSON and SRT captions. A stale hash, missing audio file, or caption mismatch blocks delivery.
+A stale hash, missing or empty audio file, reused audio path, or caption mismatch blocks lock and delivery.
 
-Never print the API key. Scan the run folder, logs, and output folder for its literal value after generation. A match blocks delivery.
+## Agent checks and user sign-off
 
-## Previz review
+The agent runs every deterministic and inspectable check. The agent does not claim to hear or watch like a person.
 
-Before full animation, review three artifacts: the beat board, the greybox animatic, and the scene-boundary stills. Then run two watches.
+### Agent-executable
 
-- Watch once sound only. Write the argument as heard. Fix missing links in the script or narration.
-- Watch once muted with captions. Write the argument as seen. Fix missing visual relations in the plan or scene design.
+- Run every `check_plan.py` stage command and the prose linter.
+- Audit the coverage matrix against every supplied resource.
+- Audit every promise in the promise ledger against real line IDs.
+- Audit every label in rendered frames against the notation contract.
+- Inspect the contact sheet: one representative frame per scene plus each transition midpoint.
+- Inspect boundary stills: last frame of scene A, transition midpoint, first frame of scene B.
+- Run `ffprobe` on audio and video. Confirm codecs, duration, frame count, fps, and audio stream.
+- Measure loudness and true peak with `ffmpeg ebur128`.
+- Run `silencedetect` on the final mix.
+- Compare automatic transcripts with `ttsText` when a transcriber is available.
+- Verify caption file, SRT sidecar, and delivered SRT match.
+- Run the key-leak scan. No match may appear in the run folder, logs, or output.
 
-For each scene boundary, inspect the last frame of scene A, the transition midpoint, and the first frame of scene B. Confirm that the carrier keeps its identity and position. Confirm that the stated relation is visible and that no text moves while being read. A boundary that only works because the narrator explains it fails continuity review.
+### User sign-off
 
-## Final watch
+- Voice identity, taste, and pronunciation listening.
+- Full watch with sound and captions off.
+- Muted watch with captions on.
+- Acceptance of any remaining limitations.
 
-Watch the encoded file twice.
+Ask the user to review these items and record their response. When the user cannot review, mark the delivery provisional. Record every check not performed.
 
-1. With sound and captions off. Check the argument, pronunciation, pace, holds, audio seams, and cue landing.
-2. Muted with captions on. Check that the visual explanation and captions stand alone.
+## Coverage audit
 
-Then sample frames from the encoded file, not from Studio. Use the plan to pick frames at every scene start, line landing, guard, transition midpoint, and final frame. Record any blank frame, clipping, collision, or unreadable label.
+Open `record.md` beside every supplied resource. For each core insight, confirm a coverage row, insight ID, chapter, line range, and check or non-core reason. Check the ID appears in `plan.insights` with status `core` or `deferred`, and that every core ID is mapped in `chapters[].insightIds`. The checker fails an unmapped core insight. Then confirm the mapped scenes and check lines exist. A core insight cannot be cut for length, effort, or scene count.
 
-Check audio in the encoded file. Confirm loudness with a meter, true peak at or below -1 dBTP, and no clipped endings, audible seams, or unintended silence. Choose a loudness target for the destination and state it.
+## Notation audit
+
+Use the notation contract from `record.md`. For every cardinality, formula, equation, graph label, or cross-notation translation, compare the contract row with the spoken line, on-screen label, and rendered frame. A single swapped label fails Gate 3.
+
+## Promise audit
+
+For every promise in the promise ledger, confirm `plan.promises` carries its ID, spoken line, and later delivering line IDs. The checker fails missing lines or delivery that comes before the promise. Also confirm the delivering lines exist in `script.md`. A promised self-test, derivation, or comparison without real lines fails Gate 1.
+
+## Boundary and contact-sheet review
+
+For each non-cut boundary, inspect three frames: last frame of the previous scene, transition midpoint, and first frame of the next scene. The carrier keeps identity and position. The stated relation is visible. No text moves while being read.
+
+Build a contact sheet with one representative frame per scene and one frame at each transition midpoint. Check label truth, overlap, clipping, caption collisions, and unreadable values. Do not extract a frame at every line landing.
+
+## Audio QA
+
+Run these deterministic checks before handoff:
+
+```bash
+ffprobe -v error -show_entries format=duration:stream=codec_name,codec_type,width,height,r_frame_rate -of json video.mp4
+ffmpeg -hide_banner -i video.mp4 -af ebur128=peak=true -f null -
+ffmpeg -hide_banner -i video.mp4 -af silencedetect=noise=-45dB:d=0.4 -f null -
+```
+
+Use a web speech target near -16 LUFS and true peak at or below -1 dBTP. Pick another destination target only when the user names a broadcast or platform requirement. Normalize with `loudnorm` before final encode when the mix misses the target.
 
 ## `verification.md` template
 
@@ -66,23 +99,29 @@ Check audio in the encoded file. Confirm loudness with a meter, true peak at or 
 # Mimesis verification: {{Title}}
 
 - **Run folder:** {{.mimesis/<slug>/}}
-- **Plan and timing lock:** {{plan.json, estimated or locked at lock N}}
+- **Effort and content scope:** {{low, medium, or high; coverage summary}}
+- **Timeline:** {{timeline.json; runtime and frame count}}
 - **Narration:** {{off, or provider, voice id, model id, output format}}
+- **Captions:** {{captions.json and captions.srt; delivered sidecar path}}
 - **Rendered file:** {{videos/<slug>.mp4, or not rendered}}
 
 | Gate | Check | Result | Command, artifact, or reviewer | Note |
 |---|---|---|---|---|
-| 1 | Plan and script check | {{Pass or fail}} | {{command and output}} | {{note}} |
-| 1 | Claim and source audit | {{Pass or fail}} | {{reviewer or author path}} | {{note}} |
+| 1 | Plan, script, and evidence checks | {{Pass or fail}} | {{command and output}} | {{note}} |
+| 1 | Source coverage audit | {{Pass or fail}} | {{coverage matrix rows reviewed}} | {{note}} |
+| 1 | Promise audit | {{Pass or fail}} | {{promise line IDs}} | {{note}} |
 | 1 | Prose linter | {{Pass or fail}} | {{command and output}} | {{note}} |
-| 1 | Audio-only comprehension | {{Pass or fail}} | {{reviewer notes}} | {{note}} |
-| 2 | Continuity and transition review | {{Pass or fail}} | {{boundary still paths}} | {{note}} |
-| 2 | Muted greybox watch | {{Pass or fail}} | {{reviewer notes}} | {{note}} |
-| 2 | Narration and caption check | {{Pass or fail}} | {{command, audio files, listening notes}} | {{note}} |
-| 3 | Build and container probe | {{Pass or fail}} | {{command and output}} | {{note}} |
-| 3 | Encoded frame samples | {{Pass or fail}} | {{frame paths}} | {{note}} |
-| 3 | Full watch with sound | {{Pass or fail}} | {{reviewer}} | {{note}} |
-| 3 | Full watch muted with captions | {{Pass or fail}} | {{reviewer}} | {{note}} |
+| 2 | Continuity and boundary review | {{Pass or fail}} | {{boundary still paths}} | {{note}} |
+| 2 | Lock check and caption agreement | {{Pass or fail}} | {{command and output}} | {{note}} |
+| 2 | Key-leak scan | {{Pass or fail}} | {{narrate.py result}} | {{note}} |
+| 3 | Build and container probe | {{Pass or fail}} | {{ffprobe output}} | {{note}} |
+| 3 | Notation audit on frames | {{Pass or fail}} | {{contact sheet and contract rows}} | {{note}} |
+| 3 | Contact sheet and boundary stills | {{Pass or fail}} | {{frame paths}} | {{note}} |
+| 3 | Count, caption, and sidecar match | {{Pass or fail}} | {{checker and ffprobe}} | {{note}} |
+| 3 | Audio loudness and silence | {{Pass or fail}} | {{ffmpeg output}} | {{note}} |
+| 3 | User voice and pronunciation sign-off | {{Pass, fail, or provisional}} | {{user response path}} | {{note}} |
+| 3 | User full watch with sound | {{Pass, fail, or provisional}} | {{user response path}} | {{note}} |
+| 3 | User muted watch with captions | {{Pass, fail, or provisional}} | {{user response path}} | {{note}} |
 | 3 | Rights and attribution | {{Pass or fail}} | {{license record}} | {{note}} |
 
 ## Skipped checks and limits
@@ -94,4 +133,4 @@ Keep one row per check. A pass needs a command, artifact path, or named reviewer
 
 ## Delivery note
 
-Report the runtime, format, narration mode and voice, captions, output path, and verification evidence. State every skipped check and any provisional status. If a deterministic check fails, fix the artifact and rerun the affected gate. Deliver a file only after every gate passes. A provisional delivery requires the user's request and a named gap for every missing check.
+Report runtime, format, narration and caption mode, output path, effort and coverage summary, and verification evidence. State every skipped check and any provisional status. Fix failed automated checks and rerun the affected gate. Deliver a file only after every gate passes. A provisional delivery requires the user's request and a named gap for every missing check.

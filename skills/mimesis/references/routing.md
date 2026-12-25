@@ -1,19 +1,20 @@
 # Routing and ownership
 
-Mimesis coordinates the lesson video. Other skills own their parts. Give each skill the artifact it needs and do not copy its rules into this skill.
+Mimesis coordinates the lesson video. Other skills own their parts. Give each skill the artifact it needs and keep each rule in its owner's skill.
 
 ## Owners
 
 | Concern | Owner | Input from Mimesis | Output Mimesis accepts |
 |---|---|---|---|
 | Verified concepts, claims, models, and source evidence | `rhapsode` | Topic, learner, scope, and source material | Lesson plan, ledger, reference model, claim records, exports, and verification evidence |
-| Prose in motivation, definitions, procedures, and warnings | `clear-guide-writing` | Script draft and target mode for each block | Linted script and captions text |
-| New Remotion project, compositions, scene sequencing, animation, audio, captions, Studio preview, render, and frame extraction | `remotion-best-practices` router and the sub-reference it names | Locked `plan.json`, `captions.json`, narration files, asset list, composition id, render intent, and output path | Remotion project, preview, render, and notes on any timing constraint |
-| Visual identity, color, typography, layout, and explanatory diagrams | `frontend-design`, `diagram-design`, or `anatomy`, as appropriate | Concept, states, labels, values, units, and change direction from `plan.json` | Visual system and scene components |
-| Narrative, screenplay, continuity meaning, timing policy, narration state, and completion gates | `mimesis` | Verified content and user options | `record.md`, `script.md`, `plan.json`, and `verification.md` |
-| Repeated critique and refinement of a finished lesson or video | `parable` or a user-requested review loop | Artifacts and review rubric | Findings and a refinement brief |
+| Prose in motivation, definitions, procedures, and warnings | `clear-guide-writing` | Extracted Spoken column in guide and strict blocks | Linted prose and spoken lines |
+| New Remotion project, compositions, scene sequencing, animation, audio, captions, Studio preview, render, and frame extraction | `remotion-best-practices` router and the sub-reference it names | `plan.json`, `timeline.json`, captions, narration files, continuity entities, asset list, composition id, render intent, and output path | Remotion project, preview, render, and notes on any timing or layout constraint |
+| Visual identity, color, typography, layout, and explanatory diagrams | `frontend-design`, `diagram-design`, or `anatomy`, as appropriate | Concept, states, labels, values, units, and change direction from `plan.json` and the notation contract | Visual system and scene components |
+| Narrative, coverage, screenplay, continuity, timeline policy, narration state, and completion gates | `mimesis` | Verified content and user options | `record.md`, `script.md`, `plan.json`, `timeline.json`, captions, and `verification.md` |
+| Critique and refinement of the source lesson | `parable` | Source lesson and its rubric | Findings and a refinement brief |
+| Critique and refinement of the finished video | Fresh-context review under `verification.md`, then user sign-off | Video artifacts and the three gates | Findings and a refinement brief |
 
-Keep each rule in its owner's skill. If a video rewrite exposes a wrong claim or a missing prerequisite, return it to Rhapsode. Keep the source lesson read-only during a Mimesis run.
+Parable reviews lessons and never replaces the video verification gates.
 
 ## Dependencies
 
@@ -29,25 +30,40 @@ If `remotion-best-practices` is missing, ask the user to install it:
 npx skills add remotion-dev/skills --skill remotion-best-practices
 ```
 
-Use an existing Remotion skills install when present. Build with Remotion rather than a static slide deck or an ad hoc renderer.
+Use an existing Remotion skills install when present. Build the video with Remotion.
 
 ## Stage 5 loading order
 
-1. Read `plan.json`, `captions.json`, and `verification.md` open items.
+1. Read `plan.json`, `timeline.json`, `captions.json`, and verification open items.
 2. Load `remotion-best-practices`.
 3. Follow the router to the current sub-reference for creating a video, multi-scene markup, timing, audio, captions, Studio preview, and render.
-4. For visual identity, load one design skill when the user asked for a distinct look or the default is weak. Use `frontend-design` for the overall visual system.
-5. For explanatory figures, load `diagram-design` or `anatomy` when their output fits the concept. A persistent state diagram in Remotion may need neither.
-6. Report any API or layout constraint that changes planned timing before editing `plan.json`.
+4. Use one design skill when the user asked for a distinct look or the default is weak.
+5. Use `diagram-design` or `anatomy` when an explanatory figure fits the concept. A persistent state diagram in Remotion may need neither.
+6. Report any API or layout constraint that changes timing before editing the plan.
 
-The Remotion skill controls how a composition is built. Mimesis controls what the video must explain, when each cue lands, and how scenes stay continuous. Route any change to scene duration, transition overlap, audio, or captions through `plan.json`: update the plan, increment `timing.lock`, and rerun the checker.
+## Remotion contract
+
+The Remotion skill controls how a composition is built. Mimesis controls what the lesson teaches, when each cue lands, and how scenes stay continuous.
+
+- For generated text, timing, captions, and audio, this contract takes precedence over the Remotion interactivity default to keep values inline. Manual visual constants may stay inline.
+- Text, timing, captions, and audio come from `plan.json`, `timeline.json`, and generated media files.
+- Edit those values in the plan. Studio edits change visual style only.
+- Timing changes return to the plan, rerun Stage 4 checks, regenerate `timeline.json`, and rerun the affected gates.
+- Render continuity anchors in one composition-level layer driven by the global frame.
+- Keep audio and captions on the absolute timeline outside scene overlap sequences.
+- Copy narration audio from `.mimesis/<slug>/narration/` into `video/public/narration/` before render. Re-copy after regeneration.
+- Preserve user changes in existing project files. Ask before a dependency or project-structure change.
 
 ## Preview and render
 
-Build in two passes when the project is new. A greybox or single-scene preview checks timing and continuity. The full composition checks the complete lesson. Open the Studio preview once the project can run.
+Build in two passes. The greybox animatic checks timing and continuity with flat placeholders. The full composition checks the complete lesson. Open the Studio preview once the project runs.
 
-Render only when the user explicitly requests the final file. A clear request such as "render the MP4" or "make the final video" counts. An ambiguous request to plan or build the lesson does not. Before a full render, confirm the output path and runtime.
+Render only when the user explicitly requests the final file. A clear request such as "render the MP4" or "make the final video" counts. An ambiguous request to plan or build does not. Before a full render, confirm the output path and runtime.
+
+## Video review
+
+Run the three gates in [Verification](verification.md). Use a fresh-context review for coverage, notation, promise, and contact-sheet checks when available. Hand voice taste, pronunciation listening, and the final watch to the user. Without user sign-off, label the delivery provisional.
 
 ## Scope limits
 
-Mimesis effort uses Parable's low, medium, and high content scopes. Effort changes content scope and depth only. Animation, choreography, scene count, and verification quality stay the same across levels. Mimesis does not provide review councils, scoring, checkpoints, music composition, sound-effect libraries, or non-ElevenLabs narration. Use Parable for a critique loop. Add another provider or audio pipeline only when a user asks for it.
+Mimesis effort uses Parable's low, medium, and high content scopes. Low covers every core insight and never applies Parable's Pareto cutoff. Effort changes content scope and depth only. Animation, choreography, scene count, and verification quality stay at the same standard. Mimesis does not provide review councils, scoring, checkpoints, music composition, sound-effect libraries, or non-ElevenLabs narration. Add another provider or audio pipeline only when a user asks for it.
