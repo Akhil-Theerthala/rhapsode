@@ -6,6 +6,8 @@
     "title": "Why binary search halves the work",
     "compositionId": "BinarySearchLesson",
     "effort": "medium",
+    "depth": "medium",
+    "entry_profile": "practitioner",
     "fps": 30,
     "width": 1920,
     "height": 1080,
@@ -37,19 +39,29 @@
   "timing": {
     "mode": "estimated"
   },
-  "claims": ["C01", "C02", "C03"],
+  "claims": [
+    "C01",
+    "C02",
+    "C03"
+  ],
   "ledger": [],
   "sources": [],
   "insights": [
     {
       "id": "I01",
       "text": "Sorted order lets one middle comparison eliminate one side of the window.",
-      "status": "core"
+      "status": "core",
+      "conceptIds": [
+        "K02"
+      ]
     },
     {
       "id": "I02",
       "text": "Each comparison halves the active window, so sixteen items reach one in four halvings.",
-      "status": "core"
+      "status": "core",
+      "conceptIds": [
+        "K03"
+      ]
     }
   ],
   "promises": [
@@ -57,14 +69,21 @@
       "id": "P01",
       "text": "See what sorted order hands you for free when you jump straight to the middle.",
       "spokenBy": "S01-L03",
-      "deliveredBy": ["S02-L01", "S02-L04"]
+      "deliveredBy": [
+        "S02-L01",
+        "S02-L04"
+      ]
     }
   ],
   "continuity": [
     {
       "id": "window",
       "label": "Active card window",
-      "symbols": ["lo", "hi", "mid"],
+      "symbols": [
+        "lo",
+        "hi",
+        "mid"
+      ],
       "visualToken": "anchor-window"
     }
   ],
@@ -74,16 +93,24 @@
       "title": "One check, half the board",
       "question": "Can a single comparison rule out more than one card?",
       "mainIdea": "A linear scan eliminates one card per check, while sorted order lets the middle card eliminate an entire half.",
-      "insightIds": ["I01"],
-      "checkLineIds": ["S01-L04"]
+      "insightIds": [
+        "I01"
+      ],
+      "checkLineIds": [
+        "S01-L04"
+      ]
     },
     {
       "id": "CH02",
       "title": "Halve until one survives",
       "question": "How fast does halving shrink sixteen sorted cards to one?",
       "mainIdea": "Each middle check cuts the surviving window in half, collapsing sixteen items to one in four steps.",
-      "insightIds": ["I02"],
-      "checkLineIds": ["S02-L03"]
+      "insightIds": [
+        "I02"
+      ],
+      "checkLineIds": [
+        "S02-L03"
+      ]
     }
   ],
   "captions": null,
@@ -93,8 +120,12 @@
       "title": "One check, half the board",
       "purpose": "Hook with sixteen sorted cards, expose the slow one-by-one habit, and invite a prediction at the midpoint.",
       "chapter": "CH01",
-      "enter": {"window": "closed"},
-      "exit": {"window": "middle-focus"},
+      "enter": {
+        "window": "closed"
+      },
+      "exit": {
+        "window": "middle-focus"
+      },
       "reset": false,
       "tailMs": 0,
       "transitionIn": null,
@@ -111,7 +142,9 @@
           "cue": "one by one",
           "cueOccurrence": 1,
           "visual": "Deal sixteen clean closed cards across the canvas with generous negative space; gently tilt the leftmost card.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "empty stage becomes a crisp row of sixteen closed cards",
           "invariant": "Card positions stay fixed across the lesson.",
           "role": "hook",
@@ -125,15 +158,21 @@
           "text": "That linear scan crosses off just a single card per flip. It works—until the row gets huge.",
           "ttsText": "[matter-of-fact] That linear scan crosses off just a single card per flip. [thoughtful] It works—until the row gets huge.",
           "kind": "claim",
-          "evidence": ["claim:C01"],
+          "evidence": [
+            "claim:C01"
+          ],
           "delivery": "grounded, crisp em-dash pivot",
           "visualBeat": "diagram-build",
           "onScreen": "1 card per flip",
-          "onScreenEvidence": ["claim:C01"],
+          "onScreenEvidence": [
+            "claim:C01"
+          ],
           "cue": "single",
           "cueOccurrence": 1,
           "visual": "Flip only the first card and dim it while fifteen closed cards stretch cleanly across the frame.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "first card opens and dims while fifteen stay untouched",
           "role": "claim",
           "leadInMs": 100,
@@ -153,7 +192,9 @@
           "cue": "middle",
           "cueOccurrence": 1,
           "visual": "Smoothly spotlight-push onto the middle card with a warm amber halo while outer cards soften.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "attention snaps from left edge to middle card",
           "role": "contrast",
           "leadInMs": 150,
@@ -174,7 +215,9 @@
           "cue": "rule out",
           "cueOccurrence": 1,
           "visual": "Hold the marked middle card closed with a subtle amber pulse; leave both halves fully visible.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "middle card pulses softly awaiting learner guess",
           "role": "check",
           "leadInMs": 100,
@@ -188,8 +231,12 @@
       "title": "Halve until one survives",
       "purpose": "Deliver the halving reveal with multi-cue choreography and land the four-step payoff.",
       "chapter": "CH02",
-      "enter": {"window": "middle-reveal"},
-      "exit": {"window": "single"},
+      "enter": {
+        "window": "middle-reveal"
+      },
+      "exit": {
+        "window": "single"
+      },
       "reset": false,
       "tailMs": 400,
       "transitionIn": {
@@ -206,7 +253,9 @@
           "text": "Every card to the left is even smaller, so the entire left half vanishes in one move. Eight cards gone—from a single check.",
           "ttsText": "[excited] Every card to the left is even smaller, so the entire left half vanishes in one move. [warmly] Eight cards gone—from a single check.",
           "kind": "claim",
-          "evidence": ["claim:C02"],
+          "evidence": [
+            "claim:C02"
+          ],
           "delivery": "crisp reveal, punchy contrast",
           "visualBeat": "diagram-build",
           "onScreen": "",
@@ -225,7 +274,9 @@
             }
           ],
           "visual": "Reveal the middle value, dim the entire left half in one fluid sweep, then pulse the count of eliminated cards.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "full window narrows to the active right half",
           "invariant": "Kept cards remain at their original horizontal slots.",
           "role": "example",
@@ -238,15 +289,21 @@
           "id": "S02-L02",
           "text": "Repeat that move, and the surviving window cuts in half every single step.",
           "kind": "claim",
-          "evidence": ["claim:C02"],
+          "evidence": [
+            "claim:C02"
+          ],
           "delivery": "steady build, crisp cadence",
           "visualBeat": "metaphor-motion",
           "onScreen": "16 → 8 → 4 → 2 → 1",
-          "onScreenEvidence": ["claim:C02"],
+          "onScreenEvidence": [
+            "claim:C02"
+          ],
           "cue": "half",
           "cueOccurrence": 1,
           "visual": "Animate clean bracket contractions across the remaining cards as each step halves the span.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "active bracket steps cleanly through successive halves",
           "role": "claim",
           "leadInMs": 100,
@@ -266,7 +323,9 @@
           "cue": "how many",
           "cueOccurrence": 1,
           "visual": "Reset the row cleanly to sixteen with four faint unlit step dots beneath the active bracket.",
-          "anchors": ["window"],
+          "anchors": [
+            "window"
+          ],
           "stateChange": "four blank step dots appear beneath the row",
           "role": "check",
           "leadInMs": 100,
@@ -275,19 +334,25 @@
         },
         {
           "id": "S02-L04",
-          "text": "Just four. Four flips beat sixteen—and that's why sorted search scales effortlessly.",
-          "ttsText": "[warmly] Just four. [grounded] Four flips beat sixteen—and that's why sorted search scales effortlessly.",
+          "text": "Four halvings leave one card—one more check confirms it. Five comparisons beat sixteen.",
+          "ttsText": "[warmly] Just four. [grounded] Four halvings leave one card—one more check confirms it. Five comparisons beat sixteen.",
           "kind": "claim",
-          "evidence": ["claim:C03"],
+          "evidence": [
+            "claim:C03"
+          ],
           "delivery": "punchy 2-word landing, warm close",
           "visualBeat": "reveal",
-          "onScreen": "4 halvings",
-          "onScreenEvidence": ["claim:C03"],
+          "onScreen": "4 halvings + 1 check",
+          "onScreenEvidence": [
+            "claim:C03"
+          ],
           "cue": "four",
           "cueOccurrence": 1,
-          "visual": "Snap each halving dot amber in sync with the shrinking bracket until one glowing card remains.",
-          "anchors": ["window"],
-          "stateChange": "four dots ignite and isolate the single target card",
+          "visual": "Snap four halving dots amber as the bracket narrows to one card, then pulse a final comparison check on that card.",
+          "anchors": [
+            "window"
+          ],
+          "stateChange": "four dots ignite, one candidate remains, and a fifth comparison confirms it",
           "role": "recap",
           "leadInMs": 100,
           "holdAfterMs": 800,

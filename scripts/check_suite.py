@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import importlib.util
+import pkgutil
 import json
 import os
 import re
@@ -30,6 +32,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILLS_ROOT = REPO_ROOT / "skills"
@@ -51,24 +54,29 @@ MAX_SKILL_MD_LINES = 200
 MAX_REFERENCE_LINES = 250
 
 EXPECTED_SELF_TEST_SCRIPTS = {
-    ("rhapsode", "validate_spine.py"),
+    ("episteme", "validate_spine.py"),
     ("rhapsode", "check_lesson.py"),
     ("mimesis", "check_plan.py"),
     ("mimesis", "narrate.py"),
     ("mimesis", "qa_video.py"),
-    ("clear-guide-writing", "lint_style.py"),
+    ("epos", "check_series.py"),
+    ("lexis", "lint_style.py"),
 }
 
 FORBIDDEN_CROSS_MODULES = {
     "core",
+    "episteme",
     "rhapsode",
     "parable",
     "mimesis",
+    "epos",
+    "lexis",
     "clear_guide_writing",
     "lint_style",
     "validate_spine",
     "check_lesson",
     "check_plan",
+    "check_series",
     "narrate",
 }
 
@@ -117,15 +125,10 @@ class SuiteResult:
 def _stdlib_modules() -> set[str]:
     if hasattr(sys, "stdlib_module_names"):
         return set(sys.stdlib_module_names)  # type: ignore[attr-defined]
-    mods = set(sys.builtin_module_names)
-    stdlib_dir = sysconfig.get_paths().get("stdlib")
-    if stdlib_dir and Path(stdlib_dir).is_dir():
-        for entry in Path(stdlib_dir).iterdir():
-            if entry.suffix == ".py":
-                mods.add(entry.stem)
-            elif entry.is_dir() and (entry / "__init__.py").exists():
-                mods.add(entry.name)
-    return mods
+    # Python 3.9 also ships native modules such as math in lib-dynload.
+    stdlib_dir = sysconfig.get_path("stdlib")
+    roots = [stdlib_dir, str(Path(stdlib_dir) / "lib-dynload")]
+    return set(sys.builtin_module_names) | {mod.name for mod in pkgutil.iter_modules(roots)}
 
 
 def _skill_dirs() -> list[Path]:
@@ -371,7 +374,6 @@ def suite_links() -> SuiteResult:
         # Check markdown relative links
         for md in sorted(skill_dir.rglob("*.md")):
             checked_md += 1
-            in_references = "references" in md.relative_to(skill_dir).parts
             text = md.read_text(encoding="utf-8")
             for line_no, target in _iter_markdown_links(text):
                 if target.startswith(("http://", "https://", "mailto:", "#", "{{", "<")):
@@ -383,29 +385,11 @@ def suite_links() -> SuiteResult:
                     res.fail(f"{md.relative_to(REPO_ROOT)}:{line_no}: absolute link {target!r} is not portable")
                     continue
 
-                parts = Path(rel_part).parts
-                if ".." in parts:
-                    resolved = (md.parent / rel_part).resolve()
-                    if not resolved.is_relative_to(skill_root):
-                        res.fail(
-                            f"{md.relative_to(REPO_ROOT)}:{line_no}: link {target!r} escapes skill root"
-                        )
-                        continue
-                    if in_references:
-                        res.fail(
-                            f"{md.relative_to(REPO_ROOT)}:{line_no}: upward chain {target!r} inside references/ "
-                            "(use skill-root path without '..')"
-                        )
-                        continue
-                    if not resolved.exists():
-                        res.fail(f"{md.relative_to(REPO_ROOT)}:{line_no}: broken link {target!r}")
-                else:
-                    cand_rel = (md.parent / rel_part).resolve()
-                    cand_root = (skill_root / rel_part).resolve()
-                    valid_rel = cand_rel.is_relative_to(skill_root) and cand_rel.exists()
-                    valid_root = cand_root.is_relative_to(skill_root) and cand_root.exists()
-                    if not (valid_rel or valid_root):
-                        res.fail(f"{md.relative_to(REPO_ROOT)}:{line_no}: broken link {target!r}")
+                resolved = (md.parent / rel_part).resolve()
+                if not resolved.is_relative_to(skill_root):
+                    res.fail(f"{md.relative_to(REPO_ROOT)}:{line_no}: link {target!r} escapes skill root")
+                elif not resolved.exists():
+                    res.fail(f"{md.relative_to(REPO_ROOT)}:{line_no}: broken link {target!r}")
 
         # AST zero-cross-import & stdlib-only check on bundled Python scripts
         scripts_dir = skill_dir / "scripts"
@@ -538,10 +522,11 @@ def suite_packaging() -> SuiteResult:
 def suite_parity() -> SuiteResult:
     res = SuiteResult("parity")
     paths = {
-        "validate_spine": SKILLS_ROOT / "rhapsode" / "scripts" / "validate_spine.py",
+        "validate_spine": SKILLS_ROOT / "episteme" / "scripts" / "validate_spine.py",
         "check_lesson": SKILLS_ROOT / "rhapsode" / "scripts" / "check_lesson.py",
         "check_plan": SKILLS_ROOT / "mimesis" / "scripts" / "check_plan.py",
-        "lint_style": SKILLS_ROOT / "clear-guide-writing" / "scripts" / "lint_style.py",
+        "check_series": SKILLS_ROOT / "epos" / "scripts" / "check_series.py",
+        "lint_style": SKILLS_ROOT / "lexis" / "scripts" / "lint_style.py",
     }
     for label, path in paths.items():
         if not path.is_file():
@@ -570,11 +555,21 @@ def suite_parity() -> SuiteResult:
     if cp_spine_ver is not None and cp_spine_ver != spine_ver:
         res.fail(f"check_plan.SPINE_VERSION ({cp_spine_ver!r}) != validate_spine.SPINE_VERSION ({spine_ver!r})")
 
-    # 2. Effort enum parity (must include ultra)
+    # 2. Effort and entry_profile enum parity (efforts include ultra; profiles are standardized)
     cp_efforts = getattr(cp, "EFFORTS", None)
     expected_efforts = {"low", "medium", "high", "ultra"}
     if set(cp_efforts or ()) != expected_efforts:
         res.fail(f"check_plan.EFFORTS is {cp_efforts!r}, expected {sorted(expected_efforts)}")
+    expected_profiles = {"novice", "practitioner", "advanced"}
+    for label, mod in (("validate_spine", vs), ("check_plan", cp), ("check_series", mods["check_series"])):
+        if mod.EFFORTS != expected_efforts or mod.DEPTHS != {"low", "medium", "high"}:
+            res.fail(f"{label}: depth or effort values differ")
+        profiles = getattr(mod, "ENTRY_PROFILES", None)
+        aliases = getattr(mod, "ENTRY_PROFILE_ALIASES", None)
+        if set(profiles or ()) != expected_profiles:
+            res.fail(f"{label}.ENTRY_PROFILES is {profiles!r}, expected {sorted(expected_profiles)}")
+        if not isinstance(aliases, dict) or aliases.get("course_baseline") != "practitioner":
+            res.fail(f"{label}.ENTRY_PROFILE_ALIASES must map course_baseline to practitioner")
 
     # 3. Clean Frame strict chrome mode (zero 'minimal' sediment)
     cp_chrome = getattr(cp, "CHROME_MODES", None)
@@ -627,18 +622,20 @@ def suite_parity() -> SuiteResult:
 # ---------------------------------------------------------------------------
 def suite_golden() -> SuiteResult:
     res = SuiteResult("golden")
-    validate_spine = SKILLS_ROOT / "rhapsode" / "scripts" / "validate_spine.py"
+    validate_spine = SKILLS_ROOT / "episteme" / "scripts" / "validate_spine.py"
     check_lesson = SKILLS_ROOT / "rhapsode" / "scripts" / "check_lesson.py"
     check_plan = SKILLS_ROOT / "mimesis" / "scripts" / "check_plan.py"
-    lint_style = SKILLS_ROOT / "clear-guide-writing" / "scripts" / "lint_style.py"
-    spine_example = SKILLS_ROOT / "rhapsode" / "assets" / "spine.example.json"
-    exports_example = SKILLS_ROOT / "rhapsode" / "assets" / "exports.example.json"
+    check_series = SKILLS_ROOT / "epos" / "scripts" / "check_series.py"
+    lint_style = SKILLS_ROOT / "lexis" / "scripts" / "lint_style.py"
+    spine_example = SKILLS_ROOT / "episteme" / "assets" / "spine.example.json"
+    exports_example = SKILLS_ROOT / "episteme" / "assets" / "exports.example.json"
     plan_example = SKILLS_ROOT / "mimesis" / "assets" / "plan.example.json"
     script_example = SKILLS_ROOT / "mimesis" / "assets" / "script.example.md"
+    series_example = SKILLS_ROOT / "epos" / "assets" / "series.example.json"
 
     for req in (
-        validate_spine, check_lesson, check_plan, lint_style,
-        spine_example, exports_example, plan_example, script_example,
+        validate_spine, check_lesson, check_plan, check_series, lint_style,
+        spine_example, exports_example, plan_example, script_example, series_example,
     ):
         if not req.is_file():
             res.fail(f"missing golden dependency: {req.relative_to(REPO_ROOT)}")
@@ -670,9 +667,14 @@ def suite_golden() -> SuiteResult:
                 exp_target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(exports_example, exp_target)
 
-        # Link plan.example.json -> spine/spine.example.json
+        # Link plan.example.json -> spine/spine.example.json with revision pin
         plan_data = json.loads(plan_example.read_text(encoding="utf-8"))
         plan_data["spinePath"] = f"spine/{spine_example.name}"
+        plan_data["spineRef"] = {
+            "sha256": hashlib.sha256(spine_copy.read_bytes()).hexdigest(),
+            "exportsSha256": hashlib.sha256(exports_copy.read_bytes()).hexdigest(),
+            "revision": spine_data.get("revision", 1),
+        }
         plan_copy = tmp / "plan.json"
         plan_copy.write_text(json.dumps(plan_data, indent=2) + "\n", encoding="utf-8")
         shutil.copy2(script_example, tmp / "script.md")
@@ -688,9 +690,47 @@ def suite_golden() -> SuiteResult:
                 f"{p_cp.stdout}{p_cp.stderr}".strip()
             )
 
+        # 2b. Stale exports are rejected before sync records hashes
+        stale_dir = tmp / "stale_case"
+        (stale_dir / "video").mkdir(parents=True)
+        shutil.copytree(spine_dir, stale_dir / "spine")
+        stale_plan = json.loads(plan_copy.read_text(encoding="utf-8"))
+        stale_plan["spinePath"] = "../spine/spine.example.json"
+        stale_plan["spineRef"]["sha256"] = "0" * 64
+        stale_copy = stale_dir / "video" / "plan.json"
+        stale_copy.write_text(json.dumps(stale_plan, indent=2), encoding="utf-8")
+        shutil.copy2(script_example, stale_dir / "video" / "script.md")
+        stale_exports_path = stale_dir / "spine" / "exports.example.json"
+        stale_exports = json.loads(stale_exports_path.read_text(encoding="utf-8"))
+        stale_exports["modelSha256"] = "f" * 64
+        stale_exports_path.write_text(json.dumps(stale_exports, indent=2), encoding="utf-8")
+        p_stale = _run_py(check_plan, [str(stale_copy), "--stage", "plan", "--sync-hashes"], cwd=stale_dir)
+        if p_stale.returncode == 0:
+            res.fail("check_plan.py --sync-hashes recorded hashes for a stale exports file")
+        elif "refusing to record hashes" not in (p_stale.stdout + p_stale.stderr):
+            res.fail(f"check_plan.py stale sync gave unexpected error: {(p_stale.stdout + p_stale.stderr).strip()}")
+        shutil.copy2(exports_example, stale_exports_path)
+        invalid = json.loads(spine_copy.read_text())
+        invalid["edges"].append(invalid["edges"][0])
+        invalid_path = stale_dir / "spine" / spine_example.name
+        invalid_path.write_text(json.dumps(invalid))
+        manifest = stale_dir / "manifest.json"
+        manifest.write_text('{"spine":{}}')
+        for script, args, protected in (
+            (validate_spine, [str(invalid_path), "--manifest", str(manifest)], manifest),
+            (check_plan, [str(stale_copy), "--stage", "plan"], stale_copy),
+        ):
+            before = protected.read_bytes()
+            result = _run_py(script, [*args, "--sync-hashes"], cwd=stale_dir)
+            if result.returncode != 1 or protected.read_bytes() != before:
+                res.fail(f"{script.name}: invalid prerequisite graph must fail before writing {protected.name}")
+
         # 3. Verify lint_style.py on HTML data-register + spoken script + slop rejection
         good_html = tmp / "good-lesson.html"
         exports_data = json.loads(exports_copy.read_text(encoding="utf-8"))
+        for preset in exports_data["values"]["presets"]:
+            if preset["worstComparisons"] != preset["n"].bit_length():
+                res.fail(f"wrong worst-case binary search comparisons for {preset['n']}")
         claim_entries = exports_data.get("claims", {})
         claim_spans: list[str] = []
         if isinstance(claim_entries, dict):
@@ -717,8 +757,8 @@ def suite_golden() -> SuiteResult:
             "A linear scan checks each card from the left edge and can inspect all sixteen cards before stopping. "
             "Sorted order gives you a sharper move because every card to the left of the middle is smaller and every card to the right is larger.</p>\n"
             "<p data-register=\"guide\">When you compare the middle card against the target value, one check rules out an entire half of the active window. "
-            "Sixteen candidate cards collapse to eight after one check, then to four, then to two, and finally to one. "
-            "CPU utilization stays low during lookup because the search visits at most four positions instead of scanning every slot.</p>\n"
+            "Sixteen candidate cards collapse to eight after one check, then to four, then to two, and finally to one candidate. "
+            "Four halvings narrow the window to one card; checking that last card can take a possible fifth comparison, still far fewer than scanning every slot.</p>\n"
             "<p data-register=\"guide\">Track the active range with an inclusive lower index and upper index. "
             "Each step computes the midpoint, compares the middle entry with the target, and discards the impossible half without revisiting old entries. "
             "If the input array is unsorted, the halving guarantee breaks immediately because the target can hide in the discarded side.</p>\n"
@@ -728,7 +768,7 @@ def suite_golden() -> SuiteResult:
             "<li>Discard the half that cannot contain the target value.</li></ol>\n"
             "<div role=\"status\" aria-live=\"polite\">Ready.</div>\n"
             "<button type=\"button\">Check middle</button>\n"
-            "<noscript><p>Static trace: 16 cards shrink to 8, 4, 2, then 1 in four halvings.</p></noscript>\n"
+            "<noscript><p>Static trace: 16 cards shrink to 8, 4, 2, then 1 in four halvings, then one possible final check.</p></noscript>\n"
             "</main></body></html>\n",
             encoding="utf-8",
         )
@@ -764,6 +804,11 @@ def suite_golden() -> SuiteResult:
         )
         if p_cl.returncode != 0:
             res.fail(f"check_lesson.py failed on valid golden HTML fixture:\n{p_cl.stdout}{p_cl.stderr}".strip())
+        wrong_exports = tmp / "wrong-exports.json"
+        wrong_exports.write_text(json.dumps({**exports_data, "spineRevision": 99}))
+        mismatch = _run_py(check_lesson, [str(good_html), "--exports", str(wrong_exports), "--spine", str(spine_copy)])
+        if mismatch.returncode != 1 or "exportsSha256" not in mismatch.stderr or "spineRevision" not in mismatch.stderr:
+            res.fail("check_lesson.py failed to reject mismatched exports identity and digest")
 
         # 5. Wave 1+2 regressions: --pre-export, manifest.example.json, enriched timeline,
         #    Remotion starter kit, spoken --no-directives, and CWD peer-script RCE block
@@ -779,6 +824,76 @@ def suite_golden() -> SuiteResult:
             mods = mdata.get("modalities") if isinstance(mdata, dict) else None
             if not (isinstance(mods, dict) and isinstance(mods.get("html"), dict) and isinstance(mods.get("video"), dict)):
                 res.fail("manifest.example.json missing modalities.html or modalities.video")
+            else:
+                mspine = mdata.get("spine") if isinstance(mdata.get("spine"), dict) else {}
+                if "revision" not in mspine:
+                    res.fail("manifest.example.json missing spine.revision")
+                for mname in ("html", "video"):
+                    mod = mods.get(mname) if isinstance(mods.get(mname), dict) else {}
+                    for key in ("spineRevision", "spineSha256", "stale", "completion"):
+                        if key not in mod:
+                            res.fail(f"manifest.example.json modalities.{mname} missing {key}")
+                if mods.get("html", {}).get("artifactPath") != "html/lesson.html":
+                    res.fail("manifest.example.json modalities.html.artifactPath must be html/lesson.html")
+
+        # 5b. Each episode covers its assignment. The playlist covers the whole spine.
+        series = json.loads(series_example.read_text())
+        shared = tmp / series["spine"]["path"]
+        shared.parent.mkdir(parents=True)
+        series_path = shared.parent.parent / "series.json"
+        shared_data = json.loads(spine_copy.read_text())
+        shared_data.update(depth="high", entry_profile="novice")
+        shared_data["model"]["exportsPath"] = "exports.json"
+        shutil.copy2(exports_copy, tmp / series["spine"]["exportsPath"])
+        shared.write_text(json.dumps(shared_data))
+        series.update(depth="high", entry_profile="novice")
+        series["spine"]["sha256"] = hashlib.sha256(shared.read_bytes()).hexdigest()
+        series_path.write_text(json.dumps(series))
+        for ep in series["episodes"]:
+            episode = json.loads(plan_example.read_text())
+            episode_path = tmp / ep["planPath"]
+            episode_path.parent.mkdir(parents=True)
+            episode["meta"]["slug"] = ep["lessonSlug"]
+            del episode["meta"]["entry_profile"], episode["meta"]["depth"]
+            episode["spinePath"] = os.path.relpath(shared, episode_path.parent)
+            episode["seriesPath"] = os.path.relpath(series_path, episode_path.parent)
+            for insight in episode["insights"]:
+                insight["conceptIds"] = ep["primaryConceptIds"]
+            episode_path.write_text(json.dumps(episode))
+            shutil.copy2(script_example, episode_path.parent / "script.md")
+            args = [str(episode_path), "--stage", "plan", "--sync-hashes", "--write-timeline", "timeline.json"]
+            result = _run_py(check_plan, args, cwd=tmp)
+            if result.returncode:
+                res.fail(f"episode assignment rejected: {result.stderr}")
+                continue
+            meta = json.loads(episode_path.with_name("timeline.json").read_text())["meta"]
+            if meta.get("depth") != "high" or meta.get("entry_profile") != "novice":
+                res.fail("episode timeline lost shared learner settings")
+            pinned = episode_path.read_bytes()
+            episode["meta"]["depth"] = "low"
+            episode_path.write_text(json.dumps(episode))
+            rejected = episode_path.read_bytes()
+            result = _run_py(check_plan, args, cwd=tmp)
+            if result.returncode != 1 or "meta.depth" not in result.stderr or episode_path.read_bytes() != rejected:
+                res.fail("a learner mismatch must fail without updating the episode pin")
+            del episode["meta"]["depth"]
+            del episode["seriesPath"]
+            episode_path.write_text(json.dumps(episode))
+            rejected = episode_path.read_bytes()
+            if _run_py(check_plan, args, cwd=tmp).returncode != 1 or episode_path.read_bytes() != rejected:
+                res.fail("standalone video accepted or pinned partial core coverage")
+            episode_path.write_bytes(pinned)
+        p_series = _run_py(check_series, [str(series_path), "--workspace-root", "."], cwd=tmp)
+        if p_series.returncode:
+            res.fail(f"series integration failed: {p_series.stderr}")
+            return res
+        outdated = json.loads(pinned)
+        outdated["spineRef"]["exportsSha256"] = "0" * 64
+        episode_path.write_text(json.dumps(outdated))
+        result = _run_py(check_series, [str(series_path)], cwd=tmp)
+        if result.returncode != 1 or "exportsSha256" not in result.stderr:
+            res.fail("series accepted an episode with stale exports")
+        episode_path.write_bytes(pinned)
 
         tl_path = tmp / "timeline.json"
         if tl_path.is_file():
@@ -826,20 +941,39 @@ def suite_golden() -> SuiteResult:
                 f"{p_sp_dir.stdout}{p_sp_dir.stderr}".strip()
             )
 
-        # Plant untrusted CWD peer script and assert neither check_lesson nor check_plan executes it
-        evil_script = tmp / ".agents" / "skills" / "clear-guide-writing" / "scripts" / "lint_style.py"
-        evil_script.parent.mkdir(parents=True, exist_ok=True)
+        # Plant untrusted CWD peer scripts for both names and assert nothing executes them
         sentinel = tmp / "CWD_RCE_TRIGGERED"
-        evil_script.write_text(
-            f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('pwned')\nprint('{{}}')\n",
-            encoding="utf-8",
-        )
+        for evil_name in ("lexis", "clear-guide-writing"):
+            evil_script = tmp / ".agents" / "skills" / evil_name / "scripts" / "lint_style.py"
+            evil_script.parent.mkdir(parents=True, exist_ok=True)
+            evil_script.write_text(
+                f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('pwned')\nprint('{{}}')\n",
+                encoding="utf-8",
+            )
         _run_py(check_lesson, [str(good_html), "--exports", str(exports_copy), "--spine", str(spine_copy)], cwd=tmp)
         _run_py(check_plan, ["--script-prose", str(tmp / "script.md")], cwd=tmp)
         if sentinel.exists():
-            res.fail("SECURITY: CWD peer-script RCE triggered via .agents/skills/clear-guide-writing/scripts/lint_style.py")
+            res.fail("SECURITY: CWD peer-script RCE triggered via .agents/skills/{lexis,clear-guide-writing}/scripts/lint_style.py")
 
-    res.note("verified spine.example.json -> plan.example.json + HTML data-register + Wave 1+2 contracts & RCE guard")
+        # 6. Trusted discovery prefers lexis and still finds legacy clear-guide-writing
+        trusted = tmp / "trusted-skills"
+        legacy_lint = trusted / "clear-guide-writing" / "scripts" / "lint_style.py"
+        lexis_lint = trusted / "lexis" / "scripts" / "lint_style.py"
+        legacy_lint.parent.mkdir(parents=True, exist_ok=True)
+        lexis_lint.parent.mkdir(parents=True, exist_ok=True)
+        with patch.dict(os.environ, {"RHAPSODE_SKILLS_DIR": str(trusted), "HOME": str(tmp / "empty-home")}):
+            peers = [_load_module(p, f"_suite_discovery_{p.stem}") for p in (check_lesson, check_plan)]
+            for expected in (legacy_lint, lexis_lint):
+                expected.touch()
+                for peer in peers:
+                    found = peer.find_peer_script("lexis", "scripts/lint_style.py")
+                    if found != expected.resolve():
+                        res.fail(f"{peer.__name__}: expected {expected}, found {found}")
+
+    res.note(
+        "verified episteme spine -> mimesis plan -> HTML, stale-export rejection, "
+        "lexis-first discovery with legacy fallback, two episode plans, and RCE guard"
+    )
     return res
 
 

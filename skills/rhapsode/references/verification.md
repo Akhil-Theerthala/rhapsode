@@ -1,73 +1,91 @@
-# Verify the lesson (Three-Gate Verification)
+# Verify the lesson
 
-Treat `.lesson/<slug>/spine/spine.json` ([spine.example.json](assets/spine.example.json)), `exports.json` ([exports.example.json](assets/exports.example.json)), `manifest.json` ([manifest.example.json](assets/manifest.example.json)), and `lesson-plan.md` as executable acceptance criteria. Run all three gates in order and record commands and results in `.lesson/<slug>/html/v<N>/verification.md`. Any failed gate blocks delivery.
+Treat `.lesson/<slug>/spine/spine.json`, `.lesson/<slug>/spine/exports.json`, `.lesson/<slug>/manifest.json`, and `lesson-plan.md` as executable acceptance criteria. Run all three gates in order and record commands and results in `.lesson/<slug>/html/v<N>/verification.md`. Any failed gate blocks delivery.
 
-## Gate 1. Adaptive model oracle, exports, and verified spine
+The reference model, export generation, hash freshness, and spine validity belong to **Episteme**. Rhapsode reuses a verified spine and checks that the draft or live HTML matches it.
 
-Run the Stage 3 reference model from its initial state, simulate forward, and keep distinct execution phases separate. Declare `"model_types"` in `exports.json` (`continuous`, `piecewise`, `stochastic`, `discrete_table`, `state_machine`, `graph_structural`, or a combination) and execute every applicable regime:
+## Gate 1. Spine binding, exports, and runtime parity
 
-| Regime | Applies to | Required assertion |
-|---|---|---|
-| **`R1_NOMINAL`** | All `model_types` | Every worked case, UI preset, and exercise initial state (derived from a legal origin or asserted state invariant). |
-| **`R2_BOUNDARY_EXTREMES`** | `continuous`, `piecewise`, `stochastic`, `state_machine`, `graph_structural` (opt `discrete_table`) | Closed endpoints, open-endpoint approaches, terminal/cyclic states, and disconnected/empty graphs (2-value BVA). |
-| **`R3_THRESHOLD_BRACKET`** | `piecewise`, `state_machine` (opt `stochastic` if thresholded) | For every threshold or transition guard `t`, test `t - eps`, `t`, and `t + eps` (3-value BVA) verifying the declared tie rule at `t`. |
-| **`R4_DEGENERATE`** | All `model_types` (where legal) | Zero, empty, singleton, and tied inputs yield finite output (`math.isfinite`) or a documented sentinel. |
-| **`R5_INVALID_REJECTION`** | All executable models | Out-of-domain inputs, illegal transitions, and type-space mismatches (e.g., logits passed as probabilities) raise `ValueError`/`TypeError`. |
-| **`R6_METAMORPHIC_INVARIANT`** | `continuous`, `piecewise`, `stochastic`, `state_machine`, `graph_structural` (opt `discrete_table`) | At least two domain-true metamorphic or state/graph invariants (conservation, monotonicity, shift/scale/permutation invariance, safety invariant preservation, or reachability). |
-| **`P1_CROSS_RUNTIME_PARITY`** | Any lesson with a JS widget | Inlined `<script id="rhapsode-model">` exposing `window.RhapsodeModel` matches `exports.json["test_vectors"]` via exact match (ints/bools/strings) and PEP 485 `isclose` (`rel_tol=1e-9, abs_tol=1e-12` defaults). |
+Confirm the spine is current before testing the HTML:
 
-### Contracts for `exports.json`, `RhapsodeModel`, `data-widget`, and `manifest.json`
+- `.lesson/<slug>/spine/review.json` has no open blocking checks for `spine.revision`.
+- `manifest.json` `spine.sha256` and `spine.revision` match `spine.json`. If the live HTML is stale, verify the replacement draft before clearing the flag.
+- For models with exports, check `spineRevision` and the model digest in `exports.json`. For `model.mode: "none"`, omit `--exports` and its path in Gate 2. Computed claims and interactive widgets require exports.
+- Claim, source, concept, and symbol IDs used by the lesson exist in `spine.json`.
 
-- **`exports.json` schema:** Must include `version: 1`, `spineSlug` matching `spine.slug`, `modelSha256` (64-hex SHA-256 of `model.scriptPath` when `model.mode == "executable"`, or `null` for `truth_table`), `model_types`, `prng_seed` (integer when `"stochastic"` in `model_types`), `values`, `claims` (dict keyed by `exportKey`, each entry requiring `passed: true`, `counterexamplePassed: true`, non-empty `clause`, and `rendered` literal checked with digit-boundary matching), and `test_vectors` (`[{"fn", "inputs", "expected", "tol"}]`) whenever any JS widget is present.
-- **`RhapsodeModel` JS contract:** Place pure deterministic model functions inside `<script id="rhapsode-model">` and attach them to `window.RhapsodeModel` (e.g. `window.RhapsodeModel = { halvingSteps({ n }) { ... } };`). Each `test_vectors[i]` calls `window.RhapsodeModel[fn](inputs)` and compares against `expected` within `tol` (exact match when `tol === 0` or non-numeric). Never call `Math.random()` inside `RhapsodeModel`.
-- **`data-widget` HTML contract:** Wrap every interactive widget in a container with `data-widget="<id>"` containing: (1) interactive controls (`input`/`select`/`textarea`/`button`) paired with real state/output (`<output>`, `role="status"`/`aria-live`, `data-output`/`data-state`, or widget script hook—never a bare dummy `<button>Run</button>`), and (2) a non-empty static fallback (`<noscript>`, `[data-fallback]`, non-empty SVG graphic with shapes, or static fallback prose outside button labels).
-- **`manifest.json` contract:** Keep `.lesson/<slug>/manifest.json` aligned with [manifest.example.json](assets/manifest.example.json): `schemaVersion: "1.0"`, `slug`, `updatedAt`, `spine.{path,exportsPath,sha256}`, and `modalities.{html,video}` (`activeVersion`, `artifactPath`/`planPath`, `deliveredPath`, `captionsPath`, `parableDir`).
-- **Stochastic determinism (`prng_seed`):** Isolate RNG state via `random.Random(seed)` (never global `random.seed()`), and use a precomputed draw buffer in `exports.json` or a verified 32-bit PRNG in JS. Verify distributional claims across a small validation seed set (e.g., 5 seeds) or an analytic bound.
-- **Unrounded claims & counterexamples:** Evaluate every computed claim predicate on unrounded operands, verify its declared domain, tolerance, and tie rule, and test at least one discriminating counterexample that flips the verdict (`counterexamplePassed: true`) in both `executable` and `truth_table` modes.
-- **Source & spine audit:** Have a fresh reviewer with source access audit model rules against the supplied material (or cite each rule to its source yourself and record the gap). Use `--pre-export` during Stage 2, `--sync-hashes` after Stage 3/4 model updates, and `--html` at Gate 1:
+Run Episteme validation with the HTML to check claim bindings:
 
 ```bash
-python3 <rhapsode-dir>/scripts/validate_spine.py .lesson/<slug>/spine/spine.json --sync-hashes --html <draft.html>
+python3 <episteme-dir>/scripts/validate_spine.py .lesson/<slug>/spine/spine.json --html .lesson/<slug>/html/v<N>/draft.html
 ```
+
+`validate_spine.py` blocks on unknown, hidden, or commented `data-claim` bindings and missing computed claim bindings. Every `data-claim` must match `spine.json` claim IDs.
+
+When a JavaScript widget exists, verify `window.RhapsodeModel` matches `exports.json["test_vectors"]` through exact match for integers, booleans, and strings, and PEP 485 `isclose` (`rel_tol=1e-9, abs_tol=1e-12`) for numbers. Never call `Math.random()` inside `RhapsodeModel`. If a test vector fails, fix the widget or request an Episteme export update; never edit the spine directly.
+
+### HTML contracts
+
+- **`data-widget` contract:** Wrap every interactive widget in a container with `data-widget="<id>"` containing interactive controls paired with real state or output (`<output>`, `role="status"` or `aria-live`, `data-output`, or a widget hook, never a bare dummy button) and a non-empty static fallback (`<noscript>`, `[data-fallback]`, non-empty SVG shapes, or static prose).
+- **Register contract:** Every prose block carries `data-register="spec|step|guide"`. Interactive chrome may use `data-lint="ignore"`.
+- **Manifest contract:** Keep `.lesson/<slug>/manifest.json` aligned with [manifest.example.json](../assets/manifest.example.json). Record the spine hash and revision behind the HTML deliverable. After Episteme changes the spine, `sync_hashes` marks the modality stale until Rhapsode rebuilds and re-verifies it.
+
+If the HTML uses a new worked number or claim not present in `exports.json`, stop and ask Episteme to export it.
 
 ## Gate 2. Static HTML checks, prose registers, and semantic audit
 
-Run the deterministic HTML checker and integrated prose register linter in a single pass:
+Run the deterministic HTML checker and integrated prose register linter in one pass:
 
 ```bash
-python3 <rhapsode-dir>/scripts/check_lesson.py <draft.html> \
+python3 <rhapsode-dir>/scripts/check_lesson.py .lesson/<slug>/html/v<N>/draft.html \
   --exports .lesson/<slug>/spine/exports.json \
   --spine .lesson/<slug>/spine/spine.json \
   --pedantic
 ```
 
-`check_lesson.py` automatically discovers `<clear-guide-writing-dir>/scripts/lint_style.py` from trusted skill roots (sibling skill directory, `RHAPSODE_SKILLS_DIR`, or user home skill dirs—never CWD) and runs it directly on `<draft.html>` (pass `--lint-style <clear-guide-writing-dir>/scripts/lint_style.py` to specify a custom path, or `--extract-prose <prose.md>` only when you want a Markdown dump of tagged registers). If `clear-guide-writing` is not installed, record `prose_lint: skipped` and audit manually.
+`check_lesson.py` automatically discovers `lexis/scripts/lint_style.py` from trusted skill roots: sibling skill directory, `RHAPSODE_SKILLS_DIR`, `LEXIS_LINT`, or user home skill directories. It falls back to the legacy `clear-guide-writing` directory during migration. It never searches the current working directory. Pass `--lint-style` for an explicit path, or `--extract-prose <prose.md>` only when you want a Markdown dump of tagged registers. If neither skill is installed, record `prose_lint: skipped` and audit manually.
 
-`check_lesson.py` blocks on unknown/missing/empty/hidden/stale `data-claim` bindings (resolving `claim.id -> exportKey` with boundary-aware `rendered` checks across inline spans, KaTeX/MathML, and SVG `<text>`), invalid `exports.json` types, missing `prng_seed`, external runtime URLs (HTML/CSS/JS/iframe `srcdoc`, while permitting `<a href>` citations and SVG `xmlns`), insufficient static fallback (`< 150` visible words or widgets lacking static fallback or real state/output), missing pre-rendered `role="status"`/`aria-live`, and CSS motion lacking a non-empty `@media (prefers-reduced-motion: reduce)` rule.
-
-**Non-HTML deliverables (PDF, DOCX, PPTX, XLSX):** `check_lesson.py` verifies standalone HTML only (rejecting binary files cleanly). For non-HTML formats, pass Gate 1 via `validate_spine.py` (without `--html`), lint the lesson's source prose with `python3 <clear-guide-writing-dir>/scripts/lint_style.py --pedantic <prose.md>`, and inspect visual/contrast/accessibility criteria in the exported document.
+`check_lesson.py` blocks on unknown, missing, empty, hidden, or stale `data-claim` bindings, invalid `exports.json` types, missing `prng_seed`, external runtime URLs, insufficient static fallback, missing pre-rendered `role="status"` or `aria-live`, and CSS motion without a non-empty reduced-motion rule.
 
 Follow deterministic checks with a complete top-to-bottom read:
 
-- Every non-deferred taught concept has a grounded passage (matching its `groundingPattern`), worked case, and boundary before any use or check, with a **single teaching home** and zero redundant restatement.
-- The overall frame precedes any case study; recaps add a synthesis, decision rule, or retrieval callback rather than repeating prose.
-- Every symbol and metric is defined before use with 1:1 naming consistency; every implication direction and execution phase matches the model.
-- Prediction/POE reveals sit outside the prompt's viewport; MCQs have 3–4 plausible distractors with causal feedback; `REFUTATION_POE` concepts include a Two-Tier check; diagrams show the exact states compared in prose.
+- Every non-deferred taught concept has a grounded passage matching its `groundingPattern`, a worked case, and a boundary before any use or check.
+- Keep a **single teaching home** with zero redundant restatement.
+- The overall frame precedes any case study. Recaps add a synthesis, decision rule, or retrieval callback rather than repeated prose.
+- Every symbol and metric is defined before use with 1:1 naming consistency.
+- Prediction and POE reveals sit outside the prompt's viewport.
+- MCQs have 3–4 plausible distractors with causal feedback. Every `REFUTATION_POE` concept has a Two-Tier check.
+- Diagrams show the exact states compared in prose.
+
+### Non-HTML deliverables
+
+`check_lesson.py` verifies standalone HTML only and rejects binary files cleanly. For PDF, DOCX, PPTX, or XLSX deliverables:
+
+1. Pass Gate 1 through Episteme validation without `--html`.
+2. Lint source prose with `python3 <lexis-dir>/scripts/lint_style.py --pedantic <prose.md>`.
+3. Inspect visual, contrast, and accessibility criteria in the exported document.
 
 ## Gate 3. WCAG 2.2 real-browser sweep
 
-Open `<draft.html>` in a real browser (Chromium/Playwright or DevTools) and pass all nine blocking checks (**B1–B9**):
+Open the draft or live HTML in a real browser (Chromium, Playwright, or DevTools) and pass all nine blocking checks:
 
-| ID | Check | Blocking Pass Criterion |
+| ID | Check | Blocking pass criterion |
 |---|---|---|
-| **B1** | **Offline zero-error load** | `0` console errors, `0` uncaught page errors, `0` failed network requests with offline emulation enabled. |
-| **B2** | **Widget parity & sync** | Every preset, mode, min, max, interior sample, and threshold bracket (`t - eps`, `t`, `t + eps`) updates every dependent readout, caption, plot, and `data-claim` clause with zero stale state; `window.RhapsodeModel` passes `test_vectors` in `page.evaluate()`. |
-| **B3** | **Contrast (WCAG 1.4.3 / 1.4.11)** | Normal text `>= 4.5:1`, large text `>= 3:1`, active UI controls/borders/pressed states and meaningful chart marks/arrows `>= 3:1`. |
-| **B4** | **320 px reflow & overlap (WCAG 1.4.10)** | At `320x568` and `1280x800`: `scrollWidth <= clientWidth` (zero page-level horizontal scroll), zero clipped text or overlapping SVG labels; wide tables/diagrams scroll only inside their own `overflow-x: auto` + `tabindex="0"` container. |
-| **B5** | **Keyboard & focus (WCAG 2.4.11 / 2.4.13)** | Every interactive control is keyboard-reachable and operable, never fully hidden behind sticky bars, and shows a visible focus ring (`>= 2 px` perimeter, `>= 3:1` state contrast); focus moves sensibly if a control disables or rerenders. |
-| **B6** | **Target size (WCAG 2.5.8)** | Standalone interactive controls (`button`, `input`, `summary`, tabs, slider thumbs) meet `>= 24x24 CSS px` (or valid WCAG spacing/inline exception). |
-| **B7** | **Reduced motion (WCAG 2.3.3)** | Under `prefers-reduced-motion: reduce`, non-essential CSS and JS animations stop cleanly while interactive state updates stay intact. |
-| **B8** | **Live status messages (WCAG 4.1.3)** | Control changes and check submissions update a pre-rendered `role="status"` / `aria-live="polite"` node with matching state text without stealing focus. |
-| **B9** | **No-JS & print resilience** | With JavaScript disabled, full prose, worked numbers, static widget fallbacks, and `<details>`/`<summary>` answers work cleanly; print preview with JS enabled renders legible, unclipped pages. |
+| **B1** | **Offline zero-error load** | Zero console errors, zero uncaught page errors, and zero failed network requests with offline emulation enabled |
+| **B2** | **Widget parity and sync** | Every preset, mode, minimum, maximum, interior sample, and threshold bracket (`t - eps`, `t`, `t + eps`) updates every dependent readout, caption, plot, and `data-claim` clause with zero stale state; `window.RhapsodeModel` passes `test_vectors` in `page.evaluate()` |
+| **B3** | **Contrast (WCAG 1.4.3 / 1.4.11)** | Normal text `>= 4.5:1`, large text `>= 3:1`, active controls and meaningful chart marks `>= 3:1` |
+| **B4** | **320 px reflow and overlap (WCAG 1.4.10)** | At `320x568` and `1280x800`, `scrollWidth <= clientWidth`, zero clipped text or overlapping SVG labels; wide tables scroll only inside their own `overflow-x: auto` + `tabindex="0"` container |
+| **B5** | **Keyboard and focus (WCAG 2.4.11 / 2.4.13)** | Every interactive control is keyboard-reachable and operable, never fully hidden behind sticky bars, and shows a visible focus ring (`>= 2 px` perimeter, `>= 3:1` state contrast) |
+| **B6** | **Target size (WCAG 2.5.8)** | Standalone interactive controls meet `>= 24x24 CSS px` or a valid spacing or inline exception |
+| **B7** | **Reduced motion (WCAG 2.3.3)** | Under `prefers-reduced-motion: reduce`, non-essential CSS and JS animations stop while state updates stay intact |
+| **B8** | **Live status messages (WCAG 4.1.3)** | Control changes and check submissions update a pre-rendered `role="status"` or `aria-live="polite"` node without stealing focus |
+| **B9** | **No-JS and print resilience** | With JavaScript disabled, full prose, worked numbers, static widget fallbacks, and `<details>` answers work cleanly; print preview renders legible, unclipped pages |
 
 **Advisory craft targets (non-blocking):** Aim for WCAG 1.4.6 AAA contrast (`>= 7:1`) on body prose and math labels, and capture a `375x812` phone screenshot alongside `320x568` and `1280x800`. Mark delivery **provisional** if any required browser check could not run.
+
+## Promotion and delivery
+
+1. Run Gates 1–3 on `.lesson/<slug>/html/v<N>/draft.html`.
+2. When all pass, copy the draft to `.lesson/<slug>/html/lesson.html`. This is the single live HTML path for Parable and delivery.
+3. Deliver to `lessons/<slug>.<ext>` or the user-named path.
+4. Update `manifest.json` `modalities.html`: `artifactPath: "html/lesson.html"`, real `deliveredPath`, `completion: "final"`, current `spineRevision` and `spineSha256`, `stale: false`.
+5. After any spine change, check `modalities.html.stale`. Re-run Gates 1–3 before clearing it.

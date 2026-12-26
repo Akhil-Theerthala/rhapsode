@@ -16,7 +16,7 @@ Every technical explanation mixes distinct jobs: specifying exact rules, guiding
 - **`guide`:** Put the reader first (ISO 24495-1). Lead with the main point, then give context. Target <=25 words per sentence and <=6 sentences per paragraph, breaking rules intentionally when narrative flow needs room. Warm second person (`you`), contractions, and cohesive `This <noun>` openings are welcome. Each paragraph adds a new fact, contrast, or step.
 - **`spoken`:** Write for the ear, not the page. Contractions, natural `This`/`That` starts, em dashes (`—`) for vocal micro-pauses, short 2–5 word punches, and call-and-response questions are welcome. Spell out every slash as spoken words (slashes break TTS engines), avoid semicolons, keep `[audio tags]` and `<break>` tags out of display captions, and drop stiff written transitions (`furthermore`, `moreover`, `in conclusion`). Target <=30 words per spoken sentence.
 
-## 2. Deterministic Linter Matrix (`<clear-guide-writing-dir>/scripts/lint_style.py`)
+## 2. Deterministic Linter Matrix (`<lexis-dir>/scripts/lint_style.py`)
 
 | Check | `spec` / `step` | `guide` | `spoken` |
 |---|---|---|---|
@@ -75,11 +75,14 @@ Subtracting $m = \max_j z_j$ from every entry keeps every exponent at or below z
 
 ### Register 2: `guide` (Before and After)
 
-**Before (AI slop, buried actors, roundabout, 72 words):**
-> When delving into neural classifiers, it is important to note that utilizing naive softmax creates a challenging numerical landscape. Why does this happen? Because of overflow. In order to foster stability, practitioners leverage a pivotal shift; they subtract the maximum logit before exponentiating, showcasing an invariant property and underscoring why raw logits/scores cannot be exponentiated safely without preprocessing.
+**Before (filler and buried actors):**
 
-**After (ISO 24495-1 + Williams/Pinker guide voice, 64 words):**
-> Naive softmax overflows 64-bit floats as soon as a single logit passes 709.78. Once `exp(z)` hits infinity, dividing infinity by infinity produces `NaN` and halts training. You can prevent that overflow without changing a single output probability. Subtract the largest logit from every entry before calling `exp`. Because the same constant factor cancels from numerator and denominator, every exponent stays safely at or below zero.
+```text
+> When delving into neural classifiers, it is important to note that utilizing naive softmax creates a challenging numerical landscape. Why does this happen? Because of overflow. In order to foster stability, practitioners leverage a pivotal shift; they subtract the maximum logit before exponentiating, showcasing an invariant property and underscoring why raw logits/scores cannot be exponentiated safely without preprocessing.
+```
+
+**After (plain language):**
+> In double precision, `exp(z)` overflows when a logit exceeds about 709.78. Dividing infinity by infinity then produces `NaN`. To prevent overflow with finite logits, subtract the largest logit from every entry before calling `exp`. Each shifted logit is at most zero. The probabilities stay mathematically equivalent because the same factor cancels from the numerator and denominator.
 
 ### Register 3: `spoken` (Mimesis Presenter Beat)
 

@@ -1,8 +1,9 @@
 # Lesson plan: {{Title}}
 
-**Canonical spine:** `.lesson/{{slug}}/spine/spine.json`  
-**Model exports:** `.lesson/{{slug}}/spine/exports.json`  
-**Manifest:** `.lesson/{{slug}}/manifest.json` (`modalities.html.activeVersion: "v0"`)
+- **Canonical spine:** `.lesson/{{slug}}/spine/spine.json` (revision `{{N}}`, verified by Episteme)
+- **Model exports:** `.lesson/{{slug}}/spine/exports.json`
+- **Live HTML path:** `.lesson/{{slug}}/html/lesson.html` (promote the verified `html/v<N>/draft.html` here)
+- **Manifest:** `.lesson/{{slug}}/manifest.json` (`modalities.html.activeVersion: "v<N>"`, `spineRevision: {{N}}`)
 
 Keep the concept ledger, prerequisite DAG, symbols, source SHA-256 digests, and atomic claim records inside `spine.json` alone—reference them by ID (`K01`, `SYM01`, `C01`, `SRC01`) below instead of duplicating tables.
 
@@ -30,13 +31,13 @@ Keep the concept ledger, prerequisite DAG, symbols, source SHA-256 digests, and 
 
 ## Build handoff (Web Adapter)
 
-- **Prose registers (`clear-guide-writing`):** {{Blocks tagged `data-register="guide"` vs `data-register="spec"` / `"step"`}}
+- **Prose registers (`lexis`):** {{Blocks tagged `data-register="guide"` vs `data-register="spec"` / `"step"`}}
 - **Visual identity (`frontend-design`):** {{Reading flow, constructive interaction states, WCAG 2.2 AA & reduced-motion constraints}}
 - **Diagrams & physical models (`diagram-design` / `anatomy`):** {{Target concept IDs, exact states to compare, model equations; record settled tokens in `spine.json::visualHandoff` if companion video is planned}}
 - **Format skill (if non-HTML):** {{`pdf`, `docx`, `pptx`, `xlsx`, `canvas-design`, or `web-artifacts-builder`}}
 
 ## Verification log (Three Gates)
 
-- **Gate 1 (Oracle & Spine):** {{`model_types`, applicable regimes (`R1–R6`, `P1`), `prng_seed` if stochastic, fresh source audit status, `validate_spine.py` exit code}}
-- **Gate 2 (Static HTML & Prose):** {{`check_lesson.py` exit code, `lint_style.py --pedantic` result, manual single-teaching-home & delete-test pass}}
+- **Gate 1 (Spine & Runtime Parity):** {{Episteme revision and review status, `validate_spine.py --html` exit code, `P1` test-vector parity, HTML `data-claim` binding check}}
+- **Gate 2 (Static HTML & Prose):** {{`check_lesson.py` exit code, Lexis `lint_style.py --pedantic` result, manual single-teaching-home and delete-test pass}}
 - **Gate 3 (WCAG 2.2 Browser Sweep B1–B9):** {{Screenshots (`320x568`, `375x812`, `1280x800`), offline/console result, widget parity, contrast, keyboard/focus, 24x24 px targets, reduced motion, live regions, no-JS & print}}

@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 from check_plan import (
     cue_ms_from_alignment,
@@ -110,7 +110,7 @@ class HttpResponse:
     body: bytes
 
 
-Transport = Callable[[str, str, dict[str, str], bytes | None, int], HttpResponse]
+Transport = Callable[[str, str, dict[str, str], Optional[bytes], int], HttpResponse]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -2941,8 +2941,30 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Synced {len(changed)} cue field(s).")
         return 0
 
+    plan_provider: str | None = None
+    if args.plan:
+        try:
+            planned = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"FAIL: cannot read plan: {exc}", file=sys.stderr)
+            return 1
+        if isinstance(planned, dict):
+            narration = planned.get("narration") if isinstance(planned.get("narration"), dict) else {}
+            plan_provider = narration.get("provider") if isinstance(narration.get("provider"), str) else None
+
+    # Provider-specific leak scan is not applicable when the project used no provider.
+    if args.scan_leaks and plan_provider == "off":
+        print("SKIP: key-leak scan not applicable (narration.provider is 'off'; no provider used).")
+        return 0
+
     if not args.env_file:
-        print("FAIL: --env-file is required unless --self-test or --sync-cues is used", file=sys.stderr)
+        if args.scan_leaks:
+            print(
+                "FAIL: --env-file is required for --scan-leaks when the plan uses a provider",
+                file=sys.stderr,
+            )
+        else:
+            print("FAIL: --env-file is required unless --self-test or --sync-cues is used", file=sys.stderr)
         return 2
     env_path = Path(args.env_file)
     active_key = ""

@@ -77,7 +77,8 @@ YouTube transcodes all uploads to **YUV 4:2:0** (one chroma sample per 2×2 pixe
 
 | Skill owner | How Mimesis applies the 16:9 Cinema Adapter |
 |---|---|
-| `rhapsode` | Owns `.lesson/<slug>/spine/` verified claims and optional `visualHandoff`; keep spine files read-only. |
+| `episteme` | Owns `.lesson/<slug>/spine/` verified claims and optional `visualHandoff`; request spine changes through Episteme and keep spine files read-only. |
+| `rhapsode` | Reads the same verified spine when a web lesson shares the project; presentation changes never edit the spine directly. |
 | `remotion-best-practices` | **Always load** in Stage 5; follow router to `remotion-markup`, `remotion-captions` (`burned` only), `remotion-studio`, `remotion-render`. |
 | `frontend-design` | **Always apply** for Stage 1/5 art direction with **zero web-UI chrome** (no navbars, cards, scrollbars, badges; `>= 35–45%` open space, `>= 7:1` contrast, EBU Title Safe). |
 | `diagram-design` | Use `size: slide-16x9`, `detail: simplified` (`<= 7` nodes), **strip standalone HTML wrapper/headers/cards/dotted paper**, scale type `>= 28–32 px`, thicken strokes `>= 2.5 px` / `>= 3.5 px`, export clean semantic `<g>` layers for frame-driven progressive reveals. |
@@ -86,8 +87,14 @@ YouTube transcodes all uploads to **YUV 4:2:0** (one chroma sample per 2×2 pixe
 
 ## Stage 5 Remotion build contract & two-pass workflow
 
-1. Bootstrap `video/src/` from [remotion-starter](assets/remotion-starter/README.md) (`types.ts`, `Root.tsx`, `LessonComposition.tsx`, `AudioTrack.tsx`, `CaptionsLayer.tsx`, `SceneVisual.tsx`). Load `remotion-best-practices` + `remotion-markup` and apply the 16:9 Cinema Adapter. Preserve user edits in existing Remotion files.
-2. Drive every scene window (`durationFrames`), dialogue clip (`lines[].audioFile`, `speechStartFrame`), pre-cue beat (`cueStartFrame`, `cueFrame`, `onScreen`), `roomTone`, and `sfxEvents` (`startFrame`, `audioFile`, `volumeDb` -> `Math.pow(10, volumeDb / 20)`) directly from `timeline.json`—**never import `plan.json` into Remotion code**. Keep `<Audio>` tracks on the absolute timeline outside overlapping `<TransitionSeries>` sequences; render persistent continuity anchors composition-wide. Sync `narration/` + `sfx/` into `video/public/` and `captions.srt` into `videos/<slug>.srt` via `python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video`.
-3. Render `<CaptionsLayer>` **only** when `timeline.captionMode === "burned_in"` (clean floating 2-line max subtitles in the bottom safe zone, zero tray/badge). In `"sidecar"` or `"off"` mode, render zero caption pixels.
-4. Animate strictly via `useCurrentFrame()` + `interpolate()` (never CSS transitions): default `Easing.spring({damping: 200})` for settles, `Easing.bezier(0.16, 1, 0.3, 1)` for camera moves, `output: 'perceptual-scale'` for zooms.
-5. **Two-pass previsualization:** (a) Greybox animatic from real `timeline.json` + audio; capture settled beats and 3-frame transition strips via `qa_video.py --contact-sheet plan.json --remotion-dir video --composition <id> --out-dir qa/greybox/` (`debug={true}` allowed here only), plus sound-only listen and muted watch. (b) Full **clean frame** build with `debug` off; capture and audit `qa/final/` contact sheets before opening Remotion Studio. Render final MP4 only when explicitly requested, using `npx remotion render <id> ../../../videos/<slug>.raw.mp4 --color-space=bt709 --image-format=png`.
+1. Bootstrap `video/src/` from the [Remotion starter](../assets/remotion-starter/README.md). Load `remotion-best-practices` and `remotion-markup` and apply the 16:9 Cinema Adapter. Preserve user edits in existing Remotion files.
+2. Drive scenes, speech, cues, `roomTone`, and `sfxEvents` from `timeline.json`. Never import `plan.json` into the bundle. Keep audio on the absolute timeline outside overlapping transitions. Convert `volumeDb` to gain with `Math.pow(10, volumeDb / 20)`. Before each preview or render, follow the starter's asset sync instructions.
+3. Render `<CaptionsLayer>` only when `timeline.captionMode === "burned_in"`. Float at most two subtitle lines in the bottom safe zone without a tray or badge. Leave sidecar frames clear.
+4. Animate with `useCurrentFrame()` and `interpolate()`. Use `spring()` with `config: {damping: 200}` for settles and `Easing.bezier(0.16, 1, 0.3, 1)` for camera moves.
+5. **Two-pass previsualization:** Use real timing and audio in the greybox. Capture settled beats and three-frame transition strips with `qa_video.py --contact-sheet plan.json --remotion-dir video --composition <id> --out-dir qa/greybox/`. Listen without pictures and watch muted. Disable debug overlays for the clean build. Audit `qa/final/` contact sheets before opening Studio. Render only on explicit request. From `.lesson/<slug>/video/video/`, write the raw MP4 four levels up:
+
+   ```bash
+   npx remotion render <id> ../../../../videos/<slug>.raw.mp4 --color-space=bt709 --image-format=png
+   ```
+
+   The same project-root `videos/` directory receives the SRT and verification target. Record a preview-only run as `completion: "preview"` with no MP4 path.

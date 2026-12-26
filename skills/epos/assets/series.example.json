@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "seriesSlug": "binary-search-series",
+  "title": "Binary search from first cut to bound",
+  "finalLearningGoal": "Predict why sorted order halves the active window and explain the comparison count for a sorted search.",
+  "entry_profile": "practitioner",
+  "depth": "medium",
+  "reviewEffort": "medium",
+  "episodeCountRationale": "The topic has two load-bearing ideas, so two episodes keep one primary concept each without filler.",
+  "spine": {
+    "path": ".lesson/binary-search-series/spine/spine.json",
+    "exportsPath": ".lesson/binary-search-series/spine/exports.json",
+    "revision": 1,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "sharedConventions": {
+    "notation": "Use lo, hi, and mid consistently; speak mid as 'the middle index'.",
+    "recurringExamples": "The row of sixteen sorted cards stays the anchor across both episodes.",
+    "visual": "Deep slate ground, off-white ink, one amber focal accent, and the active bracket metaphor.",
+    "pronunciation": "Say 'logarithm' as LAW-guh-rih-thm; say 'midpoint' as MID-point.",
+    "narrator": {
+      "voiceId": null,
+      "voiceName": null,
+      "notes": "Same warm close-mic presenter across every episode; choose one voice in the series setup."
+    },
+    "appliesTo": "series"
+  },
+  "episodes": [
+    {
+      "order": 1,
+      "lessonSlug": "binary-search-halving",
+      "title": "One middle check clears half the row",
+      "centralQuestion": "How can a single comparison rule out an entire half of the sorted cards?",
+      "learningOutcome": "Explain why sorted order lets the middle comparison eliminate one side of the active window.",
+      "workedExample": "Sixteen sorted cards narrowed from sixteen to eight after one middle comparison.",
+      "primaryConceptIds": ["K02"],
+      "prerequisiteEpisodeSlugs": [],
+      "recallConceptIds": [],
+      "planPath": ".lesson/binary-search-halving/video/plan.json",
+      "deliveredVideoPath": null,
+      "deliveredCaptionsPath": null,
+      "reviewPath": ".lesson/binary-search-series/parable/series/series-review.md",
+      "completion": "plan",
+      "status": "planned",
+      "spineRevision": 1
+    },
+    {
+      "order": 2,
+      "lessonSlug": "binary-search-bound",
+      "title": "Four halvings and one final check",
+      "centralQuestion": "How many comparisons does sorted search need in the worst case?",
+      "learningOutcome": "Distinguish four halvings that leave one candidate from the possible fifth comparison that confirms it.",
+      "workedExample": "Finding the last card compares positions 8, 12, 14, 15, and 16.",
+      "primaryConceptIds": ["K03"],
+      "prerequisiteEpisodeSlugs": ["binary-search-halving"],
+      "recallConceptIds": ["K02"],
+      "planPath": ".lesson/binary-search-bound/video/plan.json",
+      "deliveredVideoPath": null,
+      "deliveredCaptionsPath": null,
+      "reviewPath": ".lesson/binary-search-series/parable/series/series-review.md",
+      "completion": "plan",
+      "status": "planned",
+      "spineRevision": 1
+    }
+  ],
+  "playlistIndex": "playlists/binary-search-series.md"
+}

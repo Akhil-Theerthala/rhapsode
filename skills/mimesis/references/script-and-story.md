@@ -2,26 +2,31 @@
 
 Read this reference in Stages 1 and 2. It turns a **verified spine** into a YouTube-grade screenplay written in **presenter voice**.
 
-## Effort, `entry_profile`, and source coverage
+## Depth, `entry_profile`, review effort, and source coverage
 
-Effort (`low`, `medium` default, `high`, `ultra`) sets content scope and depth; `entry_profile` (`novice`, `course_baseline`, `advanced`) sets the learner's starting floor independently. **There is no video length limit**, scene quota, or production tier. Accept `med` as `medium`. Every effort covers all core insights across supplied resources with **zero silent Pareto cuts**.
+Resolve three separate controls before planning. **There is no video length limit**, scene quota, or production tier. Cover all core insights in the agreed scope.
 
-- **Resolving `entry_profile`:** If `spine.json` or the user declares `entry_profile`, honor it directly (e.g., `medium + novice` adds concrete bridging analogies and the Novice-Viewer Check; `high + advanced` moves straight into formal derivations without novice scaffolding). When undeclared, `ultra` defaults to `novice` (literacy + everyday arithmetic only) while `low`/`medium`/`high` default to `course_baseline`.
+- **`depth` (`low`, `medium`, `high`):** Inherit the verified spine's depth. Default to `medium` only when the user and spine leave it open.
+- **`entry_profile` (`novice`, `practitioner`, `advanced`):** Starting floor and scaffolding. Origin is `spine.json` or user instruction. Legacy `course_baseline` means `practitioner`; `researcher` means `advanced`. If omitted, infer from the request and sources and state it. Never make a learner a novice because review effort is `ultra`.
+- **`review_effort` (`low`, `medium` default, `high`, `ultra`):** Parable review budget and rigor only. It never sets content depth or learner background.
 
-| Control | `low` (Exam checkpoint) | `medium` (Understanding pass) | `high` (Mastery pass) | `ultra` (Zero-background to mastery) |
-|---|---|---|---|---|
-| **Default `entry_profile`** | `course_baseline` | `course_baseline` | `course_baseline` / `advanced` | **`novice`** *(unless overridden by `spine.json`)* |
-| **Scope** | Every core insight across supplied resources + prerequisite closure. | Core insights + commonly missed distinctions, connecting steps, and a fresh application per misconception. | Full capability + prerequisite ramp, derivations/symbolic traces, implementation, diagnosis, and edge failures. | **Full `high` mastery ceiling**, climbed from the resolved entry floor (`novice` default). |
-| **Delivery & analogies** | Concise presenter pass: concrete anchor, vivid intuition, crisp takeaway. | Mechanism, contrasts, missed steps, and natural checks on misconceptions. | Deeper stress tests, multiple contrasts, derivations, and diagnostic transfers. | Under `novice`: **concrete everyday analogy (`analogy`) before every domain term/symbol**, explicit breaking point (`boundary`), and mandatory Stage 3.5 **Novice-Viewer Script Check**. |
+| Depth | Learner work | Scope and delivery |
+|---|---|---|
+| **`low`** | Explain and apply straightforward cases | Every core insight plus prerequisite closure; concise concrete anchor, intuition, takeaway |
+| **`medium`** | Trace mechanisms, distinguish cases, transfer | Core insights plus commonly missed distinctions, connecting steps, and a fresh application per misconception |
+| **`high`** | Derive, implement, diagnose failures | Full capability, derivations and symbolic traces, implementation, diagnosis, and edge failures |
 
-Rhapsode depth is a separate per-concept setting. Keeping `entry_profile` independent of effort respects the Expertise Reversal Effect (Kalyuga et al., 2003): novices need concrete bridging analogies before formal notation, whereas advanced learners move directly into formal derivations.
+`entry_profile` shapes scaffolding at every depth. A `novice` video needs a concrete everyday analogy before each domain term or symbol, an explicit breaking point, and one comprehension check at every review effort. A `practitioner` video uses brief refreshers for blocking gaps. An `advanced` video opens directly with formal invariants and diagnosis without elementary ramps.
 
-### Build or link the verified spine
+Keeping these controls independent respects the Expertise Reversal Effect (Kalyuga et al., 2003): novices need bridging analogies before formal notation, while advanced learners move directly into formal derivations.
 
-- **Tier A / B (preferred):** Point `plan.json.spinePath` to `../spine/spine.json` (`.lesson/<slug>/spine/spine.json`) and pin `spineRef` with `check_plan.py --sync-hashes`. `check_plan.py` verifies `claim:<id>`, `ledger:<id>`, `source:<id>`, top-level registries, `continuity[].symbols`, and `exports.json` (`passed: true`) directly against `spine.json`.
-- **Tier C (standalone):** Inventory and SHA-256 hash every supplied resource in `record.md`, set `spinePath: null`, and register every core insight in `plan.json.insights` (`core` or `deferred` with reason).
+### Request, reuse, or standalone spine
+
+- **Tier A or B:** Request or reuse a verified spine through Episteme. For single videos, use `spinePath: "../spine/spine.json"`. For Epos episodes, set `spinePath` and `seriesPath` as specified in the workspace instructions. Pin `spineRef` with `check_plan.py plan.json --stage plan --sync-hashes`.
+- **Tier C (standalone, explicit waiver only):** Inventory and SHA-256 hash supplied resources in `record.md`, set `spinePath: null`, and register every core insight in `plan.json.insights`. Mark deliverables unverified. Without an explicit waiver, load Episteme first.
 - Tag every factual line with `claim:<id>`, `ledger:<id>`, or `source:<id>`; tag non-claim lines with `narrative`, `analogy`, or `boundary`.
-- Whenever `entry_profile == "novice"` (including `ultra` default), complete the **Zero-Background Analogy Ladder** in `record.md` (concept/symbol -> everyday anchor -> first line -> breaking point `boundary` line) so no symbol appears before its concrete intuition.
+- Give every linked insight `conceptIds` from `spine.json`. Cover every required concept in scope or record a deferred insight with `reason` and `userApproved: true`.
+- When `entry_profile == "novice"`, complete the **Zero-Background Analogy Ladder** in `record.md` (concept/symbol, everyday anchor, first line, breaking point `boundary` line) so no symbol appears before concrete intuition.
 
 ## Story architecture and retention
 
@@ -53,10 +58,10 @@ Each chapter owns one main idea and one answerable question. For longer lessons,
 Write for a charismatic human presenter *guiding and reliving* discovery (Mayer Personalization/Voice principles), shaped by Vinh Giang's five vocal foundations:
 
 1. **Rate (Pace):** Contrast energetic **155–185 WPM** hooks and builds (Guo et al. 2014) against measured **125–145 WPM** on dense equations and key pivots. Pair flowing 18–26 word buildups with crisp 2–5 word punches (`"And it breaks."`, `"Just four."`).
-2. **Volume and intimacy:** Alternate bright outward energy on hooks/payoffs with quiet lean-in intimacy on twists (`[whispers]` in `ttsText`, or `"Pause right here."`).
-3. **Pitch and melody:** Break flat declarative chains with genuine questions and surprises, and land key assertions on a firm downward pitch (**Authority Finish**).
+2. **Volume and intimacy:** Use bright energy on hooks and payoffs. For twists, try `[whispers]` in `ttsText` or `"Pause right here."`.
+3. **Pitch and melody:** Break flat statements with genuine questions and surprises. Land key assertions on a firm downward pitch (**Authority Finish**).
 4. **Tonality (`Delivery`):** Author an intentional vocal cue on every line so texture shifts across beats.
-5. **Pause (Silence):** Use micro-pauses (`—`, `...`) in `ttsText` for anticipation; keep macro-holds (`leadInMs`, `holdAfterMs`) tight (`80–250 ms`) between connected beats and reserve `1200–3500 ms` holds for visual reveals or real prediction pauses.
+5. **Pause (Silence):** Use micro-pauses (`—`, `...`) in `ttsText` for anticipation. Between connected beats, keep `leadInMs` and `holdAfterMs` at `80–250 ms`. Reserve `1200–3500 ms` holds for reveals or predictions.
 
 ### Guided (non-brittle) Vinh Giang `Delivery` starter palette
 
@@ -97,7 +102,7 @@ Write `script.md` as scene sections (`## <scene-id>: <title>`) with a six-column
 
 ## Spoken syntax and technical forms
 
-Validate spoken prose with `check_plan.py` (which delegates to `clear-guide-writing/scripts/lint_style.py --register spoken --pedantic --no-directives` from trusted skill roots and uses built-in zero-FP spoken checks standalone):
+Validate spoken prose with `check_plan.py` (which delegates to `lexis/scripts/lint_style.py --register spoken --pedantic --no-directives` from trusted skill roots, falls back to legacy `clear-guide-writing`, and uses built-in zero-FP spoken checks standalone):
 
 ```bash
 python3 "<mimesis-dir>/scripts/check_plan.py" --script-prose script.md
@@ -120,3 +125,7 @@ python3 "<mimesis-dir>/scripts/check_plan.py" --script-prose script.md
 Estimate provisional runtime in `record.md` (`60 * words / WPM + holds`, `155–185` WPM hooks/builds, `125–145` WPM dense pivots; baseline `155–165` WPM). Never cut a core insight to hit a clock.
 
 **Stage 2 is ready when:** `--script-prose` passes with zero errors; every core insight, promise, and notation item has valid tags; reading aloud has clear vocal contrast; and a fresh reader recovers the hook, through-line, and core takeaways from the `Spoken line` column alone.
+
+## Blind-review boundary
+
+Send reviewers the sources or verified spine, agreed scope and coverage, learner profile, current learner-facing script and plan, timeline, and deterministic check evidence. Do not send author rationale, rejected alternatives, earlier drafts, scores, or critique history. Keep `record.md`'s planning and critique log out of the reviewer packet. For every `novice` video, run one comprehension check from the learner-facing screenplay at every review effort. Request factual or model fixes through Episteme; do not edit the spine in Mimesis.

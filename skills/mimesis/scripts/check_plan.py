@@ -31,6 +31,25 @@ from pathlib import Path
 
 SPINE_VERSION = 1
 EFFORTS = {"low", "medium", "high", "ultra"}
+DEPTHS = {"low", "medium", "high"}
+ENTRY_PROFILES = {"novice", "practitioner", "advanced"}
+ENTRY_PROFILE_ALIASES = {"course_baseline": "practitioner", "researcher": "advanced"}
+
+
+def normalize_entry_profile(value):
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower().replace("-", "_")
+    if text in ENTRY_PROFILES:
+        return text
+    return ENTRY_PROFILE_ALIASES.get(text)
+
+
+def spine_revision(spine):
+    raw = spine.get("revision", 1) if isinstance(spine, dict) else 1
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1 else 1
+
+
 KINDS = {"claim", "narrative", "analogy", "boundary"}
 ROLES = {"hook", "claim", "definition", "example", "contrast", "step", "check", "recap"}
 TRANSITIONS = {"cut", "camera", "match", "morph", "push", "dissolve", "wipe"}
@@ -53,12 +72,15 @@ VISUAL_BEATS = {
 EVIDENCE_PREFIXES = {"claim": "claims", "ledger": "ledger", "source": "sources"}
 
 TOP_LEVEL_KEYS = {
-    "version", "spinePath", "spineRef", "meta", "presentation", "narration", "soundDesign", "timing",
+    "version", "spinePath", "spineRef", "seriesPath", "meta", "presentation", "narration", "soundDesign", "timing",
     "claims", "ledger", "sources", "insights", "promises", "continuity",
     "chapters", "captions", "scenes",
 }
-SPINE_REF_KEYS = {"sha256", "exportsSha256"}
-META_KEYS = {"slug", "title", "compositionId", "effort", "fps", "width", "height", "planningWpm"}
+SPINE_REF_KEYS = {"sha256", "exportsSha256", "revision"}
+META_KEYS = {
+    "slug", "title", "compositionId", "depth", "entry_profile", "effort",
+    "fps", "width", "height", "planningWpm",
+}
 PRESENTATION_KEYS = {"chrome", "captionsMode", "styleBrief"}
 NARRATION_KEYS = {
     "provider", "envFile", "voiceId", "voiceName", "voiceNotes", "modelId",
@@ -85,7 +107,7 @@ AUDIO_EFFECTS_CAMEL_HINTS = {
 SOUND_DESIGN_KEYS = {"mode", "roomTone", "kit"}
 ROOM_TONE_KEYS = {"prompt", "modelId", "file", "volumeDb", "loop", "durationSeconds", "promptInfluence"}
 SFX_KIT_KEYS = {"id", "prompt", "modelId", "durationSeconds", "promptInfluence", "file", "volumeDb", "timing", "loop"}
-INSIGHT_KEYS = {"id", "text", "status", "reason"}
+INSIGHT_KEYS = {"id", "text", "status", "reason", "conceptIds", "userApproved"}
 PROMISE_KEYS = {"id", "text", "spokenBy", "deliveredBy"}
 CONTINUITY_KEYS = {"id", "label", "symbols", "visualToken"}
 CHAPTER_KEYS = {"id", "title", "question", "mainIdea", "insightIds", "checkLineIds"}
@@ -174,7 +196,7 @@ _ABBREV_PATTERNS = (
 _ABBREV_RE = re.compile("|".join(_ABBREV_PATTERNS))
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])(?:[\"'”’)\]]+)?\s+")
 
-# Zero-FP Tier-1 slop patterns aligned with clear-guide-writing (dossier 03):
+# Zero-FP Tier-1 slop patterns aligned with lexis (dossier 03):
 # exempts noun utilization/utilisation and removes domain collisions (underscore, landscape, pivotal, leverage).
 TIER1_SLOP_PATTERNS: tuple[str, ...] = (
     r"\bdelv(?:e|es|ed|ing)\b",
@@ -287,14 +309,18 @@ def _mask_tts_tags(text: str) -> str:
 
 
 def find_peer_script(
-    peer_skill: str,
+    peer_skill: str | tuple[str, ...] | list[str],
     rel_script: str,
     *,
     explicit: str | Path | None = None,
-    env_var: str | None = None,
+    env_var: str | tuple[str, ...] | None = None,
     anchor_file: Path | None = None,
 ) -> Path | None:
-    """Locate a peer skill's executable script from trusted roots only (NEVER CWD)."""
+    """Locate a peer skill's executable script from trusted roots only (NEVER CWD).
+
+    Accepts one skill name or a preference list (for example lexis, then the legacy
+    clear-guide-writing directory during migration).
+    """
     if explicit:
         exp_path = Path(explicit).expanduser()
         try:
@@ -303,18 +329,26 @@ def find_peer_script(
             return None
         return resolved if resolved.is_file() else None
 
+    names = (peer_skill,) if isinstance(peer_skill, str) else tuple(peer_skill)
+    if "lexis" in names and "clear-guide-writing" not in names:
+        names = names + ("clear-guide-writing",)
+    env_vars = (env_var,) if isinstance(env_var, str) else tuple(env_var or ())
     candidates: list[Path] = []
-    if env_var and os.environ.get(env_var):
-        candidates.append(Path(os.environ[env_var]).expanduser())
+    for ev in env_vars:
+        if ev and os.environ.get(ev):
+            candidates.append(Path(os.environ[ev]).expanduser())
     rhapsode_skills_dir = os.environ.get("RHAPSODE_SKILLS_DIR")
+    roots: list[Path] = []
     if rhapsode_skills_dir:
-        candidates.append(Path(rhapsode_skills_dir).expanduser() / peer_skill / rel_script)
+        roots.append(Path(rhapsode_skills_dir).expanduser())
     if anchor_file is not None:
         for base_anchor in (anchor_file, anchor_file.resolve()):
             if len(base_anchor.parents) >= 3:
-                candidates.append(base_anchor.parents[2] / peer_skill / rel_script)
-    for root in GLOBAL_SKILL_ROOTS:
-        candidates.append(root / peer_skill / rel_script)
+                roots.append(base_anchor.parents[2])
+    roots.extend(GLOBAL_SKILL_ROOTS)
+    for name in names:
+        for root in roots:
+            candidates.append(root / name / rel_script)
     seen: set[Path] = set()
     for path in candidates:
         try:
@@ -1324,7 +1358,10 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
     sfx_events.sort(key=lambda item: (item["frame"], item["source"]))
     meta_out = {
         key: meta.get(key)
-        for key in ("slug", "title", "compositionId", "effort", "fps", "width", "height", "planningWpm")
+        for key in (
+            "slug", "title", "compositionId", "depth", "entry_profile", "effort",
+            "fps", "width", "height", "planningWpm",
+        )
     }
     raw_cap_mode = presentation_out.get("captionsMode")
     if raw_cap_mode == "burned":
@@ -1366,7 +1403,99 @@ def build_timeline(plan, meta, presentation_out, sound_design_out, sfx_kit_map, 
     }
 
 
-def validate(plan_path: Path, script_path: Path | None = None, stage: str = "deliver"):
+def run_peer_validator(skill: str, script: str, *args: Path | str) -> None:
+    validator = find_peer_script(skill, f"scripts/{script}", anchor_file=Path(__file__))
+    if validator is None:
+        raise ValueError(f"install {skill} in a trusted skill root to verify this plan")
+    result = subprocess.run([sys.executable, str(validator), *args], capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(f"{skill} validation failed: {(result.stderr or result.stdout).strip()}")
+
+
+def episode_scope(plan: dict, plan_path: Path, spine_file: Path) -> set[str]:
+    raw = plan["seriesPath"]
+    series_file = spine_file.parent.parent / "series.json"
+    if not isinstance(raw, str) or (plan_path.parent / raw).resolve() != series_file:
+        raise ValueError("seriesPath must point to series.json beside the shared spine folder")
+    run_peer_validator("epos", "check_series.py", series_file, "--spine", spine_file)
+    series = json.loads(series_file.read_text(encoding="utf-8"))
+    for episode in series["episodes"]:
+        if episode["lessonSlug"] == plan["meta"]["slug"]:
+            if (series_file.parents[2] / episode["planPath"]).resolve() != plan_path:
+                raise ValueError("episode planPath does not point to this plan")
+            return set(episode["primaryConceptIds"])
+    raise ValueError("meta.slug has no episode assignment in series.json")
+
+
+def check_linked_spine_contract(
+    spine_file: Path,
+    spine_doc: dict,
+    exp_file: Path | None,
+    exp_doc: dict | None,
+) -> list[str]:
+    """Validate the verified spine/exports pair before Mimesis trusts or pins its hashes."""
+    errs: list[str] = []
+    model_cfg = spine_doc.get("model") if isinstance(spine_doc.get("model"), dict) else {}
+    mode = model_cfg.get("mode", "none")
+    exports_rel = model_cfg.get("exportsPath")
+    needs_exports = mode not in (None, "none") or bool(exports_rel)
+    if mode in ("executable", "truth_table") and not (isinstance(exports_rel, str) and exports_rel.strip()):
+        errs.append("spinePath: spine.json model.exportsPath is missing for non-none model mode")
+        return errs
+    if not needs_exports:
+        return errs
+    if exp_file is None or not exp_file.is_file():
+        errs.append(f"spinePath: exports.json not found: {exports_rel}")
+        return errs
+    pin = model_cfg.get("exportsSha256")
+    if not isinstance(pin, str) or not HEX64.fullmatch(pin):
+        errs.append("spinePath: spine.json model.exportsSha256 is missing; run validate_spine.py --sync-hashes")
+    elif pin != sha256_file(exp_file):
+        errs.append("spinePath: spine.json model.exportsSha256 does not match exports.json")
+    if exp_doc is None:
+        errs.append("spinePath: exports.json could not be read")
+        return errs
+    if exp_doc.get("version") != SPINE_VERSION or exp_doc.get("spineSlug") != spine_doc.get("slug"):
+        errs.append(f"spinePath: exports.json version must be {SPINE_VERSION} and spineSlug must match spine.slug")
+    if "revision" in spine_doc and exp_doc.get("spineRevision") != spine_doc.get("revision"):
+        errs.append("spinePath: exports.json spineRevision does not match spine.revision; regenerate exports")
+    if mode == "executable":
+        script_raw = model_cfg.get("scriptPath")
+        if not isinstance(script_raw, str) or not script_raw.strip():
+            errs.append("spinePath: spine.json model.scriptPath is required when model.mode is 'executable'")
+        else:
+            mpath = safe_relative(spine_file.parent, script_raw.strip())
+            if mpath is None or not mpath.is_file():
+                errs.append(f"spinePath: model script not found: {script_raw}")
+            elif exp_doc.get("modelSha256") != sha256_file(mpath):
+                errs.append("spinePath: exports.json is stale against model.scriptPath; regenerate exports.json")
+    raw_exp_claims = exp_doc.get("claims")
+    if not isinstance(raw_exp_claims, dict):
+        errs.append("spinePath: exports.json claims must be an object")
+        return errs
+    for key, rec in raw_exp_claims.items():
+        if not isinstance(rec, dict):
+            errs.append(f"spinePath: exports.json.claims[{key}] must be an object")
+            continue
+        if rec.get("passed") is not True:
+            errs.append(f"spinePath: exports.json claim {key!r} passed must be true")
+        if rec.get("counterexamplePassed") is not True:
+            errs.append(f"spinePath: exports.json claim {key!r} counterexamplePassed must be true")
+        if not (isinstance(rec.get("clause"), str) and rec["clause"].strip()):
+            errs.append(f"spinePath: exports.json claim {key!r} needs a non-empty clause")
+    spine_claims = spine_doc.get("claims") if isinstance(spine_doc.get("claims"), list) else []
+    computed_keys = set()
+    for cl in spine_claims:
+        if isinstance(cl, dict) and cl.get("kind") == "computed" and isinstance(cl.get("exportKey"), str):
+            computed_keys.add(cl["exportKey"])
+    for key in sorted(computed_keys - set(raw_exp_claims)):
+        errs.append(f"spinePath: exports.json is missing computed claim {key!r}")
+    for key in sorted(set(raw_exp_claims) - computed_keys):
+        errs.append(f"spinePath: exports.json has orphan claim {key!r} not in spine.json")
+    return errs
+
+
+def validate(plan_path: Path, script_path: Path | None = None, stage: str = "deliver", *, sync_hashes: bool = False):
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -1418,7 +1547,15 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             err(f"meta.{key} must be a non-empty string")
     if not isinstance(meta.get("effort"), str) or meta["effort"] not in EFFORTS:
         err("meta.effort must be 'low', 'medium', 'high', or 'ultra'")
-    effort_value = meta.get("effort") if isinstance(meta.get("effort"), str) else ""
+    if "depth" in meta and (not isinstance(meta["depth"], str) or meta["depth"] not in DEPTHS):
+        err("meta.depth must be 'low', 'medium', or 'high'")
+    meta_profile: str | None = None
+    if "entry_profile" in meta:
+        meta_profile = normalize_entry_profile(meta.get("entry_profile"))
+        if meta_profile is None:
+            err("meta.entry_profile must be 'novice', 'practitioner', or 'advanced' (legacy alias 'course_baseline' accepted)")
+    if meta_profile:
+        meta["entry_profile"] = meta_profile
     for key in ("fps", "width", "height", "planningWpm"):
         if not is_int(meta.get(key)) or meta[key] <= 0:
             err(f"meta.{key} must be a positive integer")
@@ -1753,13 +1890,25 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     # Optional canonical Knowledge Spine linkage (spinePath -> spine.json + linked exports.json + spineRef)
     spine_claims: dict[str, dict] | None = None
     spine_concepts: set[str] | None = None
+    spine_concept_ids: set[str] | None = None
+    spine_concept_status: dict[str, str] | None = None
     spine_sources: set[str] | None = None
     spine_symbol_tokens: set[str] | None = None
     exports_claims: dict[str, dict] | None = None
     spine_file: Path | None = None
     exp_file: Path | None = None
 
+    spine_path_raw = plan.get("spinePath")
     spine_ref = plan.get("spineRef")
+    if isinstance(spine_path_raw, str) and spine_path_raw.strip():
+        try:
+            spine_file = (base / spine_path_raw.strip()).resolve()
+            run_peer_validator("episteme", "validate_spine.py", spine_file)
+        except (OSError, ValueError) as exc:
+            return [f"refusing to record hashes or use invalid evidence: {exc}"], warnings, None
+        if sync_hashes:
+            # Validate the proposed reference in memory before changing the saved plan.
+            spine_ref = {}
     if spine_ref is not None:
         if not isinstance(spine_ref, dict):
             err("plan.spineRef must be an object or null")
@@ -1769,14 +1918,16 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 ref_val = spine_ref.get(ref_key)
                 if ref_val is not None and (not isinstance(ref_val, str) or not HEX64.fullmatch(ref_val)):
                     err(f"spineRef.{ref_key} must be a lowercase SHA-256 digest or null")
+            rev_val = spine_ref.get("revision")
+            if rev_val is not None and (not is_int(rev_val) or rev_val < 1):
+                err("spineRef.revision must be a positive integer or null")
 
-    spine_path_raw = plan.get("spinePath")
     if spine_path_raw is not None:
         if not isinstance(spine_path_raw, str) or not spine_path_raw.strip():
             err("plan.spinePath must be a non-empty string or null")
+        elif not isinstance(spine_ref, dict):
+            err("plan.spineRef is required when spinePath is set; run --sync-hashes after Episteme verification")
         else:
-            sp_candidate = Path(spine_path_raw.strip())
-            spine_file = sp_candidate.resolve() if sp_candidate.is_absolute() else (base / sp_candidate).resolve()
             if not spine_file.is_file():
                 err(f"spinePath: spine.json not found: {spine_path_raw}")
             else:
@@ -1789,13 +1940,21 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         err(f"spinePath: spine.json must be an object with version {SPINE_VERSION}")
                     else:
                         actual_spine_sha = sha256_file(spine_file)
-                        if isinstance(spine_ref, dict) and spine_ref.get("sha256") is not None:
-                            if spine_ref["sha256"] != actual_spine_sha:
-                                err(
-                                    "spineRef.sha256 does not match spine.json; "
-                                    "rerun check_plan.py --sync-hashes after reviewing spine changes"
-                                )
-                        # Warn on sibling manifest.json hash mismatch if present.
+                        actual_revision = spine_revision(spine_doc)
+                        if sync_hashes:
+                            spine_ref.update(sha256=actual_spine_sha, revision=actual_revision)
+                        if spine_ref.get("sha256") != actual_spine_sha:
+                            err(
+                                "spineRef.sha256 does not match spine.json; "
+                                "rerun check_plan.py --sync-hashes after reviewing spine changes"
+                            )
+                        if spine_ref.get("revision") != actual_revision:
+                            err("spineRef.revision does not match spine.revision; rerun --sync-hashes after reviewing spine changes")
+                        spine_profile = normalize_entry_profile(spine_doc.get("entry_profile"))
+                        for key, value in (("entry_profile", spine_profile), ("depth", spine_doc.get("depth"))):
+                            if value is not None and meta.setdefault(key, value) != value:
+                                err(f"meta.{key} differs from spine.{key}; request changes through Episteme")
+                        # Warn on sibling manifest.json hash/revision/stale mismatch if present.
                         manifest_path = base.parent / "manifest.json"
                         if manifest_path.is_file():
                             try:
@@ -1805,11 +1964,17 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                             if isinstance(m_doc, dict):
                                 m_spine = m_doc.get("spine")
                                 m_sha = m_spine.get("sha256") if isinstance(m_spine, dict) else None
-                                if isinstance(m_sha, str) and HEX64.fullmatch(m_sha) and m_sha != actual_spine_sha:
+                                m_rev = m_spine.get("revision") if isinstance(m_spine, dict) else None
+                                if (
+                                    isinstance(m_sha, str) and HEX64.fullmatch(m_sha) and m_sha != actual_spine_sha
+                                ) or (is_int(m_rev) and m_rev != actual_revision):
                                     warn(
-                                        "manifest.json: spine.sha256 differs from live spine.json; "
-                                        "confirm rollback/revision state before delivery"
+                                        "manifest.json: spine hash/revision differs from live spine.json; "
+                                        "Episteme must sync the manifest and flag stale deliverables"
                                     )
+                                m_mod = (m_doc.get("modalities") or {}).get("video") if isinstance(m_doc.get("modalities"), dict) else None
+                                if isinstance(m_mod, dict) and m_mod.get("stale") is True:
+                                    warn("manifest.json: modalities.video is flagged stale; rebuild and re-verify this video")
                         spine_claims = {
                             c["id"]: c
                             for c in spine_doc.get("claims", [])
@@ -1823,6 +1988,16 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                             sym["id"]
                             for sym in spine_doc.get("symbols", [])
                             if isinstance(sym, dict) and isinstance(sym.get("id"), str) and sym["id"].strip()
+                        }
+                        spine_concept_ids = {
+                            c["id"]
+                            for c in spine_doc.get("concepts", [])
+                            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip()
+                        }
+                        spine_concept_status = {
+                            c["id"]: c.get("status") if isinstance(c.get("status"), str) else ""
+                            for c in spine_doc.get("concepts", [])
+                            if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip()
                         }
                         spine_sources = {
                             s["id"]
@@ -1838,6 +2013,9 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                         model_mode = model_cfg.get("mode") if isinstance(model_cfg, dict) else "none"
                         exports_rel = model_cfg.get("exportsPath") if isinstance(model_cfg, dict) else None
                         needs_exports_file = model_mode not in (None, "none") or bool(exports_rel)
+                        exp_doc = None
+                        if not needs_exports_file and spine_ref.get("exportsSha256") is not None:
+                            err("spineRef.exportsSha256 must be absent or null for a spine without exports")
                         if needs_exports_file:
                             if not isinstance(exports_rel, str) or not exports_rel.strip():
                                 err("spinePath: spine.json model.exportsPath is missing for non-none model mode")
@@ -1850,29 +2028,26 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                                 elif not exp_file.is_file():
                                     err(f"spinePath: exports.json not found: {exports_rel}")
                                 else:
-                                    if isinstance(spine_ref, dict) and spine_ref.get("exportsSha256") is not None:
-                                        if spine_ref["exportsSha256"] != sha256_file(exp_file):
-                                            err(
-                                                "spineRef.exportsSha256 does not match exports.json; "
-                                                "rerun check_plan.py --sync-hashes after reviewing export changes"
-                                            )
+                                    if sync_hashes:
+                                        spine_ref["exportsSha256"] = sha256_file(exp_file)
+                                    elif spine_ref.get("exportsSha256") != sha256_file(exp_file):
+                                        err(
+                                            "spineRef.exportsSha256 does not match exports.json; "
+                                            "rerun check_plan.py --sync-hashes after reviewing export changes"
+                                        )
                                     try:
                                         exp_doc = json.loads(exp_file.read_text(encoding="utf-8"))
                                     except (OSError, json.JSONDecodeError) as exc:
                                         err(f"spinePath: cannot read exports.json: {exc}")
                                     else:
+                                        for contract_err in check_linked_spine_contract(spine_file, spine_doc, exp_file, exp_doc):
+                                            err(contract_err)
                                         raw_exp_claims = exp_doc.get("claims") if isinstance(exp_doc, dict) else None
                                         if isinstance(raw_exp_claims, dict):
                                             exports_claims = {
                                                 k: v if isinstance(v, dict) else {}
                                                 for k, v in raw_exp_claims.items()
                                                 if isinstance(k, str)
-                                            }
-                                        elif isinstance(raw_exp_claims, list):
-                                            exports_claims = {
-                                                item["id"]: item
-                                                for item in raw_exp_claims
-                                                if isinstance(item, dict) and isinstance(item.get("id"), str)
                                             }
                                         else:
                                             err("spinePath: exports.json claims must be an object")
@@ -1897,6 +2072,16 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                                 err(f"sources: {sid!r} is not listed in spine.json sources")
     elif isinstance(spine_ref, dict):
         err("plan.spineRef requires a non-null spinePath")
+    meta.setdefault("depth", "medium")
+    assigned = None
+    if plan.get("seriesPath") is not None:
+        if spine_file is None or spine_concept_status is None:
+            err("seriesPath requires a verified shared spine")
+        elif not errors:
+            try:
+                assigned = episode_scope(plan, plan_path, spine_file)
+            except (OSError, ValueError) as exc:
+                err(f"seriesPath: {exc}")
 
     def check_evidence_list(values, where: str) -> list[str]:
         if not isinstance(values, list):
@@ -1936,6 +2121,8 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
 
     insights = plan.get("insights")
     insight_status: dict[str, str] = {}
+    insight_concepts: dict[str, list[str]] = {}
+    insight_user_approved: dict[str, bool] = {}
     if not isinstance(insights, list) or not insights:
         err("insights must contain at least one core insight")
         insights = []
@@ -1961,6 +2148,26 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
             reason = insight.get("reason")
             if not isinstance(reason, str) or not reason.strip():
                 err(f"deferred insight {insight_id} needs a non-empty reason")
+        cids = insight.get("conceptIds")
+        if cids is not None:
+            if not isinstance(cids, list) or any(not isinstance(item, str) or not item.strip() for item in cids):
+                err(f"insight {insight_id}.conceptIds must be a list of spine concept IDs")
+                cids = []
+            elif len(set(cids)) != len(cids):
+                err(f"insight {insight_id}.conceptIds contains duplicates")
+        approval = insight.get("userApproved")
+        if approval is not None and not isinstance(approval, bool):
+            err(f"insight {insight_id}.userApproved must be true or false")
+        insight_concepts[insight_id] = list(cids) if isinstance(cids, list) else []
+        insight_user_approved[insight_id] = approval is True
+        if spine_concept_ids is not None:
+            if not insight_concepts[insight_id]:
+                err(f"insight {insight_id}.conceptIds must link to at least one spine.json concept ID")
+            for cid in insight_concepts[insight_id]:
+                if cid not in spine_concept_ids:
+                    err(f"insight {insight_id}.conceptIds: {cid!r} is not a concept ID in spine.json")
+                elif status == "core" and spine_concept_status and spine_concept_status.get(cid) == "deferred":
+                    err(f"insight {insight_id}: core insight cannot claim spine-deferred concept {cid!r}")
         insight_status[insight_id] = status
     if "core" not in insight_status.values():
         err("insights needs at least one insight with status 'core'")
@@ -2044,6 +2251,32 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
     for insight_id, status in insight_status.items():
         if status == "core" and insight_id not in mapped_insights:
             err(f"core insight {insight_id} is not mapped to any chapter")
+    if spine_concept_status is not None:
+        core_spine_concepts = {cid for cid, st in spine_concept_status.items() if st == "core"}
+        if assigned is not None:
+            for iid, cids in insight_concepts.items():
+                outside = (set(cids) & core_spine_concepts) - assigned
+                if outside:
+                    err(f"insight {iid} claims another episode's core concepts: {sorted(outside)}")
+            core_spine_concepts = assigned
+        for cid in sorted(core_spine_concepts):
+            covered = any(
+                insight_status.get(iid) == "core"
+                and iid in mapped_insights
+                and cid in cids
+                for iid, cids in insight_concepts.items()
+            )
+            deferred_ok = any(
+                insight_status.get(iid) == "deferred"
+                and insight_user_approved.get(iid, False)
+                and cid in cids
+                for iid, cids in insight_concepts.items()
+            )
+            if not covered and not deferred_ok:
+                err(
+                    f"spine core concept {cid!r} is not covered by a mapped video insight "
+                    "or a user-approved deferred insight (set userApproved: true with a reason)"
+                )
 
     captions_cfg = plan.get("captions")
     caption_json_path: Path | None = None
@@ -2757,15 +2990,15 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
                 "tighten leadInMs/holdAfterMs for presenter flow"
             )
 
-    # Native ultra effort soft reminder: concrete analogies + explicit boundaries
+    # Novice entry_profile soft reminder: concrete analogies + explicit boundaries
     all_lines_flat = [line for sc in scene_records for line in sc["lines"]]
-    if effort_value == "ultra" and all_lines_flat:
+    if meta.get("entry_profile") == "novice" and all_lines_flat:
         kinds_present = {line.get("kind") for line in all_lines_flat}
-        missing_ultra = [k for k in ("analogy", "boundary") if k not in kinds_present]
-        if missing_ultra:
+        missing_novice = [k for k in ("analogy", "boundary") if k not in kinds_present]
+        if missing_novice:
             warn(
-                f"ultra: plan has zero {'/'.join(missing_ultra)} line(s); "
-                "ultra effort builds from zero assumed background with concrete analogies and explicit boundaries"
+                f"novice entry_profile: plan has zero {'/'.join(missing_novice)} line(s); "
+                "a novice video needs concrete analogies and explicit boundaries"
             )
 
     # Guided (non-brittle) Delivery soft diagnostics: never hard-error on custom wording
@@ -2959,6 +3192,14 @@ def validate(plan_path: Path, script_path: Path | None = None, stage: str = "del
         elif cues is not None:
             err("captions.json: top level must be a list")
 
+    if sync_hashes and spine_file is not None and not errors:
+        original = json.loads(raw_plan)
+        if original.get("spineRef") != spine_ref:
+            original["spineRef"] = spine_ref
+            try:
+                plan_path.write_text(json.dumps(original, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            except OSError as exc:
+                err(f"cannot update spineRef: {exc}")
     return errors, warnings, timeline
 
 
@@ -3016,7 +3257,9 @@ def self_test() -> None:
     assert voice_config_hash(n1) != voice_config_hash(n3)
     assert voice_config_hash(n1) != voice_config_hash(n5)
 
-    with tempfile.TemporaryDirectory() as temp:
+    # Standalone fixtures exercise local checks. The golden suite runs the real peer validators.
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as temp, patch(__name__ + ".run_peer_validator"):
         work = Path(temp)
 
         def check_plan(
@@ -3106,20 +3349,32 @@ def self_test() -> None:
         del bad["presentation"]["chrome"]
         assert any("presentation.chrome" in item for item in check_plan(bad, "missing_chrome.json")[0])
 
-        # Native ultra effort passes and emits soft warning if analogy/boundary lines are missing
+        # Effort and learner profile are independent: novice triggers analogies, ultra does not
         ultra_plan = copy.deepcopy(example_plan)
         ultra_plan["meta"]["effort"] = "ultra"
-        u_errs, u_warns, _ = check_plan(ultra_plan, "ultra_warn.json")
+        ultra_plan["meta"]["entry_profile"] = "practitioner"
+        u_errs, u_warns, _ = check_plan(ultra_plan, "ultra_no_novice.json")
         assert u_errs == [], u_errs
-        assert any("ultra:" in w and "analogy/boundary" in w for w in u_warns), u_warns
+        assert not any("novice entry_profile" in w for w in u_warns), u_warns
+        novice_plan = copy.deepcopy(example_plan)
+        novice_plan["meta"]["entry_profile"] = "novice"
+        n_errs, n_warns, _ = check_plan(novice_plan, "novice_warn.json")
+        assert n_errs == [], n_errs
+        assert any("novice entry_profile" in w and "analogy/boundary" in w for w in n_warns), n_warns
+        legacy_profile = copy.deepcopy(example_plan)
+        legacy_profile["meta"]["entry_profile"] = "course_baseline"
+        assert check_plan(legacy_profile, "legacy_profile.json")[0] == []
 
         # Canonical spinePath linkage verifies claims, concepts, sources, symbols, spineRef, and exports.json
         spine_dir = work / "spine_case" / "spine"
         video_dir = work / "spine_case" / "video"
         spine_dir.mkdir(parents=True)
         video_dir.mkdir(parents=True)
+        model_script = spine_dir / "model.py"
+        model_script.write_text("assert 16 // 2 == 8\n", encoding="utf-8")
         spine_obj = {
             "version": 1, "slug": "binary-search", "title": "Test", "depth": "medium",
+            "entry_profile": "practitioner", "revision": 1,
             "entryState": [{"id": "E01", "label": "Counting"}],
             "sources": [{"id": "SRC01", "label": "Book", "kind": "citation"}],
             "concepts": [{"id": "K01", "name": "Halving", "status": "core", "sourceStatus": "explicit", "summary": "S", "boundary": "B", "sourceRefs": ["SRC01"]}],
@@ -3134,27 +3389,62 @@ def self_test() -> None:
                 {"id": "C02", "kind": "computed", "statement": "S2", "epistemic": "verified", "scope": "n=16", "exportKey": "C02", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
                 {"id": "C03", "kind": "computed", "statement": "S3", "epistemic": "verified", "scope": "n=16", "exportKey": "C03", "conceptIds": ["K01"], "sourceRefs": ["SRC01"]},
             ],
-            "model": {"mode": "executable", "exportsPath": "exports.json"},
+            "model": {"mode": "executable", "scriptPath": "model.py", "exportsPath": "exports.json"},
         }
-        (spine_dir / "spine.json").write_text(json.dumps(spine_obj), encoding="utf-8")
-        (spine_dir / "exports.json").write_text(json.dumps({
-            "version": 1, "spineSlug": "binary-search", "values": {},
-            "claims": {
-                "C01": {"passed": True},
-                "C02": {"passed": True},
-                "C03": {"passed": True},
-            },
-        }), encoding="utf-8")
+
+        def write_exports(claim_overrides=None, *, revision=1):
+            claims = {}
+            overrides = claim_overrides or {}
+            for cid in ("C01", "C02", "C03"):
+                rec = {"passed": True, "counterexamplePassed": True, "clause": f"Clause {cid}."}
+                rec.update(overrides.get(cid, {}))
+                claims[cid] = rec
+            exp = {
+                "version": 1, "spineSlug": "binary-search", "spineRevision": revision,
+                "modelSha256": sha256_file(model_script), "values": {}, "claims": claims,
+            }
+            (spine_dir / "exports.json").write_text(json.dumps(exp), encoding="utf-8")
+            spine_obj["model"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+            (spine_dir / "spine.json").write_text(json.dumps(spine_obj), encoding="utf-8")
+
+        write_exports()
         linked_plan = copy.deepcopy(example_plan)
         linked_plan["spinePath"] = "../spine/spine.json"
+        for ins in linked_plan["insights"]:
+            ins["conceptIds"] = ["K01"]
         linked_plan["spineRef"] = {
             "sha256": sha256_file(spine_dir / "spine.json"),
             "exportsSha256": sha256_file(spine_dir / "exports.json"),
+            "revision": 1,
         }
         (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
         (video_dir / "script.md").write_text(example_script, encoding="utf-8")
         sp_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
         assert sp_errs == [], sp_errs
+
+        # Concept coverage: uncovered core concept fails; user-approved deferral passes
+        spine_obj["concepts"].append({
+            "id": "K02", "name": "Uncovered idea", "status": "core", "sourceStatus": "explicit",
+            "summary": "S", "boundary": "B", "sourceRefs": ["SRC01"],
+        })
+        write_exports()
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
+        cov_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("K02" in e and "not covered" in e for e in cov_errs), cov_errs
+        deferred_plan = copy.deepcopy(linked_plan)
+        deferred_plan["insights"].append({
+            "id": "I03", "text": "Deferred detail.", "status": "deferred",
+            "reason": "User requested a shorter video.", "conceptIds": ["K02"], "userApproved": True,
+        })
+        (video_dir / "plan.json").write_text(json.dumps(deferred_plan, indent=2), encoding="utf-8")
+        assert validate(video_dir / "plan.json", stage="plan")[0] == []
+        spine_obj["concepts"].pop()
+        write_exports()
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
 
         # Missing exports.json MUST fail (not silently skip!)
         (spine_dir / "exports.json").unlink()
@@ -3162,22 +3452,39 @@ def self_test() -> None:
         assert any("exports.json not found" in e for e in sp_miss_exp), sp_miss_exp
 
         # Non-True passed (null / "false" / omitted) MUST fail!
-        (spine_dir / "exports.json").write_text(json.dumps({
-            "version": 1, "spineSlug": "binary-search", "values": {},
-            "claims": {"C01": {"passed": None}, "C02": {"passed": True}, "C03": {"passed": True}},
-        }), encoding="utf-8")
+        write_exports({"C01": {"passed": None}})
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
         linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
         (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
         sp_null_pass, _, _ = validate(video_dir / "plan.json", stage="plan")
         assert any("passed must be true" in e for e in sp_null_pass), sp_null_pass
 
+        # counterexamplePassed and clause are part of the contract
+        write_exports({"C02": {"counterexamplePassed": False, "clause": ""}})
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
+        ce_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("counterexamplePassed" in e for e in ce_errs) and any("clause" in e for e in ce_errs), ce_errs
+
+        # Stale exports after model edit are rejected; sync refuses to record hashes
+        write_exports()
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
+        model_script.write_text("assert 8 // 2 == 4\n", encoding="utf-8")
+        stale_model_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
+        assert any("stale against model.scriptPath" in e for e in stale_model_errs), stale_model_errs
+        try:
+            sync_plan_hashes(video_dir / "plan.json")
+        except ValueError as exc:
+            assert "refusing to record hashes" in str(exc)
+        else:
+            raise AssertionError("sync_plan_hashes accepted stale exports")
+        model_script.write_text("assert 16 // 2 == 8\n", encoding="utf-8")
+
         # Ghost top-level claim & ghost continuity symbol MUST fail against spine.json
-        (spine_dir / "exports.json").write_text(json.dumps({
-            "version": 1, "spineSlug": "binary-search", "values": {},
-            "claims": {"C01": {"passed": True}, "C02": {"passed": True}, "C03": {"passed": True}},
-        }), encoding="utf-8")
         ghost_plan = copy.deepcopy(linked_plan)
-        ghost_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
         ghost_plan["claims"].append("C99_FAKE")
         ghost_plan["continuity"][0]["symbols"].append("GHOST_SYM")
         (video_dir / "plan.json").write_text(json.dumps(ghost_plan, indent=2), encoding="utf-8")
@@ -3186,22 +3493,24 @@ def self_test() -> None:
         assert any("GHOST_SYM" in e for e in sp_ghost), sp_ghost
 
         # Mutated exports.json claim ID is rejected by check_plan.py
-        (spine_dir / "exports.json").write_text(json.dumps({
-            "version": 1, "spineSlug": "binary-search", "values": {},
-            "claims": {"C01": {"passed": True}, "C99": {"passed": True}, "C03": {"passed": True}},
-        }), encoding="utf-8")
+        write_exports({"C02": {"extra": True}})
+        exp_doc = json.loads((spine_dir / "exports.json").read_text())
+        exp_doc["claims"]["C99"] = {"passed": True, "counterexamplePassed": True, "clause": "Orphan."}
+        (spine_dir / "exports.json").write_text(json.dumps(exp_doc), encoding="utf-8")
+        spine_obj["model"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
+        (spine_dir / "spine.json").write_text(json.dumps(spine_obj), encoding="utf-8")
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
         linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
         (video_dir / "plan.json").write_text(json.dumps(linked_plan, indent=2), encoding="utf-8")
         sp_bad_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
-        assert any("missing from exports.json" in e for e in sp_bad_errs), sp_bad_errs
+        assert any("C99" in e for e in sp_bad_errs), sp_bad_errs
 
-        # --sync-hashes updates stale spineRef cleanly
-        (spine_dir / "exports.json").write_text(json.dumps({
-            "version": 1, "spineSlug": "binary-search", "values": {},
-            "claims": {"C01": {"passed": True}, "C02": {"passed": True}, "C03": {"passed": True}},
-        }), encoding="utf-8")
+        # --sync-hashes updates stale spineRef cleanly after a valid change
+        write_exports()
+        linked_plan["spineRef"]["sha256"] = sha256_file(spine_dir / "spine.json")
+        linked_plan["spineRef"]["exportsSha256"] = sha256_file(spine_dir / "exports.json")
         stale_plan = copy.deepcopy(linked_plan)
-        stale_plan["spineRef"] = {"sha256": "0" * 64, "exportsSha256": "0" * 64}
+        stale_plan["spineRef"] = {"sha256": "0" * 64, "exportsSha256": "0" * 64, "revision": 0}
         (video_dir / "plan.json").write_text(json.dumps(stale_plan, indent=2), encoding="utf-8")
         stale_errs, _, _ = validate(video_dir / "plan.json", stage="plan")
         assert any("spineRef.sha256" in e for e in stale_errs), stale_errs
@@ -3715,30 +4024,12 @@ def self_test() -> None:
 
 
 def sync_plan_hashes(plan_path: Path) -> bool:
-    """Compute and write spineRef.{sha256,exportsSha256} for a plan with spinePath. Returns True if updated."""
-    plan_path = plan_path.resolve()
-    base = plan_path.parent
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    if not isinstance(plan, dict):
-        raise ValueError("plan.json top level must be an object")
-    sp_raw = plan.get("spinePath")
-    if not isinstance(sp_raw, str) or not sp_raw.strip():
-        return False
-    sp_cand = Path(sp_raw.strip())
-    spine_file = sp_cand.resolve() if sp_cand.is_absolute() else (base / sp_cand).resolve()
-    if not spine_file.is_file():
-        raise FileNotFoundError(f"spine.json not found: {sp_raw}")
-    ref_obj: dict[str, str] = {"sha256": sha256_file(spine_file)}
-    spine_doc = json.loads(spine_file.read_text(encoding="utf-8"))
-    model_cfg = spine_doc.get("model") if isinstance(spine_doc, dict) else None
-    exports_rel = model_cfg.get("exportsPath") if isinstance(model_cfg, dict) else None
-    if isinstance(exports_rel, str) and exports_rel.strip():
-        exp_file = safe_relative(spine_file.parent, exports_rel.strip())
-        if exp_file is not None and exp_file.is_file():
-            ref_obj["exportsSha256"] = sha256_file(exp_file)
-    plan["spineRef"] = ref_obj
-    plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return True
+    """Pin only valid linked plans. Return whether the plan changed."""
+    before = plan_path.read_bytes()
+    errors, _, _ = validate(plan_path, stage="plan", sync_hashes=True)
+    if errors:
+        raise ValueError("refusing to record hashes: " + "; ".join(errors[:5]))
+    return plan_path.read_bytes() != before
 
 
 def _canonical_lint_rule(rule: str) -> str:
@@ -3769,7 +4060,7 @@ def main() -> int:
     parser.add_argument("--sync-hashes", action="store_true", help="Update spineRef SHA-256 hashes in plan.json from linked spine.json/exports.json")
     parser.add_argument("--extract-prose", help="Write spoken lines as plain Markdown")
     parser.add_argument("--script-prose", help="Lint a screenplay's Spoken column before plan.json exists")
-    parser.add_argument("--lint-style", help="Optional explicit path to clear-guide-writing/scripts/lint_style.py")
+    parser.add_argument("--lint-style", help="Optional explicit path to lexis/scripts/lint_style.py")
     parser.add_argument("--self-test", action="store_true", help="Run built-in fixture checks")
     args = parser.parse_args()
     if args.self_test:
@@ -3797,10 +4088,10 @@ def main() -> int:
             target.write_text(prose_md, encoding="utf-8")
 
         peer_lint = find_peer_script(
-            "clear-guide-writing",
+            ("lexis", "clear-guide-writing"),
             "scripts/lint_style.py",
             explicit=args.lint_style,
-            env_var="CLEAR_GUIDE_LINT",
+            env_var=("LEXIS_LINT", "CLEAR_GUIDE_LINT"),
             anchor_file=Path(__file__),
         )
         if args.lint_style and peer_lint is None:
@@ -3872,8 +4163,8 @@ def main() -> int:
                 prose_errors.append(f"lint_style failed (exit {proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
         else:
             print(
-                "INFO: clear-guide-writing not installed; using built-in spoken checks "
-                "(install with: npx skills add Akhil-Theerthala/rhapsode --skill clear-guide-writing)",
+                "INFO: lexis (or legacy clear-guide-writing) not installed; using built-in spoken checks "
+                "(install with: npx skills add Akhil-Theerthala/rhapsode --skill lexis)",
                 file=sys.stderr,
             )
         for item in prose_warnings:
@@ -3889,17 +4180,6 @@ def main() -> int:
         parser.error("plan is required unless --self-test or --script-prose is used")
     plan_path = Path(args.plan)
     script_path = Path(args.script) if args.script else None
-
-    if args.sync_hashes:
-        try:
-            updated = sync_plan_hashes(plan_path)
-            if updated:
-                print("INFO: updated spineRef SHA-256 hashes in plan.json", file=sys.stderr)
-            else:
-                print("INFO: spinePath is null; no spineRef hashes to sync", file=sys.stderr)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(f"FAIL: --sync-hashes: {exc}", file=sys.stderr)
-            return 1
 
     def output_path(raw: str) -> Path:
         candidate = Path(raw)
@@ -3936,7 +4216,7 @@ def main() -> int:
             print(f"FAIL: cannot write prose: {exc}", file=sys.stderr)
             return 1
 
-    errors, warnings, timeline = validate(plan_path, script_path, stage=args.stage)
+    errors, warnings, timeline = validate(plan_path, script_path, stage=args.stage, sync_hashes=args.sync_hashes)
     if timeline is not None and args.write_captions:
         captions_cfg = plan_obj.get("captions") if isinstance(plan_obj, dict) else None
         base = plan_path.resolve().parent
@@ -3957,7 +4237,7 @@ def main() -> int:
                 except (OSError, ValueError) as exc:
                     errors.append(f"write-captions: {exc}")
                 else:
-                    errors, warnings, timeline = validate(plan_path, script_path, stage=args.stage)
+                    errors, warnings, timeline = validate(plan_path, script_path, stage=args.stage, sync_hashes=args.sync_hashes)
     if timeline is not None and args.write_timeline and not errors:
         try:
             write_output(args.write_timeline, json.dumps(timeline, indent=2) + "\n")

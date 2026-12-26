@@ -2,14 +2,16 @@
 
 ## Run options
 
-- **Effort, `entry_profile` & tier:** {{low | medium | high | ultra}} (no length limit) | `entry_profile`: {{novice | course_baseline | advanced}} | Tier {{A | B | C}} | **Spine:** {{`../spine/spine.json` or `null` (standalone)}}
-- **Manifest pointer:** `.lesson/<slug>/manifest.json` (`modalities.video.{activeVersion,planPath,deliveredPath,captionsPath,parableDir}`)
-- **Sources & SHA-256:** {{inherited from `spine.json`, or paths and hashes for all supplied resources}}
-- **Learner floor & objective:** {{who watches, assumed background (`ultra`: literacy + everyday arithmetic only), and target capability}}
+- **Depth, `entry_profile`, review effort & tier:** `depth`: {{low | medium | high}} | `entry_profile`: {{novice | practitioner | advanced}} | review effort: {{low | medium | high | ultra}} | Tier {{A | B | C}}
+- **Spine:** {{`../spine/spine.json`, `../../<series-slug>/spine/spine.json` for episodes, or `null` for an explicit waiver}}. **Revision:** {{N or unverified}}
+- **Episode only:** `seriesPath: "../../<series-slug>/series.json"`. Assigned concepts: {{primaryConceptIds}}. Recall: {{recallConceptIds}}.
+- **Manifest pointer:** `.lesson/<slug>/manifest.json` (`modalities.video.{activeVersion,planPath,deliveredPath,captionsPath,parableDir,completion,spineRevision,spineSha256,stale}`)
+- **Sources & SHA-256:** {{inherited from `spine.json`, or paths and hashes for all supplied resources on a waived standalone run}}
+- **Learner floor & objective:** {{who watches, what they already know, and target capability}}
 - **Format & presentation:** `1920x1080 @ 30fps` | `chrome: "none"` | `captionsMode: "{{sidecar | burned}}"`
-- **Narration:** {{`off`, or `elevenlabs` — `.env` path (never opened), model `eleven_v4`, `languageCode`, chosen voice name/ID & profile}}
-- **Sound design:** {{`minimal` when narrated — looping room tone (`-22 dB` relative gain) + 4–6 micro-SFX via `narrate.py --generate-sfx`; or `off`}}
-- **Render intent & paths:** {{preview only | render to `videos/<slug>.mp4` + `videos/<slug>.srt`}} | run folder `.lesson/<slug>/video/`
+- **Narration:** {{`off`, or `elevenlabs`, `.env` path (never opened), model `eleven_v4`, `languageCode`, chosen voice name/ID and profile}}
+- **Sound design:** {{`minimal` when narrated: looping room tone (`-22 dB` relative gain) + 4–6 micro-SFX via `narrate.py --generate-sfx`; or `off`}}
+- **Completion intent & paths:** {{`plan` | `preview` | `final` to project-root `videos/<slug>.mp4` + `videos/<slug>.srt` when final}} | run folder `.lesson/<slug>/video/`
 
 ## Presenter and retention plan
 
@@ -29,11 +31,11 @@
 
 ## Source coverage matrix
 
-Cover every core insight across all supplied resources at every effort (zero silent Pareto cuts). Mirror every ID in `plan.json.insights` (and `spine.json.concepts` when linked).
+Cover every core insight in scope at every depth. For linked plans, map each insight to `conceptIds` from the spine. For episodes, use the assigned scope. Record the reason and user approval for each deferral.
 
-| Insight ID | Source & section | Core insight (with prerequisites) | Chapter | Status / deferral reason |
-|---|---|---|---|---|
-| {{I01}} | {{Source}} | {{Core insight}} | {{CH01}} | {{core, or deferred: reason}} |
+| Insight ID | Spine concept IDs | Source & section | Core insight (with prerequisites) | Chapter | Status / deferral reason |
+|---|---|---|---|---|---|
+| {{I01}} | {{K02}} | {{Source}} | {{Core insight}} | {{CH01}} | {{core, or deferred: reason + user approval}} |
 
 ## Chapter and promise map
 
@@ -45,10 +47,10 @@ Cover every core insight across all supplied resources at every effort (zero sil
 |---|---|---|---|
 | {{P01}} | {{e.g., Why 1 billion sorted names takes only 30 guesses}} | {{S01-L03}} | {{S02-L04}} |
 
-## Notation, analogy ladder (`ultra`), limits, and runtime
+## Notation, novice analogy ladder, limits, and runtime
 
 - **Notation contract** *(inherited from `spine.json.symbols` when linked)*: {{`symbol` -> formal meaning / exact `spokenForm` / on-screen label / `claim:ID`}}
-- **Zero-Background Analogy Ladder** *(required when `effort == "ultra"`)*:
+- **Zero-Background Analogy Ladder** *(required when `entry_profile == "novice"` at any review effort)*:
 
 | Concept / Symbol | Everyday concrete anchor (literacy + arithmetic) | First introduced (Line ID) | Analogy breaking point (`boundary` Line ID) |
 |---|---|---|---|
@@ -59,7 +61,7 @@ Cover every core insight across all supplied resources at every effort (zero sil
 
 ## Critique log (Stage 3.5 — Core-7 + `V1–V3`)
 
-Withhold author rationale from blind reviewers. Every `HARD_FAULT` and `MUST_FIX` (including the `ultra` Novice-Viewer Script Check) requires resolution before Stage 4.
+This record is coordinator-only. Blind reviewers receive only sources or spine, agreed scope, learner settings, current script/plan/timeline, and deterministic evidence. Withhold author rationale, rejected alternatives, earlier drafts, scores, and critique history. Every `HARD_FAULT` and `MUST_FIX`, including the comprehension check for a `novice` video at any effort, requires resolution before Stage 4. If Parable runs the review, Parable controls the round budget. Factual or model corrections go to Episteme; this workspace never edits the spine directly.
 
 | Round | Critic / Role | ID | Severity | Code | Target | Evidence | Resolution |
 |---|---|---|---|---|---|---|---|

@@ -3,6 +3,8 @@
   "slug": "binary-search",
   "title": "Why binary search halves the work",
   "depth": "medium",
+  "entry_profile": "practitioner",
+  "revision": 1,
   "entryState": [
     {
       "id": "E01",
@@ -54,8 +56,8 @@
       "status": "core",
       "sourceStatus": "explicit",
       "groundingPattern": "WORKED_TO_FADED",
-      "summary": "Repeatedly halving an active window of size n reaches a single element in ceil(log2(n)) halvings.",
-      "boundary": "Applies to random-access sequences; linked lists lose O(log n) lookup time.",
+      "summary": "Repeatedly halving an active window of size n leaves a single candidate in ceil(log2(n)) halvings; confirming that card can take one more comparison.",
+      "boundary": "Applies to random-access sequences; linked lists lose O(log n) lookup time. A halving narrows to one candidate; it does not always prove that candidate is the target.",
       "sourceRefs": [
         "SRC01"
       ]
@@ -182,13 +184,13 @@
     {
       "id": "C03",
       "kind": "computed",
-      "statement": "Halving 16 sorted cards reaches 1 surviving card in 4 halvings, strictly fewer than 16 linear comparisons.",
+      "statement": "Halving 16 sorted cards leaves 1 surviving candidate in 4 halvings; checking that final card can add a possible fifth comparison, still far below 16 linear comparisons.",
       "epistemic": "verified",
       "hedgeNote": null,
-      "scope": "n = 16, exact integer halving count log2(16) = 4",
-      "predicate": "halvings(16) == 4 and halvings(16) < linear_worst(16)",
+      "scope": "n = 16, exact integer halving count log2(16) = 4; worst-case comparisons = 5 with a lower midpoint",
+      "predicate": "halvings(16) == 4 and worst_comparisons(16) == 5 and worst_comparisons(16) < linear_worst(16)",
       "exportKey": "C03",
-      "counterexample": "For n = 1, both linear scan and binary search require 1 comparison (no strict advantage).",
+      "counterexample": "If the target is the last card at index 15, a lower midpoint compares positions 8, 12, 14, 15, and 16: four halvings then a fifth confirmation comparison.",
       "conceptIds": [
         "K03"
       ],
@@ -202,7 +204,7 @@
     "scriptPath": null,
     "command": null,
     "exportsPath": "exports.example.json",
-    "exportsSha256": "fef2cb0ba687f332cae2d928a0df30617334995aa5d5ae97759b00384c4be94b"
+    "exportsSha256": "06382a490ad5ae66e7236ae8fe93c784c1aeee5f8c5175a39689f3a72f4b54a5"
   },
   "visualHandoff": {
     "theme": "dark",

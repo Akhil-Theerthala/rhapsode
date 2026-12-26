@@ -115,6 +115,8 @@ export interface Timeline {
     slug: string;
     title: string;
     compositionId: string;
+    depth: "low" | "medium" | "high";
+    entry_profile: "novice" | "practitioner" | "advanced" | null;
     effort: "low" | "medium" | "high" | "ultra";
     fps: number;
     width: number;
@@ -128,7 +130,7 @@ export interface Timeline {
   };
   sfxEvents: TimelineSfxEvent[];
   sampleFrames: number[];
-  boundaryFrames: [number, number, number][];
+  boundaryFrames: number[][];
   scenes: TimelineScene[];
   transitions: TimelineTransition[];
   lines: TimelineLine[];

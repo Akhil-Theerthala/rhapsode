@@ -1,6 +1,7 @@
 {
   "version": 1,
   "spineSlug": "binary-search",
+  "spineRevision": 1,
   "modelSha256": null,
   "model_types": ["discrete_table"],
   "prng_seed": null,
@@ -9,10 +10,11 @@
     "linearWorst": 16,
     "halvingTrace": [16, 8, 4, 2, 1],
     "halvingSteps": 4,
+    "worstComparisons": 5,
     "presets": [
-      { "n": 16, "linearWorst": 16, "halvings": 4 },
-      { "n": 1024, "linearWorst": 1024, "halvings": 10 },
-      { "n": 1000000000, "linearWorst": 1000000000, "halvings": 30 }
+      { "n": 16, "linearWorst": 16, "halvings": 4, "worstComparisons": 5 },
+      { "n": 1024, "linearWorst": 1024, "halvings": 10, "worstComparisons": 11 },
+      { "n": 1000000000, "linearWorst": 1000000000, "halvings": 30, "worstComparisons": 30 }
     ]
   },
   "claims": {
@@ -36,17 +38,18 @@
     },
     "C03": {
       "passed": true,
-      "operands": { "n": 16, "halvings": 4, "linearWorst": 16 },
-      "rendered": "4",
+      "operands": { "n": 16, "halvings": 4, "worstComparisons": 5, "linearWorst": 16 },
+      "rendered": "5",
       "result": true,
       "tolerance": null,
       "counterexamplePassed": true,
-      "clause": "Halving 16 sorted cards reaches 1 card in 4 halvings, beating 16 linear comparisons."
+      "clause": "Four halvings leave 1 candidate among 16 sorted cards; checking that final card can take a fifth comparison, still far below 16 linear comparisons."
     }
   },
   "test_vectors": [
     { "fn": "halvingSteps", "inputs": { "n": 16 }, "expected": 4, "tol": 0 },
     { "fn": "halvingSteps", "inputs": { "n": 1024 }, "expected": 10, "tol": 0 },
+    { "fn": "worstComparisons", "inputs": { "n": 16 }, "expected": 5, "tol": 0 },
     { "fn": "firstDrop", "inputs": { "n": 16 }, "expected": 8, "tol": 0 }
   ]
 }

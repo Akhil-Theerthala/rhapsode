@@ -2,6 +2,32 @@
 
 All notable changes to this repository are recorded here.
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- **Paideia collection identity:** Adopted Paideia as the project name. Rhapsode stays the single-lesson skill. Installation URLs keep `Akhil-Theerthala/rhapsode` until a remote repository rename exists.
+- **Episteme (`skills/episteme/`):** Extracted Rhapsode Stages 1–3 into a dedicated verification skill owning sources, learner settings, prerequisites, the Knowledge Spine, reference model, exports, hash freshness, revision records, and rollback requests. Added `review.example.json` and `validate_spine.py --migrate-legacy`.
+- **Epos (`skills/epos/`):** Added playlist planning and production with a series manifest, shared spine revision, unique episode slugs, primary concept ownership, shared notation and narrator conventions, playlist index, and `check_series.py`.
+- **Parable series review:** Added `references/series-review.md` with checks for missing prerequisites, repetition, difficulty jumps, unresolved promises, and the final learning goal.
+- **Lexis (`skills/lexis/`):** Renamed Clear Guide Writing to Lexis. Directory and frontmatter name changed together. `scripts/lint_style.py` and its CLI remain stable. Trusted linter discovery looks for `lexis` first and falls back to `clear-guide-writing`.
+
+### Changed
+
+- **Evidence freshness:** `--sync-hashes` now refuses stale exports after a model change, checks `spineRevision`, records spine revision in the manifest, and flags affected deliverables `stale: true`. Mimesis validates the spine and exports contract before pinning `spineRef`.
+- **Learner controls:** `spine.json` stores `entry_profile` (`novice`, `practitioner`, `advanced`) and `revision`. `course_baseline` and `researcher` are legacy aliases. Depth, learner profile, and review effort resolve independently. Review effort never turns a learner into a novice.
+- **Single review decision:** Parable uses one acceptance rule in `references/effort.md`. Any confirmed `HARD_FAULT` or open `MUST_FIX` blocks promotion at every effort. Score `3` effects are defined per effort.
+- **Concept coverage:** Video insights link to spine concept IDs. Every core concept needs a mapped insight or a user-approved deferred insight.
+- **Predictable handoffs:** Standardized the live HTML path at `.lesson/<slug>/html/lesson.html`, project-root delivery paths, completion levels for video (`plan`, `preview`, `final`), blind-review packets without author rationale, novice comprehension checks for every novice video, model fallback rules after reserving the author and confirmer, and independent-reviewer fallbacks.
+- **Spine ownership:** Episteme alone edits the spine. Rhapsode, Mimesis, Epos, and Parable request corrections and rollbacks through Episteme.
+- **Creative defaults vs. mandatory checks:** Video pacing and composition targets are defaults. Reviewers must explain learning impact before treating a departure as a defect.
+- **Audio and sync:** Aligned loudness at `-16` to `-14 LUFS`, true peak `<= -1.0 dBTP`, and LRA target `4–8 LU` with hard maximum `10 LU`. Required an isolated dialogue stem when background sound is present. Asset sync now refreshes Remotion's imported `timeline.json` and `captions.json`. Silent projects skip provider key-leak scans.
+
+### Fixed
+
+- **Binary search example:** Distinguished four halvings to one surviving candidate from a possible fifth comparison. Updated spine, exports, screenplay, plan, and HTML fixture together.
+- **Legacy spine migration:** `--migrate-legacy` preserves concept IDs and adds missing learner settings and revision metadata. Incomplete or stale exports must be regenerated before migration.
+
 ## [0.3.2] - 2026-12-26
 
 ### Added

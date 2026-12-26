@@ -4,7 +4,7 @@
 Usage:
   python3 validate_spine.py .lesson/<slug>/spine/spine.json --pre-export
   python3 validate_spine.py .lesson/<slug>/spine/spine.json --sync-hashes
-  python3 validate_spine.py spine.json --plan ../video/plan.json --html ../html/v0/lesson.html
+  python3 validate_spine.py spine.json --plan ../video/plan.json --html ../html/lesson.html
   python3 validate_spine.py --self-test
 
 Uses only the Python 3.9+ standard library.
@@ -28,6 +28,23 @@ from pathlib import Path
 SPINE_VERSION = 1
 DEPTHS = {"low", "medium", "high"}
 EFFORTS = {"low", "medium", "high", "ultra"}
+ENTRY_PROFILES = {"novice", "practitioner", "advanced"}
+ENTRY_PROFILE_ALIASES = {"course_baseline": "practitioner", "researcher": "advanced"}
+LEGACY_ENTRY_PROFILE_DEFAULT = "practitioner"
+
+
+def normalize_entry_profile(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower().replace("-", "_")
+    if text in ENTRY_PROFILES:
+        return text
+    return ENTRY_PROFILE_ALIASES.get(text)
+
+
+def spine_revision(spine: dict) -> int:
+    raw = spine.get("revision", 1)
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1 else 1
 CONCEPT_STATUSES = {"core", "prereq", "boundary", "deferred"}
 SOURCE_STATUSES = {"explicit", "assumed", "added", "boundary_only"}
 GROUNDING_PATTERNS = {
@@ -71,8 +88,9 @@ VOID_TAGS = {
 
 SCHEMAS: dict[str, set[str]] = {
     "root": {
-        "version", "slug", "title", "depth", "entryState", "sources",
-        "concepts", "edges", "symbols", "claims", "model", "visualHandoff",
+        "version", "slug", "title", "depth", "entry_profile", "revision",
+        "entryState", "sources", "concepts", "edges", "symbols", "claims",
+        "model", "visualHandoff",
     },
     "entry": {"id", "label"},
     "source": {"id", "label", "kind", "path", "uri", "sha256", "locator"},
@@ -122,7 +140,7 @@ def _default_workspace_root(spine_dir: Path) -> Path:
 
 
 def safe_rel(base: Path, raw: object) -> Path | None:
-    if not isinstance(raw, str) or not raw or Path(raw).is_absolute():
+    if not isinstance(raw, str) or not raw.strip() or "\x00" in raw or Path(raw).is_absolute():
         return None
     target = (base / raw).resolve()
     try:
@@ -248,14 +266,55 @@ class _ClaimAttrScanner(HTMLParser):
                 break
 
 
+def _mark_stale_modalities(manifest: dict, spine_sha: str, revision: int) -> list[str]:
+    """Flag deliverables whose recorded spine hash/revision no longer matches the live spine."""
+    notes: list[str] = []
+    modalities = manifest.get("modalities")
+    if not isinstance(modalities, dict):
+        return notes
+    spine_meta = manifest.get("spine") if isinstance(manifest.get("spine"), dict) else {}
+    old_sha = spine_meta.get("sha256")
+    old_rev = spine_meta.get("revision")
+    spine_changed = (isinstance(old_sha, str) and old_sha != spine_sha) or (
+        isinstance(old_rev, int) and old_rev != revision
+    )
+    for name, mod in modalities.items():
+        if not isinstance(mod, dict):
+            continue
+        rec_sha = mod.get("spineSha256")
+        rec_rev = mod.get("spineRevision")
+        mismatch = (
+            (isinstance(rec_sha, str) and rec_sha != spine_sha)
+            or (isinstance(rec_rev, int) and rec_rev != revision)
+            or (spine_changed and rec_sha is None and rec_rev is None and bool(mod.get("activeVersion")))
+        )
+        if mismatch:
+            if mod.get("stale") is not True:
+                notes.append(f"flagged modalities.{name} stale (spine revision {revision}, sha {spine_sha[:12]})")
+            mod["stale"] = True
+            mod["staleReason"] = "spine changed; re-run affected checks and rebuild this deliverable"
+    return notes
+
+
 def sync_hashes(
     spine_path: Path,
     manifest_path: Path | None = None,
+    *,
+    workspace_root: Path | None = None,
+    skip_source_files: bool = False,
 ) -> list[str]:
-    """Compute and write modelSha256 (in exports.json), exportsSha256 (in spine.json), and optional manifest sha256."""
+    """Sync exports/spine/manifest hashes only when exports are fresh; flag stale deliverables.
+
+    A changed model script makes exports.json stale. The sync refuses to attach the new model
+    digest to old results; regenerate exports.json first, then sync.
+    """
     notes: list[str] = []
     spine_path = spine_path.resolve()
     spine_dir = spine_path.parent
+    errors, _ = validate_spine(spine_path, workspace_root, skip_source_files=skip_source_files,
+                               check_export_hash=False)
+    if errors:
+        raise RuntimeError("refusing to sync invalid evidence: " + "; ".join(errors))
 
     try:
         spine = json.loads(spine_path.read_text(encoding="utf-8"))
@@ -268,28 +327,13 @@ def sync_hashes(
     spine_changed = False
     if isinstance(model, dict) and model.get("mode") in {"executable", "truth_table"}:
         epath = safe_rel(spine_dir, model.get("exportsPath") or "exports.json")
-        if epath is not None and epath.is_file():
-            if model.get("mode") == "executable" and model.get("scriptPath"):
-                mpath = safe_rel(spine_dir, model["scriptPath"])
-                if mpath is not None and mpath.is_file():
-                    model_sha = sha256_file(mpath)
-                    try:
-                        exp = json.loads(epath.read_text(encoding="utf-8"))
-                    except (OSError, json.JSONDecodeError) as exc:
-                        raise RuntimeError(f"cannot read exports.json: {exc}") from exc
-                    if isinstance(exp, dict) and exp.get("modelSha256") != model_sha:
-                        exp["modelSha256"] = model_sha
-                        epath.write_text(json.dumps(exp, indent=2) + "\n", encoding="utf-8")
-                        notes.append(f"updated exports.json modelSha256 -> {model_sha[:12]}")
-
-            exp_sha = sha256_file(epath)
-            if model.get("exportsSha256") != exp_sha:
-                model["exportsSha256"] = exp_sha
-                spine_changed = True
-                notes.append(f"updated spine.json exportsSha256 -> {exp_sha[:12]}")
-
-    if spine_changed:
-        spine_path.write_text(json.dumps(spine, indent=2) + "\n", encoding="utf-8")
+        if epath is None or not epath.is_file():
+            raise RuntimeError("exports.json not found; regenerate exports before syncing hashes")
+        exp_sha = sha256_file(epath)
+        if model.get("exportsSha256") != exp_sha:
+            model["exportsSha256"] = exp_sha
+            spine_changed = True
+            notes.append(f"updated spine.json exportsSha256 -> {exp_sha[:12]}")
 
     target_manifest = manifest_path.resolve() if manifest_path is not None else None
     if (
@@ -298,23 +342,81 @@ def sync_hashes(
         and len(spine_dir.parents) >= 3
         and spine_dir.parents[1].name == ".lesson"
     ):
-        candidate = spine_dir.parent / "manifest.json"
-        if candidate.is_file():
-            target_manifest = candidate
+        target_manifest = spine_dir.parent / "manifest.json"
 
     if target_manifest is not None and target_manifest.is_file():
         try:
             manifest = json.loads(target_manifest.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            manifest = None
-        if isinstance(manifest, dict) and isinstance(manifest.get("spine"), dict):
-            spine_sha = sha256_file(spine_path)
-            if manifest["spine"].get("sha256") != spine_sha:
-                manifest["spine"]["sha256"] = spine_sha
-                manifest["updatedAt"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                target_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-                notes.append(f"updated {target_manifest.name} spine.sha256 -> {spine_sha[:12]}")
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"cannot read {target_manifest}: {exc}") from exc
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("spine"), dict):
+            raise RuntimeError(f"{target_manifest}: expected a manifest with a spine object")
+    elif target_manifest is not None:
+        manifest = {"schemaVersion": "1.0", "slug": spine["slug"], "modalities": {}, "spine": {}}
+    if spine_changed:
+        spine_path.write_text(json.dumps(spine, indent=2) + "\n", encoding="utf-8")
+    if target_manifest is not None:
+        spine_sha = sha256_file(spine_path)
+        revision = spine_revision(spine)
+        before = copy.deepcopy(manifest)
+        notes.extend(_mark_stale_modalities(manifest, spine_sha, revision))
+        manifest["spine"].update(sha256=spine_sha, revision=revision)
+        if target_manifest.parent == spine_dir.parent:
+            manifest["spine"]["path"] = f"{spine_dir.name}/{spine_path.name}"
+            manifest["spine"]["exportsPath"] = (
+                f"{spine_dir.name}/{epath.relative_to(spine_dir)}" if model["mode"] != "none" else None
+            )
+        if manifest != before:
+            manifest["updatedAt"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            target_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            notes.append(f"updated {target_manifest.name} at revision {revision}, sha {spine_sha[:12]}")
 
+    return notes
+
+
+def migrate_legacy_spine(spine_path: Path, entry_profile: str | None = None, *,
+                         workspace_root: Path | None = None, skip_source_files: bool = False) -> list[str]:
+    """Add learner settings and a revision to older valid spines without changing concept IDs."""
+    spine_path = spine_path.resolve()
+    errors, _ = validate_spine(spine_path, workspace_root, skip_source_files=skip_source_files)
+    if errors:
+        raise RuntimeError("refusing to migrate invalid evidence: " + "; ".join(errors))
+    try:
+        spine = json.loads(spine_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"cannot read spine.json: {exc}") from exc
+    if not isinstance(spine, dict):
+        raise RuntimeError("spine.json root must be a JSON object")
+    notes: list[str] = []
+    profile = normalize_entry_profile(entry_profile) if entry_profile is not None else None
+    if entry_profile is not None and profile is None:
+        raise RuntimeError("entry_profile must be novice, practitioner, or advanced")
+    current = normalize_entry_profile(spine.get("entry_profile"))
+    target = current or profile or LEGACY_ENTRY_PROFILE_DEFAULT
+    if current and profile and current != profile:
+        raise RuntimeError("change an existing learner profile through a new reviewed revision")
+    if spine.get("entry_profile") != target:
+        spine["entry_profile"] = target
+        notes.append(f"set spine.entry_profile -> {target}")
+    if "revision" not in spine:
+        spine["revision"] = 1
+        notes.append("set spine.revision -> 1")
+        model = spine["model"]
+        if model["mode"] != "none":
+            if not model.get("exportsPath"):
+                model["exportsPath"] = "exports.json"
+                notes.append("set model.exportsPath -> exports.json")
+            path = safe_rel(spine_path.parent, model["exportsPath"])
+            exports = json.loads(path.read_text(encoding="utf-8"))
+            if "spineRevision" in exports and (type(exports["spineRevision"]) is not int or exports["spineRevision"] != 1):
+                raise RuntimeError("legacy exports have a conflicting revision")
+            if "spineRevision" not in exports:
+                exports["spineRevision"] = 1
+                path.write_text(json.dumps(exports, indent=2) + "\n", encoding="utf-8")
+                model["exportsSha256"] = sha256_file(path)
+                notes.append("set exports.spineRevision -> 1 and refreshed exportsSha256")
+    if notes:
+        spine_path.write_text(json.dumps(spine, indent=2) + "\n", encoding="utf-8")
     return notes
 
 
@@ -325,6 +427,7 @@ def validate_spine(
     html_path: Path | None = None,
     skip_source_files: bool = False,
     pre_export: bool = False,
+    check_export_hash: bool = True,
 ) -> tuple[list[str], list[str]]:
     errs: list[str] = []
     spine_path = spine_path.resolve()
@@ -342,6 +445,16 @@ def validate_spine(
     if spine.get("version") != SPINE_VERSION:
         errs.append(f"spine.version: must be {SPINE_VERSION}")
     check_enum(spine, "depth", "depth", "spine", errs)
+    if "entry_profile" in spine:
+        if normalize_entry_profile(spine.get("entry_profile")) is None:
+            errs.append(
+                "spine.entry_profile: must be 'novice', 'practitioner', or 'advanced' "
+                "(legacy alias 'course_baseline' accepted)"
+            )
+    if "revision" in spine:
+        rev = spine.get("revision")
+        if not isinstance(rev, int) or isinstance(rev, bool) or rev < 1:
+            errs.append("spine.revision: must be a positive integer")
 
     # 1. Entry states
     entry_ids: set[str] = set()
@@ -568,6 +681,10 @@ def validate_spine(
     # 6. Claims + bidirectional exports.json parity
     model = check_obj(spine.get("model"), "model", "model", errs) or {}
     mode = check_enum(model, "mode", "model.mode", "model", errs)
+    if mode == "none" and any(model.get(key) is not None for key in ("exportsPath", "exportsSha256")):
+        errs.append("model: omit exportsPath and exportsSha256 or set both to null for mode 'none'")
+    if mode in ("truth_table", "executable") and "revision" in spine and safe_rel(spine_dir, model.get("exportsPath")) is None:
+        errs.append("model.exportsPath: relative path inside the spine folder required")
     claims: dict[str, dict] = {}
     computed_keys: set[str] = set()
     raw_claims = spine.get("claims")
@@ -621,11 +738,11 @@ def validate_spine(
             errs.append(f"model.exportsPath: exports file not found ({model.get('exportsPath')})")
         else:
             pinned_exp = model.get("exportsSha256")
-            if not isinstance(pinned_exp, str) or not HEX64.fullmatch(pinned_exp):
+            if check_export_hash and (not isinstance(pinned_exp, str) or not HEX64.fullmatch(pinned_exp)):
                 errs.append(
                     "model.exportsSha256: required 64-hex lowercase SHA-256 (run --sync-hashes to populate)"
                 )
-            elif sha256_file(epath) != pinned_exp:
+            elif check_export_hash and sha256_file(epath) != pinned_exp:
                 errs.append("model.exportsSha256: exports.json digest mismatch")
 
             try:
@@ -638,6 +755,10 @@ def validate_spine(
                 exp = {}
             if exp.get("version") != SPINE_VERSION or exp.get("spineSlug") != spine.get("slug"):
                 errs.append(f"exports.json: version must be {SPINE_VERSION} and spineSlug must match spine.slug")
+            if "revision" in spine and (type(exp.get("spineRevision")) is not int or exp.get("spineRevision") != spine["revision"]):
+                errs.append(
+                    "exports.json.spineRevision: must match spine.revision; regenerate exports.json after a revision change"
+                )
 
             if mode == "executable":
                 script_raw = model.get("scriptPath")
@@ -650,14 +771,19 @@ def validate_spine(
                     elif exp.get("modelSha256") != sha256_file(mpath):
                         errs.append("exports.json: modelSha256 missing or stale against scriptPath")
 
+            elif "modelSha256" not in exp or exp["modelSha256"] is not None:
+                errs.append("exports.json.modelSha256: must be null for truth tables")
             mtypes = exp.get("model_types")
-            if mtypes is not None:
-                if not isinstance(mtypes, list) or any(not isinstance(mt, str) or mt not in MODEL_TYPES for mt in mtypes):
-                    errs.append(f"exports.json.model_types: must be a list of {sorted(MODEL_TYPES)}")
-                elif "stochastic" in mtypes:
-                    seed = exp.get("prng_seed")
-                    if not isinstance(seed, int) or isinstance(seed, bool):
-                        errs.append("exports.json.prng_seed: integer required when 'stochastic' in model_types")
+            if not isinstance(mtypes, list) or any(not isinstance(mt, str) or mt not in MODEL_TYPES for mt in mtypes):
+                errs.append(f"exports.json.model_types: must be a list of {sorted(MODEL_TYPES)}")
+            elif "stochastic" in mtypes and type(exp.get("prng_seed")) is not int:
+                errs.append("exports.json.prng_seed: integer required when 'stochastic' in model_types")
+            elif "prng_seed" not in exp or (exp["prng_seed"] is not None and type(exp["prng_seed"]) is not int):
+                errs.append("exports.json.prng_seed: integer or null required")
+            if not isinstance(exp.get("values"), dict):
+                errs.append("exports.json.values: object required")
+            if "test_vectors" in exp and not isinstance(exp["test_vectors"], list):
+                errs.append("exports.json.test_vectors: list required")
 
             raw_exp_claims = exp.get("claims")
             if not isinstance(raw_exp_claims, dict):
@@ -678,6 +804,11 @@ def validate_spine(
                     errs.append(f"exports.json.claims[{k}]: counterexamplePassed must be true")
                 elif not (isinstance(rec.get("clause"), str) and rec["clause"].strip()):
                     errs.append(f"exports.json.claims[{k}]: non-empty clause required")
+                if isinstance(rec, dict):
+                    if not isinstance(rec.get("operands"), dict) or not {"result", "tolerance"} <= rec.keys():
+                        errs.append(f"exports.json.claims[{k}]: operands object, result and tolerance required")
+                    if not isinstance(rec.get("rendered"), str) or not rec["rendered"].strip():
+                        errs.append(f"exports.json.claims[{k}]: non-empty rendered string required")
 
     # 7. Optional consumer bindings (Mimesis plan.json & Rhapsode HTML)
     spine_sha = sha256_file(spine_path)
@@ -687,7 +818,9 @@ def validate_spine(
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             errs.append(f"plan.json: cannot read JSON ({exc})")
             plan = None
-        if isinstance(plan, dict):
+        if not isinstance(plan, dict):
+            errs.append("plan.json: object required")
+        else:
             sp_raw = plan.get("spinePath")
             if sp_raw is not None:
                 if not isinstance(sp_raw, str) or not sp_raw.strip():
@@ -698,8 +831,14 @@ def validate_spine(
                     if sp_resolved != spine_path.resolve():
                         errs.append(f"plan.json: spinePath {sp_raw!r} does not resolve to {spine_path.name}")
             ref = plan.get("spineRef")
+            if sp_raw is not None and not isinstance(ref, dict):
+                errs.append("plan.json: spineRef required when spinePath is set")
             if ref is not None and (not isinstance(ref, dict) or ref.get("sha256") != spine_sha):
                 errs.append("plan.json: spineRef.sha256 does not match spine.json")
+            if isinstance(ref, dict) and "revision" in spine and ref.get("revision") != spine.get("revision"):
+                errs.append("plan.json: spineRef.revision does not match spine.json")
+            if isinstance(ref, dict) and ref.get("exportsSha256") != model.get("exportsSha256"):
+                errs.append("plan.json: spineRef.exportsSha256 does not match spine.json")
             for cid in plan.get("claims") or []:
                 if cid not in claims:
                     errs.append(f"plan.json: claim {cid!r} not in spine.json")
@@ -768,6 +907,7 @@ def self_test() -> None:
         exports = {
             "version": 1,
             "spineSlug": "binary-search",
+            "spineRevision": 1,
             "modelSha256": model_sha,
             "model_types": ["state_machine", "graph_structural"],
             "prng_seed": None,
@@ -793,6 +933,8 @@ def self_test() -> None:
             "slug": "binary-search",
             "title": "Binary search",
             "depth": "medium",
+            "entry_profile": "practitioner",
+            "revision": 1,
             "entryState": [{"id": "E01", "label": "Ordering numbers"}],
             "sources": [{"id": "SRC01", "label": "Notes", "kind": "file", "path": "notes.md", "sha256": src_sha}],
             "concepts": [
@@ -874,10 +1016,11 @@ def self_test() -> None:
         assert validate_spine(pre_path, workspace_root=root, pre_export=True)[0] == []
         assert any("exports file not found" in e for e in validate_spine(pre_path, workspace_root=root)[0])
 
-        # 4. --sync-hashes updates stale modelSha256 and exportsSha256 cleanly
+        # 4. --sync-hashes rejects stale exports, accepts fresh exports, and flags stale deliverables
         sync_dir = root / ".lesson" / "sync-demo" / "spine"
         sync_dir.mkdir(parents=True)
-        (sync_dir / "model.py").write_text("assert 8 // 2 == 4\n", encoding="utf-8")
+        model_script = sync_dir / "model.py"
+        model_script.write_text("assert 8 // 2 == 4\n", encoding="utf-8")
         sync_exp = copy.deepcopy(exports)
         sync_exp["modelSha256"] = "0" * 64
         (sync_dir / "exports.json").write_text(json.dumps(sync_exp, indent=2), encoding="utf-8")
@@ -886,9 +1029,49 @@ def self_test() -> None:
         sync_sp_path = sync_dir / "spine.json"
         sync_sp_path.write_text(json.dumps(sync_sp, indent=2), encoding="utf-8")
         assert validate_spine(sync_sp_path, workspace_root=root)[0] != []
+        try:
+            sync_hashes(sync_sp_path)
+        except RuntimeError as exc:
+            assert "stale" in str(exc)
+        else:
+            raise AssertionError("sync_hashes accepted stale exports after model change")
+        assert json.loads((sync_dir / "exports.json").read_text())["modelSha256"] == "0" * 64
+        sync_exp["modelSha256"] = sha256_file(model_script)
+        (sync_dir / "exports.json").write_text(json.dumps(sync_exp, indent=2), encoding="utf-8")
+        manifest_path = sync_dir.parent / "manifest.json"
+        manifest_path.write_text(json.dumps({
+            "spine": {"sha256": "0" * 64, "revision": 1},
+            "modalities": {"html": {"activeVersion": "v0", "spineSha256": "0" * 64, "spineRevision": 1}},
+        }), encoding="utf-8")
         notes = sync_hashes(sync_sp_path)
-        assert len(notes) >= 2, notes
+        assert any("exportsSha256" in note for note in notes), notes
         assert validate_spine(sync_sp_path, workspace_root=root)[0] == []
+        synced_manifest = json.loads(manifest_path.read_text())
+        assert synced_manifest["modalities"]["html"]["stale"] is True
+        assert synced_manifest["spine"]["revision"] == 1
+
+        # 4b. Legacy entry_profile alias accepted; missing learner settings migrate without ID changes
+        legacy = copy.deepcopy(base_spine)
+        legacy["entry_profile"] = "course_baseline"
+        assert run_case(legacy, "legacy_alias") == []
+        legacy_missing = copy.deepcopy(base_spine)
+        legacy_missing.pop("entry_profile")
+        legacy_missing.pop("revision")
+        legacy_exports = copy.deepcopy(exports)
+        legacy_exports.pop("spineRevision")
+        legacy_exp_path = spine_dir / "legacy_exports.json"
+        legacy_exp_path.write_text(json.dumps(legacy_exports), encoding="utf-8")
+        legacy_missing["model"].update(exportsPath=legacy_exp_path.name, exportsSha256=sha256_file(legacy_exp_path))
+        legacy_path = spine_dir / "legacy_missing.json"
+        legacy_path.write_text(json.dumps(legacy_missing), encoding="utf-8")
+        assert validate_spine(legacy_path, workspace_root=root)[0] == []
+        migrated = migrate_legacy_spine(legacy_path, "novice")
+        assert any("entry_profile" in note for note in migrated), migrated
+        loaded = json.loads(legacy_path.read_text())
+        assert loaded["entry_profile"] == "novice" and loaded["revision"] == 1
+        assert validate_spine(legacy_path)[0] == []
+        assert migrate_legacy_spine(legacy_path, "novice") == []
+        assert [c["id"] for c in loaded["concepts"]] == ["K01", "K02"]
 
         # 5. HTML comment and hidden data-claim cannot pass --html
         comment_html = root / "comment.html"
@@ -991,6 +1174,8 @@ def self_test() -> None:
         }]
         tierc["visualHandoff"] = None
         assert run_case(tierc, "tierc") == []
+        tierc["model"]["exportsPath"] = "exports.json"
+        assert any("exportsPath" in e for e in run_case(tierc, "tierc_stale"))
 
         # 13. Bundled example asset check (when run from repo or installed skill)
         assets_spine = Path(__file__).resolve().parents[1] / "assets" / "spine.example.json"
@@ -1007,7 +1192,9 @@ def main() -> int:
     ap.add_argument("--html", type=Path, help="Optional Rhapsode HTML lesson to check data-claim bindings")
     ap.add_argument("--manifest", type=Path, help="Optional manifest.json to sync spine.sha256 with --sync-hashes")
     ap.add_argument("--pre-export", action="store_true", help="Stage 2 mode: validate spine.json before exports.json exists")
-    ap.add_argument("--sync-hashes", action="store_true", help="Recompute and write modelSha256 and exportsSha256 before validating")
+    ap.add_argument("--sync-hashes", action="store_true", help="Validate fresh exports, then update exportsSha256/spine/manifest and flag stale deliverables")
+    ap.add_argument("--migrate-legacy", action="store_true", help="Add missing entry_profile/revision to an older spine without changing IDs")
+    ap.add_argument("--entry-profile", choices=sorted(ENTRY_PROFILES), help="Learner profile for --migrate-legacy")
     ap.add_argument("--skip-source-files", action="store_true", help="Skip reading local file sources on disk")
     ap.add_argument("--print-order", action="store_true", help="Print topological concept order on pass")
     ap.add_argument("--self-test", action="store_true", help="Run standalone built-in fixture checks")
@@ -1020,10 +1207,21 @@ def main() -> int:
     if not args.spine:
         ap.error("spine path is required unless --self-test is used")
 
-    if args.sync_hashes:
+    if args.migrate_legacy:
         try:
-            sync_notes = sync_hashes(args.spine, manifest_path=args.manifest)
-        except RuntimeError as exc:
+            migrate_notes = migrate_legacy_spine(args.spine, args.entry_profile,
+                                                workspace_root=args.workspace_root, skip_source_files=args.skip_source_files)
+        except (RuntimeError, OSError, ValueError) as exc:
+            print(f"FAIL: --migrate-legacy: {exc}", file=sys.stderr)
+            return 1
+        for note in migrate_notes:
+            print(f"MIGRATE: {note}")
+
+    if args.sync_hashes or args.migrate_legacy:
+        try:
+            sync_notes = sync_hashes(args.spine, manifest_path=args.manifest,
+                                     workspace_root=args.workspace_root, skip_source_files=args.skip_source_files)
+        except (RuntimeError, OSError) as exc:
             print(f"FAIL: --sync-hashes: {exc}", file=sys.stderr)
             return 1
         for note in sync_notes:

@@ -11,6 +11,7 @@ Uses only the Python 3.9+ standard library.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -112,31 +113,42 @@ def _global_skill_roots() -> tuple[Path, ...]:
 
 
 def find_peer_script(
-    peer_skill: str,
+    peer_skill: str | tuple[str, ...] | list[str],
     rel_script: str,
     *,
     explicit: str | Path | None = None,
-    env_var: str | None = None,
+    env_var: str | tuple[str, ...] | None = None,
     anchor_file: Path | None = None,
 ) -> Path | None:
-    """Locate a peer skill's script from trusted roots ONLY (never CWD)."""
+    """Locate a peer skill's script from trusted roots ONLY (never CWD).
+
+    Accepts one skill name or a preference list (lexis first, legacy clear-guide-writing second).
+    """
+    names = (peer_skill,) if isinstance(peer_skill, str) else tuple(peer_skill)
+    if "lexis" in names and "clear-guide-writing" not in names:
+        names = names + ("clear-guide-writing",)
+    env_vars = (env_var,) if isinstance(env_var, str) else tuple(env_var or ())
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit).expanduser())
-    if env_var and os.environ.get(env_var):
-        candidates.append(Path(os.environ[env_var]).expanduser())
+    for ev in env_vars:
+        if ev and os.environ.get(ev):
+            candidates.append(Path(os.environ[ev]).expanduser())
 
+    roots: list[Path] = []
     if anchor_file is not None:
         res_parents = anchor_file.resolve().parents
         if len(res_parents) >= 3:
-            candidates.append(res_parents[2] / peer_skill / rel_script)
+            roots.append(res_parents[2])
 
     skills_env = os.environ.get("RHAPSODE_SKILLS_DIR")
     if skills_env:
-        candidates.append(Path(skills_env).expanduser() / peer_skill / rel_script)
+        roots.append(Path(skills_env).expanduser())
 
-    for root in _global_skill_roots():
-        candidates.append(root / peer_skill / rel_script)
+    roots.extend(_global_skill_roots())
+    for name in names:
+        for root in roots:
+            candidates.append(root / name / rel_script)
 
     seen: set[Path] = set()
     for path in candidates:
@@ -491,6 +503,10 @@ def check_lesson(
             errors.append("exports.json root must be a JSON object")
         else:
             exports_dict = exports
+            if exports.get("version") != 1:
+                errors.append("exports.json.version must be 1")
+            if sc.widgets and (not isinstance(exports.get("test_vectors"), list) or not exports["test_vectors"]):
+                errors.append("exports.json.test_vectors required for interactive widgets")
             model_types = exports_dict.get("model_types")
             if model_types is not None:
                 if not isinstance(model_types, list) or any(
@@ -502,7 +518,7 @@ def check_lesson(
                     if not isinstance(seed, int) or isinstance(seed, bool):
                         errors.append("exports.json declares 'stochastic' model_type without integer prng_seed")
             raw_claims = exports_dict.get("claims")
-            if raw_claims is not None and not isinstance(raw_claims, dict):
+            if not isinstance(raw_claims, dict):
                 errors.append("exports.json.claims must be a JSON object mapping export keys to claim records")
 
     if spine is not None:
@@ -510,6 +526,11 @@ def check_lesson(
             errors.append("spine.json root must be a JSON object")
         else:
             spine_dict = spine
+            if exports_dict is not None:
+                if exports_dict.get("spineSlug") != spine.get("slug"):
+                    errors.append("exports.json.spineSlug does not match spine.json")
+                if "revision" in spine and exports_dict.get("spineRevision") != spine["revision"]:
+                    errors.append("exports.json.spineRevision does not match spine.json")
 
     for line, ctx, url in sc.external_urls:
         errors.append(f"line {line}: external runtime URL in {ctx}: {url}")
@@ -534,6 +555,8 @@ def check_lesson(
             required_ids = {
                 cid for cid, c in spine_claim_map.items() if c.get("kind") == "computed"
             }
+            if exports_dict is None and (required_ids or sc.widgets):
+                errors.append("supply --exports to verify computed claims and interactive widgets")
         else:
             allowed_ids = set(exp_claims.keys())
             required_ids = set(exp_claims.keys())
@@ -563,12 +586,14 @@ def check_lesson(
                     if rec.get("passed") is not True:
                         errors.append(f"bound claim '{cid}' (exportKey '{export_key}') did not pass model verification")
                     rendered = rec.get("rendered")
+                    if not isinstance(rendered, str) or not rendered.strip():
+                        errors.append(f"bound claim '{cid}' needs a non-empty rendered value")
                     aliases = rec.get("renderedAliases") if isinstance(rec.get("renderedAliases"), list) else []
                     candidates = ([rendered] if rendered is not None else []) + [
                         a for a in aliases if a is not None
                     ]
-                    if candidates and not any(
-                        matches_rendered(cand, t) for cand in candidates for t in texts
+                    if candidates and any(
+                        not any(matches_rendered(cand, text) for cand in candidates) for text in texts
                     ):
                         errors.append(
                             f"claim '{cid}' rendered value '{rendered}' missing from bound HTML text"
@@ -632,18 +657,18 @@ def run_peer_lint(
     explicit_lint: str | Path | None = None,
     pedantic: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Invoke clear-guide-writing/scripts/lint_style.py if installed in trusted roots; degrade gracefully otherwise."""
+    """Invoke lexis/scripts/lint_style.py (or legacy clear-guide-writing) from trusted roots."""
     lint_script = find_peer_script(
-        "clear-guide-writing",
+        ("lexis", "clear-guide-writing"),
         "scripts/lint_style.py",
         explicit=explicit_lint,
-        env_var="CLEAR_GUIDE_LINT",
+        env_var=("LEXIS_LINT", "CLEAR_GUIDE_LINT"),
         anchor_file=Path(__file__),
     )
     if lint_script is None:
         return [], [
-            "INFO: clear-guide-writing not installed; install with: "
-            "npx skills add Akhil-Theerthala/rhapsode --skill clear-guide-writing"
+            "INFO: lexis (or legacy clear-guide-writing) not installed; install with: "
+            "npx skills add Akhil-Theerthala/rhapsode --skill lexis"
         ]
 
     help_proc = subprocess.run(
@@ -704,6 +729,7 @@ def self_test() -> None:
         "version": 1,
         "model_types": ["discrete_table"],
         "prng_seed": None,
+        "test_vectors": [{"fn": "linearWorst", "inputs": {"n": 16}, "expected": 16, "tol": 0}],
         "claims": {"C01": {"passed": True, "rendered": "16"}},
     }
     good_spine = {"version": 1, "claims": [{"id": "C01", "kind": "computed", "exportKey": "C01"}]}
@@ -712,11 +738,14 @@ def self_test() -> None:
     errs, warns, regs = check_lesson(good_html, good_exports, good_spine)
     assert errs == [], errs
     assert warns == [], warns
+    assert any("--exports" in e for e in check_lesson(good_html, None, good_spine)[0])
+    repeated = good_html.replace("</main>", '<p data-claim="C01">17 comparisons</p></main>')
+    assert any("rendered value" in e for e in check_lesson(repeated, good_exports, good_spine)[0])
     assert any(r == "spec" for r, _ in regs) and any(r == "guide" for r, _ in regs) and any(r == "step" for r, _ in regs)
 
     # 2. exportKey != claim.id reconciliation (HTML binds claim.id, exports keyed by exportKey)
     remap_spine = {"version": 1, "claims": [{"id": "C01", "kind": "computed", "exportKey": "linear_worst_16"}]}
-    remap_exports_ok = {"version": 1, "claims": {"linear_worst_16": {"passed": True, "rendered": "16"}}}
+    remap_exports_ok = {**good_exports, "claims": {"linear_worst_16": {"passed": True, "rendered": "16"}}}
     remap_exports_fail = {"version": 1, "claims": {"linear_worst_16": {"passed": False, "rendered": "16"}}}
     remap_exports_bad_val = {"version": 1, "claims": {"linear_worst_16": {"passed": True, "rendered": "32"}}}
     assert check_lesson(good_html, remap_exports_ok, remap_spine)[0] == []
@@ -866,7 +895,7 @@ def main() -> int:
     ap.add_argument("html", nargs="?", type=Path, help="Path to standalone lesson HTML")
     ap.add_argument("--exports", type=Path, help="Path to exports.json")
     ap.add_argument("--spine", type=Path, help="Optional path to spine.json")
-    ap.add_argument("--lint-style", type=Path, help="Explicit path to clear-guide-writing/scripts/lint_style.py")
+    ap.add_argument("--lint-style", type=Path, help="Explicit path to lexis/scripts/lint_style.py")
     ap.add_argument("--extract-prose", type=Path, help="Write extracted data-register prose Markdown to path")
     ap.add_argument("--pedantic", action="store_true", help="Pass --pedantic to lint_style.py")
     ap.add_argument("--self-test", action="store_true", help="Run standalone built-in fixture checks")
@@ -881,13 +910,20 @@ def main() -> int:
 
     try:
         html_text = _read_html_safe(args.html)
-        exports = json.loads(args.exports.read_text(encoding="utf-8")) if args.exports else None
+        exports_bytes = args.exports.read_bytes() if args.exports else None
+        exports = json.loads(exports_bytes) if exports_bytes is not None else None
         spine = json.loads(args.spine.read_text(encoding="utf-8")) if args.spine else None
+        if args.exports and not isinstance(exports, dict) or args.spine and not isinstance(spine, dict):
+            raise ValueError("spine and exports must be JSON objects")
     except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         print(f"ERROR: cannot read input ({exc})", file=sys.stderr)
         return 2
 
     errors, warnings, registers = check_lesson(html_text, exports, spine)
+    if spine is not None and exports_bytes is not None:
+        model = spine.get("model")
+        if not isinstance(model, dict) or model.get("exportsSha256") != hashlib.sha256(exports_bytes).hexdigest():
+            errors.append("spine.model.exportsSha256 does not match the supplied exports file")
     if args.extract_prose:
         args.extract_prose.parent.mkdir(parents=True, exist_ok=True)
         args.extract_prose.write_text(emit_prose_markdown(registers, fence_v2=True), encoding="utf-8")

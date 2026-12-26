@@ -27,14 +27,14 @@ Every **presenter voice** choice starts with live discovery and user audition. D
      --download-previews voice-previews/
    ```
    Best filters for warm, empathetic educators: `--use-case` (`conversational`, `informative_educational`, `narrative_story`), `--category` (`professional`, `high_quality`), `--descriptive` (`warm`, `friendly`, `engaging`, `expressive`, `calm`), sorted by `usage_character_count_1y`. Save a pick with `--add-voice PUBLIC_OWNER_ID VOICE_ID --name "Series Host"`.
-4. **Design an original presenter voice (`eleven_ttv_v4`)** when library voices fall short (`guidance_scale` in `[2.5, 7.5]`, `20–1000` char description; omit `loudness` and describe projection inside the prompt):
+4. If library voices fall short, **design an original presenter voice** with `eleven_ttv_v4`. Set `guidance_scale` between 2.5 and 7.5. Omit `loudness` and describe projection in the 20–1000 character prompt:
    ```bash
    python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
      --design-voice "A warm, charismatic, articulate educator in their early 30s with natural conversational rhythm, crisp vocal clarity, a subtle smile in the voice, expressive pitch range, and intimate close-mic podcast studio warmth — enthusiastic without sounding like an ad announcer." \
      --design-out design-previews/
    ```
    Save the chosen preview with `--save-designed-voice GENERATED_VOICE_ID --name "Series Host"`.
-5. **Audition before full generation:** Test 2–3 candidates on **two to three expressive script sentences** (technical terms + tonal pivot) using standalone `--sample-text`:
+5. **Audition before full generation:** Use `--sample-text` to test two or three candidates on two or three expressive sentences. Include technical terms and a tonal shift:
    ```bash
    python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --voice-id VOICE_ID \
      --sample-text "[warmly] Imagine sixteen sorted cards face down — one flip in the middle throws away half the table. [curious] How many flips to reach one?" \
@@ -106,7 +106,7 @@ python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
 
 ## Captions policy (`sidecar` vs `burned`)
 
-`check_plan.py --stage lock --write-captions` derives exact chunk spans from ElevenLabs `alignment.json` when locked (falling back to word-count proportion only in `estimated` mode) and writes `@remotion/captions`-compatible `plan.captions.json` and `plan.captions.srt` inside `.lesson/<slug>/video/`. `qa_video.py --sync-assets` copies `plan.captions.srt` to `videos/<slug>.srt`.
+`check_plan.py --stage lock --write-captions` derives exact chunk spans from ElevenLabs `alignment.json` when locked (falling back to word-count proportion only in `estimated` mode) and writes `@remotion/captions`-compatible `captions.json` and `captions.srt` inside `.lesson/<slug>/video/`. `qa_video.py --sync-assets` copies `captions.srt` to the project-root `videos/<slug>.srt` and refreshes `src/data/timeline.json` and `src/data/captions.json` in the Remotion project.
 
 - **Narrated default (`presentation.captionsMode: "sidecar"`):** Keep rendered pixels a **clean frame** (`timeline.captionMode: "sidecar"`)—ship verified `videos/<slug>.srt` and `captions.json` as sidecar tracks unless the user explicitly opts into burned captions. Fast energetic hooks (`> 240 WPM`) that match locked spoken pace warn rather than deadlocking Stage 4.
 - **Silent default (`presentation.captionsMode: "burned"`):** Burn clean floating subtitles (`timeline.captionMode: "burned_in"`) in the bottom safe area (zero letterbox tray, zero status badge) plus the matching SRT sidecar.
@@ -117,15 +117,15 @@ python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
 - **Timing/hold edit:** Leave audio untouched; rerun `--stage plan` and `--stage lock --write-captions`.
 - **Cue-word edit:** Run `narrate.py plan.json --sync-cues` (zero API calls), then `--stage lock --write-captions`.
 - **Voice/model/settings/language change:** Warn the user with line and character counts before `--force`.
-- **Remotion & SRT sync:** Run `python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video` before preview/render and after any regeneration (copies `narration/` and `sfx/` into `video/public/` and `captions.srt` to `videos/<slug>.srt`).
-- **Two-pass linear audio mastering (`qa_video.py --master-audio`):** Target **`-16` to `-14 LUFS`**, **`<= -1.0 dBTP`**, **`LRA 4–8 LU` (max `<= 10 LU`)**. Always run two-pass linear `loudnorm` and verify `normalization_type == "linear"` (never one-pass dynamic mode, which pumps room tone):
+- **Remotion, timeline, caption, and SRT sync:** Run `python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video` before every preview or render and after any regeneration. It copies `narration/` and `sfx/` into Remotion `public/`, refreshes the imported `src/data/timeline.json` and `src/data/captions.json`, and writes the SRT to the project-root `videos/<slug>.srt`. Asset sync fails if `timeline.json` or `captions.json` is missing so Studio cannot read stale copies.
+- **Two-pass linear audio mastering (`qa_video.py --master-audio`):** Accept **`-16` to `-14 LUFS`**, **`<= -1.0 dBTP`**, and **LRA target `4–8 LU` with hard maximum `10 LU`**. These limits match Mimesis, Parable, and `qa_video.py`. Always run two-pass linear `loudnorm` and verify `normalization_type == "linear"` (never one-pass dynamic mode, which pumps room tone). The checker default `--target-lra` is `7`:
 
 ```bash
 python3 "<mimesis-dir>/scripts/qa_video.py" --master-audio videos/<slug>.raw.mp4 videos/<slug>.mp4 \
   --target-lufs -16 --target-tp -1.5 --target-lra 7
 ```
 
-Hand voice taste, pronunciation listening, and full watch to the user (`PROVISIONAL` until signed off).
+Hand voice taste, pronunciation listening, and full watch to the user (`PROVISIONAL` until signed off). When narration is off, skip the provider key-leak scan and mark provider-only checks `N/A`; no `.env` file is needed.
 
 ## Official sources
 

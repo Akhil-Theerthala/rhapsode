@@ -5,10 +5,11 @@ import { CaptionsLayer } from "./CaptionsLayer";
 import { SceneVisual } from "./SceneVisual";
 import type { CaptionCue, Timeline, TimelineLine, TimelineScene } from "./types";
 
-export interface LessonCompositionProps {
+export type LessonCompositionProps = {
   timeline: Timeline;
   captions: CaptionCue[];
-}
+  dialogueOnly?: boolean;
+};
 
 const findActiveScene = (scenes: TimelineScene[], frame: number): TimelineScene | null => {
   for (let i = scenes.length - 1; i >= 0; i -= 1) {
@@ -37,6 +38,7 @@ const findActiveLine = (lines: TimelineLine[], frame: number): TimelineLine | nu
 export const LessonComposition: React.FC<LessonCompositionProps> = ({
   timeline,
   captions,
+  dialogueOnly = false,
 }) => {
   const frame = useCurrentFrame();
   const activeScene = findActiveScene(timeline.scenes, frame);
@@ -56,7 +58,7 @@ export const LessonComposition: React.FC<LessonCompositionProps> = ({
         line={activeLine}
       />
 
-      <AudioTrack timeline={timeline} />
+      <AudioTrack timeline={dialogueOnly ? {...timeline, roomTone: null, sfxEvents: []} : timeline} />
 
       {timeline.captionMode === "burned_in" ? (
         <CaptionsLayer

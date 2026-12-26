@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$(dirname "$0")" && pwd -P)"
 root="${HOME}/.agents/skills"
 with_deps=0
 deps_only=0
@@ -11,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options] [skills-directory]
 
-Install Rhapsode, Parable, Mimesis, and Clear Guide Writing skills.
+Install Paideia skills: Episteme, Rhapsode, Mimesis, Epos, Parable, and Lexis.
 
 Options:
   --with-dependencies  Also install external dependency skills
@@ -49,6 +49,13 @@ if [ "$with_deps" -eq 1 ] && [ "$deps_only" -eq 1 ]; then
 fi
 
 mkdir -p "$root"
+root="$(cd "$root" && pwd -P)"
+case "$root/" in
+  "$repo/skills/"*)
+    printf 'Choose an installation directory outside %s/skills.\n' "$repo" >&2
+    exit 1
+    ;;
+esac
 
 tmp=""
 cleanup() {
@@ -62,10 +69,22 @@ install_skill_dir() {
   local name="$1"
   local src="$2"
   local target="$root/$name"
-  rm -rf "$target"
+  case "$repo/" in
+    "$target/"*)
+      printf 'Install target contains the source repository: %s\n' "$target" >&2
+      return 1
+      ;;
+  esac
+  if [ ! -f "$src/SKILL.md" ] || [ "$target" -ef "$src" ]; then
+    printf 'Invalid source or overlapping install path: %s -> %s\n' "$src" "$target" >&2
+    return 1
+  fi
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    rm -rf "$target"
+  fi
   mkdir -p "$target"
-  cp -R "$src/." "$target/"
-  rm -rf "$target/.git"
+  COPYFILE_DISABLE=1 tar -C "$src" --exclude='.git' --exclude='__pycache__' \
+    --exclude='*.pyc' --exclude='.DS_Store' -cf - . | tar -C "$target" -xf -
   printf 'Installed %s to %s\n' "$name" "$target"
 }
 
@@ -126,9 +145,12 @@ clone_repo() {
 
 install_core() {
   local skill
-  for skill in rhapsode parable mimesis clear-guide-writing; do
+  for skill in episteme rhapsode mimesis epos parable lexis; do
     install_skill_dir "$skill" "$repo/skills/$skill"
   done
+  if [ -d "$root/clear-guide-writing" ]; then
+    printf 'Legacy skill preserved at %s. Update your references to lexis before retiring it.\n' "$root/clear-guide-writing"
+  fi
 }
 
 install_dependencies() {

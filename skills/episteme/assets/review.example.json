@@ -1,0 +1,20 @@
+{
+  "spineSlug": "binary-search",
+  "spineRevision": 1,
+  "trigger": "initial",
+  "entry_profile": "practitioner",
+  "depth": "medium",
+  "checksPassed": [
+    "source-hashes",
+    "scope-coverage",
+    "prerequisite-dag",
+    "spine-validation",
+    "model-regimes",
+    "counterexample",
+    "exports-fresh",
+    "claim-audit"
+  ],
+  "checksOpen": [],
+  "affectedDeliverables": ["html", "video"],
+  "notes": "Initial verification. Four halvings narrow to one candidate; a fifth comparison can confirm it."
+}

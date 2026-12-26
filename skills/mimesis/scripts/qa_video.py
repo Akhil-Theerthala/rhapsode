@@ -9,14 +9,19 @@ Usage:
   python3 qa_video.py --sync-assets plan.json [--remotion-dir DIR] [--videos-dir DIR]
   python3 qa_video.py --contact-sheet plan.json --video out.mp4 --out-dir qa/
   python3 qa_video.py --contact-sheet plan.json --remotion-dir video/ --composition MyComp --out-dir qa/
-  python3 qa_video.py --master-audio raw.mp4 mastered.mp4 [--target-lufs -16] [--target-tp -1.5] [--target-lra 11]
-  python3 qa_video.py --verify mastered.mp4 --plan plan.json [--timeline timeline.json] [--dialogue-stem dialogue.wav]
+  python3 qa_video.py --master-audio raw.mp4 mastered.mp4 [--target-lufs -16] [--target-tp -1.5] [--target-lra 7]
+  python3 qa_video.py --verify mastered.mp4 --plan plan.json [--timeline timeline.json] --dialogue-stem dialogue.wav
   python3 qa_video.py --self-test
+
+--sync-assets copies narration/ and sfx/ into the Remotion public/ directory, refreshes
+the imported src/data/{timeline.json,captions.json} copies, and writes the SRT to the
+project-root videos/ directory.
 
 Default Remotion public/ discovery for --sync-assets (when --remotion-dir is omitted):
   1. <plan_dir>/remotion/public  (if <plan_dir>/remotion exists)
-  2. <plan_dir>/public           (if <plan_dir>/public exists)
-  3. <plan_dir>/remotion/public  (created when needed)
+  2. <plan_dir>/video/public     (if <plan_dir>/video exists)
+  3. <plan_dir>/public           (if <plan_dir>/public exists)
+  4. <plan_dir>/video/public     (created when needed)
 """
 from __future__ import annotations
 
@@ -210,18 +215,29 @@ def resolve_remotion_public_dir(plan_dir: Path, remotion_dir: Path | None = None
         return (plan_dir / "video" / "public").resolve()
     if (plan_dir / "public").is_dir():
         return (plan_dir / "public").resolve()
-    return (plan_dir / "remotion" / "public").resolve()
+    return (plan_dir / "video" / "public").resolve()
+
+
+def resolve_project_root(plan_dir: Path) -> Path:
+    """Resolve the delivery project root (the directory containing .lesson/)."""
+    resolved = plan_dir.resolve()
+    if resolved.name == "video" and len(resolved.parents) >= 3 and resolved.parent.parent.name == ".lesson":
+        return resolved.parent.parent.parent
+    if resolved.parent.name == ".mimesis" and len(resolved.parents) >= 2:
+        return resolved.parent.parent
+    return resolved.parent
 
 
 def resolve_videos_dir(plan_dir: Path, videos_dir: Path | None = None) -> Path:
     if videos_dir is not None:
         return videos_dir.resolve()
-    resolved = plan_dir.resolve()
-    if resolved.name == "video" and len(resolved.parents) >= 3 and resolved.parent.parent.name == ".lesson":
-        return (resolved.parent.parent.parent / "videos").resolve()
-    if resolved.parent.name == ".mimesis" and len(resolved.parents) >= 2:
-        return (resolved.parent.parent / "videos").resolve()
-    return (resolved / "videos").resolve()
+    return (resolve_project_root(plan_dir) / "videos").resolve()
+
+
+def resolve_remotion_data_dir(public_dir: Path, remotion_dir: Path | None = None) -> Path:
+    """Directory imported by the starter (Root.tsx imports ./data/timeline.json and captions.json)."""
+    root = remotion_dir.resolve() if remotion_dir is not None else public_dir.resolve().parent
+    return root / "src" / "data"
 
 
 def sync_assets(
@@ -238,9 +254,11 @@ def sync_assets(
 
     public_dir = resolve_remotion_public_dir(plan_dir, remotion_dir)
     out_videos_dir = resolve_videos_dir(plan_dir, videos_dir)
+    data_dir = resolve_remotion_data_dir(public_dir, remotion_dir)
 
     copied_narration: list[str] = []
     copied_sfx: list[str] = []
+    copied_data: list[str] = []
     skipped: list[str] = []
 
     def _copy_asset_subdir(sub: str, dest_list: list[str]) -> None:
@@ -283,30 +301,46 @@ def sync_assets(
                 shutil.copy2(src_resolved, dst_file)
                 dest_list.append(str(rel_from_plan))
 
+    captions_obj = plan.get("captions") if isinstance(plan.get("captions"), dict) else {}
+    srt_src = _safe_child_path(plan_dir, captions_obj.get("srt") or "captions.srt", "captions.srt")
+    if not srt_src.is_file() or _is_secret_or_hidden_asset(srt_src.name) or srt_src.suffix != ".srt":
+        raise ValueError("missing or invalid SRT file; regenerate captions before syncing assets")
+    srt_dst = _safe_child_path(out_videos_dir, f"{slug}.srt", "output srt")
+
+    # Refresh the JSON copies the Remotion starter imports so preview/render use current timing.
+    timeline_src = _safe_child_path(plan_dir, "timeline.json", "timeline.json")
+    if not timeline_src.is_file():
+        raise ValueError(
+            f"timeline.json not found at {timeline_src}; run check_plan.py --write-timeline before syncing assets"
+        )
+    captions_json_rel = captions_obj.get("json") or "captions.json"
+    if not isinstance(captions_json_rel, str) or not captions_json_rel.strip():
+        raise ValueError("captions.json path is invalid in plan.json")
+    captions_json_src = _safe_child_path(plan_dir, captions_json_rel, "captions.json")
+    if not captions_json_src.is_file() or _is_secret_or_hidden_asset(captions_json_src.name) or captions_json_src.suffix != ".json":
+        raise ValueError(
+            f"{captions_json_rel} not found; run check_plan.py --stage lock --write-captions before syncing assets"
+        )
     _copy_asset_subdir("narration", copied_narration)
     _copy_asset_subdir("sfx", copied_sfx)
-
-    copied_captions: str | None = None
-    captions_obj = plan.get("captions") if isinstance(plan.get("captions"), dict) else {}
-    srt_rel = captions_obj.get("srt") or "plan.captions.srt"
-    if isinstance(srt_rel, str) and srt_rel.strip():
-        srt_name = Path(srt_rel).name
-        if _is_secret_or_hidden_asset(srt_name):
-            raise ValueError(f"refusing to copy secret/hidden captions file: {srt_rel!r}")
-        srt_src = _safe_child_path(plan_dir, srt_rel, "captions.srt")
-        if srt_src.is_file():
-            srt_dst = _safe_child_path(out_videos_dir, f"{slug}.srt", "output srt")
-            srt_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(srt_src, srt_dst)
-            copied_captions = str(srt_dst)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for src_file, dst_name in ((timeline_src, "timeline.json"), (captions_json_src, "captions.json")):
+        dst_file = _safe_child_path(data_dir, dst_name, f"Remotion data/{dst_name}")
+        shutil.copy2(src_file.resolve(), dst_file)
+        copied_data.append(str(dst_file))
+    srt_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(srt_src, srt_dst)
 
     return {
         "slug": slug,
+        "projectRoot": str(resolve_project_root(plan_dir)),
         "remotionPublicDir": str(public_dir),
+        "remotionDataDir": str(data_dir),
         "videosDir": str(out_videos_dir),
         "copiedNarration": copied_narration,
         "copiedSfx": copied_sfx,
-        "copiedCaptions": copied_captions,
+        "copiedData": copied_data,
+        "copiedCaptions": str(srt_dst),
         "skipped": skipped,
     }
 
@@ -804,7 +838,7 @@ def master_audio(
     *,
     target_lufs: float = -16.0,
     target_tp: float = -1.5,
-    target_lra: float = 11.0,
+    target_lra: float = 7.0,
 ) -> dict[str, Any]:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -999,9 +1033,10 @@ def evaluate_ebur128(
     metrics: dict[str, float | None],
     *,
     is_narrated: bool,
-    min_lufs: float = -18.0,
+    min_lufs: float = -16.0,
     max_lufs: float = -14.0,
     max_tp: float = -1.0,
+    max_lra: float = 10.0,
 ) -> dict[str, Any]:
     if not is_narrated:
         return {
@@ -1012,6 +1047,7 @@ def evaluate_ebur128(
     checks: list[dict[str, Any]] = []
     lufs = metrics.get("integratedLufs")
     tp = metrics.get("truePeakDbtp")
+    lra = metrics.get("lraLu")
 
     if lufs is None:
         checks.append({"name": "loudness_lufs", "status": "FAIL", "detail": "could not parse integrated LUFS from ebur128"})
@@ -1026,6 +1062,22 @@ def evaluate_ebur128(
         checks.append({"name": "true_peak", "status": "PASS", "detail": f"{tp:.2f} dBTP (limit <= {max_tp})"})
     else:
         checks.append({"name": "true_peak", "status": "FAIL", "detail": f"{tp:.2f} dBTP exceeds {max_tp} dBTP limit"})
+
+    if lra is None:
+        checks.append({"name": "loudness_range_lra", "status": "FAIL", "detail": "could not parse LRA from ebur128"})
+    elif lra <= max_lra:
+        target_note = "target 4-8 LU" if 4.0 <= lra <= 8.0 else "outside preferred 4-8 LU target"
+        checks.append({
+            "name": "loudness_range_lra",
+            "status": "PASS",
+            "detail": f"{lra:.2f} LU (limit <= {max_lra} LU; {target_note})",
+        })
+    else:
+        checks.append({
+            "name": "loudness_range_lra",
+            "status": "FAIL",
+            "detail": f"{lra:.2f} LU exceeds {max_lra} LU limit",
+        })
 
     return {"ok": all(c["status"] != "FAIL" for c in checks), "checks": checks, "metrics": metrics}
 
@@ -1151,6 +1203,19 @@ def evaluate_silencedetect(
     }
 
 
+def requires_dialogue_stem(plan: dict[str, Any]) -> bool:
+    """Background sound can hide missing speech, so narrated beds require an isolated dialogue stem."""
+    provider = ((plan.get("narration") or {}).get("provider")) or "off"
+    if provider == "off":
+        return False
+    sound_design = plan.get("soundDesign") if isinstance(plan.get("soundDesign"), dict) else {}
+    if sound_design.get("mode") != "minimal":
+        return False
+    room_tone = sound_design.get("roomTone")
+    kit = sound_design.get("kit")
+    return bool(room_tone) or bool(kit)
+
+
 def verify_video(
     mp4_path: Path,
     plan_path: Path,
@@ -1201,6 +1266,15 @@ def verify_video(
     else:
         target_audio: Path | None = None
         using_stem = False
+        if requires_dialogue_stem(plan) and dialogue_stem is None:
+            checks.append({
+                "name": "dialogue_stem",
+                "status": "FAIL",
+                "detail": (
+                    "isolated dialogue stem is required when background sound is present; "
+                    "pass --dialogue-stem <dialogue.wav> so missing or muted speech cannot hide under room tone or SFX"
+                ),
+            })
         if dialogue_stem is not None:
             stem_p = dialogue_stem.resolve()
             if not stem_p.is_file():
@@ -1292,7 +1366,7 @@ def self_test() -> None:
         "meta": {"slug": "demo-lesson", "compositionId": "DemoLesson", "fps": 30, "width": 1920, "height": 1080},
         "narration": {"provider": "elevenlabs"},
         "soundDesign": {"mode": "minimal", "roomTone": {"prompt": "soft air", "file": "sfx/room-tone.mp3"}},
-        "captions": {"mode": "sidecar", "srt": "plan.captions.srt"},
+        "captions": {"mode": "sidecar", "json": "plan.captions.json", "srt": "plan.captions.srt"},
     }
     sample_timeline = {
         "fps": 30,
@@ -1348,7 +1422,7 @@ def self_test() -> None:
     ebur_stderr = (
         "  Summary:\n"
         "    Integrated loudness:\n"
-        "      I:         -16.1 LUFS\n"
+        "      I:         -15.9 LUFS\n"
         "      Threshold: -26.5 LUFS\n"
         "    Loudness range:\n"
         "      LRA:         6.4 LU\n"
@@ -1356,10 +1430,18 @@ def self_test() -> None:
         "      Peak:       -1.6 dBFS\n"
     )
     metrics = parse_ebur128_summary(ebur_stderr)
-    assert metrics["integratedLufs"] == -16.1 and metrics["truePeakDbtp"] == -1.6, metrics
+    assert metrics["integratedLufs"] == -15.9 and metrics["truePeakDbtp"] == -1.6, metrics
+    assert metrics["lraLu"] == 6.4, metrics
     assert evaluate_ebur128(metrics, is_narrated=True)["ok"]
-    assert evaluate_ebur128({"integratedLufs": -21.0, "truePeakDbtp": -0.4}, is_narrated=True)["ok"] is False
-    assert evaluate_ebur128({"integratedLufs": None, "truePeakDbtp": None}, is_narrated=False)["checks"][0]["status"] == "SKIP"
+    assert evaluate_ebur128({"integratedLufs": -21.0, "truePeakDbtp": -0.4, "lraLu": 6.0}, is_narrated=True)["ok"] is False
+    assert evaluate_ebur128({"integratedLufs": -17.0, "truePeakDbtp": -1.5, "lraLu": 6.0}, is_narrated=True)["ok"] is False
+    assert evaluate_ebur128({"integratedLufs": -15.0, "truePeakDbtp": -1.5, "lraLu": 11.0}, is_narrated=True)["ok"] is False
+    assert evaluate_ebur128({"integratedLufs": None, "truePeakDbtp": None, "lraLu": None}, is_narrated=False)["checks"][0]["status"] == "SKIP"
+    assert requires_dialogue_stem(sample_plan) is True
+    assert requires_dialogue_stem(silent_plan) is False
+    no_bed = json.loads(json.dumps(sample_plan))
+    no_bed["soundDesign"] = {"mode": "off"}
+    assert requires_dialogue_stem(no_bed) is False
 
     # 4. silencedetect: silent-mode skip, room-tone pass, planned pause pass, missing clip fail, dialogue stem fail
     sil_stderr_ok = (
@@ -1395,17 +1477,32 @@ def self_test() -> None:
         outside_secret.write_text("ELEVENLABS_API_KEY=escape\n", encoding="utf-8")
         (plan_dir / "sfx" / "escape.mp3").symlink_to(outside_secret)
         (plan_dir / "plan.captions.srt").write_text("1\n00:00:00,200 --> 00:00:03,200\nHello.\n", encoding="utf-8")
+        (plan_dir / "plan.captions.json").write_text(json.dumps([{"text": "Hello.", "startMs": 200, "endMs": 3200}]))
+        (plan_dir / "timeline.json").write_text(json.dumps(sample_timeline))
 
         sync_res = sync_assets(plan_dir / "plan.json")
         pub = plan_dir / "remotion" / "public"
+        data_dir = plan_dir / "remotion" / "src" / "data"
         assert (pub / "narration" / "S01-L01.mp3").is_file()
         assert not (pub / "narration" / ".env").exists()
         assert (pub / "sfx" / "tap.mp3").is_file()
         assert not (pub / "sfx" / ".sfx-manifest.json").exists()
         assert not (pub / "sfx" / "escape.mp3").exists()
+        assert (data_dir / "timeline.json").is_file()
+        assert (data_dir / "captions.json").is_file()
+        assert json.loads((data_dir / "timeline.json").read_text())["totalFrames"] == 300
+        assert len(sync_res["copiedData"]) == 2
+        assert sync_res["projectRoot"] == str(ws.resolve())
         assert (ws / "videos" / "demo-lesson.srt").is_file()
         assert sync_res["copiedCaptions"] == str((ws / "videos" / "demo-lesson.srt").resolve())
         assert len(sync_res["skipped"]) >= 3, sync_res["skipped"]
+        (plan_dir / "plan.captions.srt").unlink()
+        try:
+            sync_assets(plan_dir / "plan.json")
+        except ValueError as exc:
+            assert "SRT" in str(exc)
+        else:
+            raise AssertionError("missing SRT left a stale copy marked current")
 
     # 6. Contact-sheet frame planning (triplet boundaryFrames, flat boundaryFrames, and transition fallback)
     plan_triplets = plan_contact_sheet_frames(sample_timeline, sample_plan)
@@ -1451,7 +1548,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--tile-width", type=int, default=480, help="Tile width in pixels (default: 480)")
     parser.add_argument("--target-lufs", type=float, default=-16.0, help="Target integrated loudness for --master-audio (default: -16)")
     parser.add_argument("--target-tp", type=float, default=-1.5, help="Target true peak dBTP for --master-audio (default: -1.5)")
-    parser.add_argument("--target-lra", type=float, default=11.0, help="Target loudness range LU for --master-audio (default: 11)")
+    parser.add_argument("--target-lra", type=float, default=7.0, help="Target loudness range LU for --master-audio (default: 7; hard max 10)")
     parser.add_argument("--dialogue-stem", metavar="AUDIO", help="Optional isolated dialogue WAV/MP3 for strict silencedetect in --verify")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit machine-readable JSON output")
     return parser.parse_args(argv)

@@ -1,19 +1,19 @@
 # Parable Blind Reviewer Briefs
 
-> **Lean context rule:** Coordinators send each reviewer **only** the single section below matching their role plus **Core-7 + ONLY the active modality pack** (`W1–W3` for Web **OR** `V1–V3` for Video-Plan — never both!) from [rubric.md](rubric.md). Never send coordinator orchestration ([protocol.md](protocol.md)) into reviewer context. See [critique.example.md](assets/critique.example.md) for a calibrated sample.
+> **Reviewer context:** Send each technical reviewer their role and Core-7 with the active pack from [rubric.md](rubric.md). Use `W1–W3` for Web or `V1–V3` for Video-Plan. Send novice readers only their lightweight brief. Use [series-review.md](series-review.md) for playlists. Keep [protocol.md](protocol.md) with the coordinator. See [critique.example.md](../assets/critique.example.md) for a calibrated sample.
 
 ---
 
 ## 1. Technical Reviewer Brief (`technical` | `held-out-confirmer`)
 
 **Coordinator attaches:**
-- Original request, learner context, active modality pack (`Web (W1–W3)` **OR** `Video-Plan (V1–V3, Stage 3.5)` **OR** `Video-Render (V1–V3, Stage 6)`), effort, depth, `entry_profile`, agreed scope/deferrals, and pass gate.
-- Supplied source files, deterministic pre-check summary (and contact sheets/telemetry for Stage 6 Video), and the frozen candidate (`parable/<modality>/versions/v<N>/`).
-- Core-7 + the **single active modality pack** from [rubric.md](rubric.md).
-- **Withhold:** author rationale, plan-review logs, prior drafts, prior scores, and sibling reviewer reports.
+- Original request, learner context, active modality pack (`Web (W1–W3)` **OR** `Video-Plan (V1–V3, Stage 3.5)` **OR** `Video-Render (V1–V3, Stage 6)`), review effort, depth, `entry_profile`, agreed scope and deferrals, and pass gate.
+- Supplied source files, deterministic pre-check summary (and contact sheets or telemetry for Stage 6 Video), and the frozen candidate (`parable/<modality>/versions/v<N>/`). For video include the learner-facing `script.md` and `plan.json`.
+- Core-7 plus the **single active modality pack** from [rubric.md](rubric.md).
+- **Withhold:** author rationale, rejected alternatives, plan-review logs, earlier drafts, previous scores, critique history, and sibling reviewer reports.
 
 **Prompt instruction:**
-> *"Review only. Edit nothing. Build a private reference map from the request and supplied sources before reading the candidate. Evaluate every binary check (`PASS` / `FAIL` / `N/A`) with concrete evidence before assigning integer scores. Output Evidence-First Markdown (never JSON)."*
+> *"Review only. Edit nothing. Build a private reference map from the request and supplied sources before reading the candidate. Evaluate every binary check (`PASS` / `FAIL` / `N/A`) with concrete evidence before assigning integer scores. Separate mandatory accuracy and accessibility checks from creative pacing or composition defaults. When you flag a deviation from a default, explain how it affects learning and why the default would teach better here. Output Evidence-First Markdown (never JSON)."*
 
 *(On degraded 1–2 model hosts, append the seat's assigned adversarial focus: e.g., **Seat A:** factual/spine/export accuracy & boundary failures; **Seat B:** conceptual grounding, `REFUTATION_POE` integrity, transfer checks & cognitive load; **Seat C:** visual/widget mechanics & WCAG accessibility or Clean-Frame motion & telemetry.)*
 
@@ -53,10 +53,10 @@
 
 ## 2. Lightweight Novice-Reader Brief (`novice-reader`)
 
-> **Strictly NO `/50` BARS rubric.** Activate **only** when `entry_profile == "novice"` at `high`/`ultra` (or unspecified at `ultra`). Never send [rubric.md](rubric.md), `C4` export/formula audits, or `W3`/`V3` technical specs to this seat.
+> **Strictly NO `/50` BARS rubric.** Activate for **every `novice` video** at every effort, and for `novice` Web at `high` or `ultra`. For a novice video, this check satisfies Mimesis's mandatory comprehension check when the reviewer receives the learner-facing screenplay. Never send [rubric.md](rubric.md), `C4` export audits, or `W3`/`V3` technical specs to this seat.
 
 **Coordinator attaches:**
-- Only the frozen candidate (`lesson.html` or `script.md` + `plan.json` narration/visual notes) and the one-line learner goal.
+- Only the frozen candidate (`lesson.html`, or `script.md` + `plan.json` narration and visual notes) and the one-line learner goal. For a video, include the learner-facing Spoken line, Visual action, and On-screen text columns.
 
 **Prompt instruction:**
 > *"Read this lesson from start to finish assuming ONLY everyday literacy and basic arithmetic (no domain jargon, coding fluency, or advanced math). Edit nothing. Do NOT assign numeric scores. Answer the four comprehension questions below in plain language, citing exact quotes or locations whenever you get stuck."*
@@ -85,7 +85,7 @@
 - **Verdict:** `PASS` (zero `BLOCKING` items) | `FAIL` (`>= 1` `BLOCKING` item)
 ```
 
-*(Coordinator maps `BLOCKING` items to `C3`/`C5`/`C6`/`C7` `HARD_FAULT` or `MUST_FIX`, and `MINOR` items to `POLISH`. Excluded from technical `/50` BARS totals.)*
+*(Coordinator maps `BLOCKING` items to `C3`/`C5`/`C6`/`C7` `HARD_FAULT` or `MUST_FIX`, and `MINOR` items to `POLISH`. Excluded from technical `/50` BARS totals. Save the report under `parable/<modality>/critiques/` and repeat it after a relevant script or lesson change.)*
 
 ---
 

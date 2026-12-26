@@ -1,10 +1,10 @@
-# Parable Coordinator Protocol (Orchestration, Adjudication & Rollback)
+# Parable Coordinator Protocol
 
-> **Coordinator-only reference.** Do **not** send this file into blind reviewer contexts — send reviewers only [reviewer-brief.md](reviewer-brief.md) plus the active modality slice of [rubric.md](rubric.md).
+> **Coordinator-only reference.** Do not send this file into blind reviewer contexts. Send reviewers only [reviewer-brief.md](reviewer-brief.md) plus the active rubric slice.
 
-## Unified `manifest.json` & workspace layout
+## Workspace, manifest, and spine ownership
 
-Every lesson workspace (`.lesson/<slug>/`) shares one canonical `.lesson/<slug>/manifest.json` with per-modality tracking so HTML and Video runs never collide:
+Every lesson workspace `.lesson/<slug>/` shares one `.lesson/<slug>/manifest.json`:
 
 ```json
 {
@@ -14,108 +14,136 @@ Every lesson workspace (`.lesson/<slug>/`) shares one canonical `.lesson/<slug>/
   "spine": {
     "path": "spine/spine.json",
     "exportsPath": "spine/exports.json",
-    "sha256": "<sha256-of-spine.json>"
+    "sha256": "<sha256-of-spine.json>",
+    "revision": 1
   },
   "modalities": {
     "html": {
       "activeVersion": "v1",
       "artifactPath": "html/lesson.html",
       "deliveredPath": "lessons/<slug>.html",
-      "parableDir": "parable/html"
+      "parableDir": "parable/html",
+      "spineRevision": 1,
+      "spineSha256": "<sha256>",
+      "stale": false,
+      "completion": "final"
     },
     "video": {
       "activeVersion": "v1",
       "planPath": "video/plan.json",
       "deliveredPath": "videos/<slug>.mp4",
       "captionsPath": "videos/<slug>.srt",
-      "parableDir": "parable/video"
+      "parableDir": "parable/video",
+      "spineRevision": 1,
+      "spineSha256": "<sha256>",
+      "stale": false,
+      "completion": "final"
     }
   }
 }
 ```
 
-- **Canonical live paths:** `.lesson/<slug>/spine/` (`spine.json`, `exports.json`, `model.*`), `.lesson/<slug>/html/lesson.html`, `.lesson/<slug>/video/plan.json` (+ `script.md`).
-- **Per-modality Parable directories:** `.lesson/<slug>/parable/html/` and `.lesson/<slug>/parable/video/`, each holding `versions/v<N>/`, `critiques/`, `iteration-log.md`, and `checkpoint.md`.
-- **Stage 3.5 vs Stage 6 split (Video):**
-  - **Stage 3.5 (`Video-Plan`, pre-TTS — owned by Parable):** Refines `.lesson/<slug>/video/plan.json` + `script.md` under `Core-7 + V1–V3`. Archived `.lesson/<slug>/parable/video/versions/v<N>/plan.json` copies are **immutable snapshots**; `check_plan.py` **always runs against canonical `.lesson/<slug>/video/plan.json`** (where relative `spinePath: "../spine/spine.json"` resolves cleanly). On completion, promote `v*` to canonical `.lesson/<slug>/video/plan.json` and `.lesson/<slug>/spine/` before Mimesis Stage 4 (`narrate.py`) and Stage 5 (Remotion).
-  - **Stage 6 (`Video-Render`, post-render — owned by Mimesis):** Mimesis runs `qa_video.py`, `narrate.py --scan-leaks`, `check_plan.py --stage deliver`, and delivers `videos/<slug>.mp4` + `videos/<slug>.srt`. If Parable runs an optional Stage 6 audit, inspect rendered telemetry + contact sheets without copying multi-100MB `narration/` or `.mp4` trees into `versions/v<N>/`.
+- **Canonical live paths:** `.lesson/<slug>/spine/` (`spine.json`, `exports.json`, `model.*`, `review.json`), `.lesson/<slug>/html/lesson.html`, `.lesson/<slug>/video/plan.json` (+ `script.md`).
+- **Episodes:** Resolve `seriesPath` and `spinePath` from the episode plan folder. Archive the assignment with the shared spine snapshot. Keep the episode's review files under its own slug.
+- **Waived standalone videos:** With an explicit Tier C waiver, omit the spine snapshot and leave the spine fields null. Mark the output unverified at every effort.
+- **Immutable Parable copies:** `.lesson/<slug>/parable/<modality>/versions/v<N>/` stores `spine/spine.json`, `spine/exports.json`, `spine/model.*` when present, and the modality artifact. The live HTML file stays `html/lesson.html`; the live plan stays `video/plan.json`.
+- **Record only outputs that exist.** Set `completion` to `plan`, `preview`, or `final`. For a plan or preview, leave render-only paths null and omit the MP4 from the delivery report.
+- **Spine ownership:** Episteme alone edits `.lesson/<slug>/spine/`. Parable sends correction requests with evidence. For rollback, Parable selects the revision and asks Episteme to restore it. Episteme writes a new revision, validates, syncs hashes, and flags affected deliverables `stale: true`.
+- **Stale deliverables:** A modality with `stale: true` cannot be promoted or delivered until its owner rebuilds it, re-runs affected checks, records the current `spineRevision` and `spineSha256`, and clears `stale`.
 
-## Review strategies & Host Model Availability Fallback Seat Table
+## Review strategies and model availability
 
-Use exact host-accepted model identifiers and default reasoning effort to `medium` when unnamed. When a multi-model host has distinct user-named models, assign distinct reviewer models from the author model. **When the host only exposes 1 or 2 distinct models, apply the fallback table below — NEVER deadlock or abort:**
+Use exact host-accepted model identifiers. Default model reasoning effort to `medium` when the user leaves it open.
 
-| Host distinct models | `low` / `medium` (2 tech seats) | `high` (3 tech seats) | `ultra` (3 tech seats + `N = 2` confirmation) | Diversity flag & status |
-|---|---|---|---|---|
-| **`3+` models** (`M_auth`, `M_r1`, `M_r2`, `M_hold`...) | `M_r1`, `M_r2` (distinct from `M_auth`) | `M_r1`, `M_r2`, `M_r3` (or `M_r1`+`M_r2` + distinct persona if 3 total) | Loop: 3 distinct reviewer models; Confirm (`N=2`): `>= 1` held-out model `M_hold` never used in loop + 1 fresh seat | `degraded_diversity: false` (full `Verified` eligible) |
-| **`2` models** (`M_auth`, `M_rev`) | 2 independent fresh-context blind subagents on `M_rev` with distinct adversarial personas (A: Accuracy/Spine; B: Pedagogy/Modality) | 3 independent fresh-context blind subagents on `M_rev` (A: Accuracy/Spine; B: Pedagogy/Transfer; C: Modality/Access) | Loop: 3 isolated `M_rev` subagents with distinct personas; Confirm (`N=2`): 2 fresh isolated `M_rev` subagents with adversarial confirmation prompts (zero loop history) | `degraded_diversity: true`; log exact `seat -> model` map; `ultra` marked **Provisional** (no held-out model) |
-| **`1` model** (`M_only`) | 2 independent fresh-context blind subagents on `M_only` with isolated context + distinct personas (zero author history) | 3 independent fresh-context blind subagents on `M_only` with isolated context + distinct personas | Loop: 3 isolated `M_only` subagents; Confirm (`N=2`): 2 fresh isolated `M_only` adversarial subagents | `degraded_diversity: true`; log exact `seat -> model` map; mark `high`/`ultra` **Provisional** (same-model diversity limit) |
+Count **eligible reviewer models** after reserving the author model and any held-out confirmer. Never require more distinct models than remain. When fresh independent contexts are unavailable, log `independent_review: unavailable`, run one sequential blind-brief self-critique, cap status at `Provisional`, and do not close `ultra` as `Verified`.
 
-- **Novice-reader seat** (active iff `entry_profile == "novice"` at `high`/`ultra`, or unspecified at `ultra`): always runs in its own isolated fresh context using the lightweight Naive-Reader brief in [reviewer-brief.md](reviewer-brief.md) (distinct model if available, otherwise isolated subagent on `M_rev`/`M_only`).
-- **Mid-run seat failure:** Log the failure, retry once in a fresh context, or continue with `>= 2` completed blind seats and note the degradation in `iteration-log.md`.
+| Total distinct models | Loop seats | `ultra` confirmation | Diversity flag and status |
+|---|---|---|---|
+| **5 or more** | `low`/`medium`: 2 models distinct from author. `high`/`ultra`: 3 distinct models distinct from author. | `N = 2`, including at least 1 held-out model never used in the loop and 1 fresh seat. | `degraded_diversity: false`; full `Verified` eligible |
+| **4 models** | Reserve 1 non-author model as held-out confirmer. Use the remaining 2 distinct loop models with 3 persona briefs at `high`/`ultra`; 2 seats at `low`/`medium`. | 2 fresh held-out/fresh-context seats on the reserved model and a fresh loop model. | `degraded_diversity: true`; `Verified` eligible at `low`/`medium`; `high`/`ultra` `Provisional` |
+| **3 models** | Author plus 2 non-author models. Use 2 distinct models across the loop seats with distinct adversarial personas. | 2 fresh isolated seats on the 2 non-author models; no model is held out. | `degraded_diversity: true`; `high`/`ultra` `Provisional` |
+| **2 models** | Author plus 1 reviewer model. Use fresh isolated subagents on that model with distinct adversarial personas. | 2 fresh isolated seats on the reviewer model with adversarial confirmation prompts. | `degraded_diversity: true`; `high`/`ultra` `Provisional` |
+| **1 model** | Operator model only. Use fresh isolated subagents on that model with distinct personas. | 2 fresh isolated seats on that model. | `degraded_diversity: true`; `high`/`ultra` `Provisional` |
+
+- **Persona focuses for reused models:** A = factual and spine accuracy plus boundaries; B = conceptual grounding, transfer, and cognitive load; C = modality mechanics and accessibility.
+- **Novice-reader seat:** Active for every `novice` video at every effort, and for `novice` Web at `high`/`ultra`. For a novice video, this check satisfies Mimesis's mandatory comprehension check. Always run it in its own fresh context with the lightweight brief. Use a distinct model when available; otherwise use an isolated subagent on an eligible model.
+- **Mid-run failure:** Log the failure, retry once in a fresh context, or continue with at least 2 completed blind seats and record the degradation in `iteration-log.md`.
 
 ## Staged plan reviews
 
-Run plan reviews before generating `v0` (`low`: Stage 1; `medium`: Stages 1–2; `high`: Stages 1–4; `ultra`: Stages 1–4 until every stage closes clean):
+Run plan reviews before generating `v0`: `low` reviews Stage 1; `medium` Stages 1–2; `high` and `ultra` Stages 1–4.
 
-1. **Scope & coverage:** Verify selected concepts, deferrals, assessment alignment, and `spine.json` source hashes.
-2. **Prerequisites, `entry_profile` & misconceptions:** Check DAG ordering, learner floor (`novice`/`practitioner`/`advanced`), genuine misconceptions (zero fake strawmen), and **anti-`REFUTATION_POE` dodging**: if a technical topic claims zero `REFUTATION_POE` concepts, require explicit justification (and at `medium`/`high`/`ultra`, verify `>= 1` Two-Tier check whenever a genuine misconception exists).
-3. **Model & boundaries:** Check executable model / truth table, invariants, counterexamples, `test_vectors`, and claim predicates (`exports.json`).
-4. **Explanation, practice & modality plan:** Check **one teaching home**, real **constructive checks** (Web — zero theater-constructive widgets), or Cold Open / **clean frame** / **spoken beat** cadence (Video).
+1. **Scope and coverage:** Verify concepts, user-approved deferrals, assessment alignment, and source hashes.
+2. **Prerequisites, `entry_profile`, and misconceptions:** Check DAG order, learner floor, genuine misconceptions, and justification for any topic with no `REFUTATION_POE` concept.
+3. **Model and boundaries:** Check the executable model or truth table, invariants, counterexamples, test vectors, and claim predicates in exports.
+4. **Explanation, practice, and modality plan:** Check one teaching home, constructive checks, or the video story and clean-frame plan.
 
-Give plan reviewers the plan, `spine.json`, request, sources, scope/deferrals, and gate — withholding author rationale. Ask for coded findings (`HARD_FAULT | MUST_FIX | POLISH` + 10 codes from [rubric.md](rubric.md)). A stage passes at `0 HARD_FAULT` and `0 MUST_FIX`. Save reports under `parable/<modality>/critiques/`; keep plan reviews hidden from candidate reviewers.
+Give plan reviewers the plan, spine, request, sources, scope, and gate. Withhold author rationale. Ask for coded findings (`HARD_FAULT | MUST_FIX | POLISH` plus rubric codes). A stage passes at zero `HARD_FAULT` and zero `MUST_FIX`. Save reports under `parable/<modality>/critiques/` and keep them out of later blind candidate review.
 
-## Council aggregation & adjudication (`>= 2 pt`, gate-crossing splits & `HARD_FAULT`s)
+## Blind-review packet
 
-Preserve every raw reviewer report unaltered in `parable/<modality>/critiques/`. Compute per-dimension mean/min and overall mean across technical seats (excluding `novice-reader` from `/50` totals; log `novice-reader` separately as pass/fail comprehension gate).
+Send each candidate reviewer only:
 
-Trigger 3-step adjudication whenever **any** of these occurs on a dimension:
-- **Spread `>= 2 pt`:** `max(score) - min(score) >= 2`; OR
-- **Gate-crossing split:** Reviewers straddle a required pass floor (e.g., **`3 vs 4`** across a `>= 4` / `3.5–4.0` pass threshold, or **`4 vs 5` on `C4` at `ultra`** where `C4 = 5` is required); OR
-- **Unilateral `HARD_FAULT`:** Any reviewer reports a `HARD_FAULT` missed by others.
+- Original request, supplied sources, agreed scope and deferrals, `entry_profile`, depth, pass gate.
+- Deterministic pre-check summary and relevant verification evidence.
+- Frozen candidate artifact, plus learner-facing script and plan for video.
+- The matching reviewer brief and rubric slice.
 
-Resolve in strict order and record post-adjudication ceiling-recomputed scores alongside raw scores in `iteration-log.md`:
+Do not send author rationale, rejected alternatives, earlier drafts, previous scores, critique history, plan-review logs, or sibling reports. For a series review, include the series manifest, shared spine, and all episode plans, but still exclude author reasoning and prior judgments.
 
-1. **Deterministic oracle first:** For verifiable facts, math, code, `exports.json`, DOM/WCAG checks, `check_lesson.py`, `check_plan.py`, `ffprobe`, `ebur128`, or sampled pixels (`C4`, `W1`, `W3`, `V3`, or any `FACT`/`ACCESS`/`AUDIO_SPEC` finding), verify directly against sources, exports, or tool output. Confirmed defects stand (high scores cannot average them away); refuted findings are dismissed with logged counter-evidence and their score ceiling is lifted.
-2. **Evidence audit (pedagogical/craft splits):** Compare binary checks, cited locations, and concrete impact of the low vs. high reviewer (including the `>= 3 POLISH` escalation rule). Accept accurate, concrete `MUST_FIX` evidence overlooked by the high reviewer (lowering that seat's ceiling accordingly); dismiss ungrounded preferences or misreadings with logged counter-evidence.
-3. **Blind tie-break or user escalation:** Only when both sides cite valid competing pedagogical arguments on a gate-blocking split: dispatch a fresh **tie-breaker** (distinct model if available, else isolated blind subagent) using the Tie-Breaker brief in [reviewer-brief.md](reviewer-brief.md) — **only** the candidate, the dimension's rubric, and the two anonymized evidence excerpts (never scores or model names). If a scope/taste split remains, escalate concisely to the user.
+## Council aggregation and adjudication
 
-## Refinement brief & execution
+Preserve every raw report unaltered. Compute per-dimension mean and minimum across technical seats. Exclude `novice-reader` from `/50` totals and record it separately as pass/fail.
 
-Send the author model **one deduplicated refinement brief** (leaving raw scores and deferred polish in `critiques/` and `iteration-log.md`):
-- Active canonical candidate path (`html/lesson.html` or `video/plan.json`) and confirmed `HARD_FAULT` + accepted `MUST_FIX` findings (`[ID] [SEVERITY] [CODE] [Dim]`, location, evidence, consequence, required fix, reporting seats) plus any confirmed `novice-reader` comprehension blocks.
-- Rejected findings *only* where needed to protect verified content or agreed scope, with dismissing evidence.
-- **Protected regions:** Section 5 `Strengths`, dimensions scoring `>= 4` (and `C4 = 5` at `ultra`), agreed scope, and visible deferrals.
+Trigger 3-step adjudication when any of these occurs:
+
+- Spread `>= 2 pt` on a dimension.
+- Gate-crossing split: reviewers straddle a required pass floor or `C4 = 5` at `ultra`.
+- Unilateral `HARD_FAULT`: one reviewer reports it and others miss it.
+
+Resolve in strict order and log post-adjudication ceiling-recomputed scores next to raw scores:
+
+1. **Deterministic oracle first:** Verify facts, math, code, exports, DOM or WCAG checks, `check_lesson.py`, `check_plan.py`, `ffprobe`, `ebur128`, and sampled pixels directly. Confirmed defects stand. Refuted findings are dismissed with logged counter-evidence.
+2. **Evidence audit:** Compare binary checks, cited locations, and concrete learning impact. Accept accurate overlooked `MUST_FIX` evidence and lower the high seat's ceiling. Dismiss ungrounded preferences or misreadings with counter-evidence. For deviations from pacing or composition defaults, require an explanation of how the deviation affects learning.
+3. **Blind tie-break:** Use a fresh reviewer only when competing valid teaching arguments block acceptance. Send only the candidate, the disputed rubric entry, and two anonymized evidence excerpts. Escalate remaining scope or taste disputes to the user.
+
+## Refinement brief and execution
+
+Send the author model one deduplicated brief:
+
+- Active canonical candidate path and confirmed `HARD_FAULT` plus open `MUST_FIX` findings with ID, severity, code, dimension, location, evidence, consequence, required fix, and reporting seats.
+- Rejected findings only where needed to protect verified content or agreed scope, with evidence.
+- Protected regions: `Strengths`, dimensions scoring `>= 4`, agreed scope, visible deferrals, and `C4 = 5` at `ultra`.
 
 Author rules:
-1. Fix root causes across related locations; merge duplicate exposition into **one teaching home** (preserving post-attempt causal feedback on constructive checks).
-2. Keep `.lesson/<slug>/spine/spine.json` byte-immutable on presentation-only edits. On semantic/model edits, update `.lesson/<slug>/spine/` (`spine.json`, `model.*`, regenerated `exports.json`), re-run `validate_spine.py`, and record the new `spine.sha256` in `manifest.json`.
-3. Pass every deterministic gate on the canonical path (`html/lesson.html` or `video/plan.json`) before freezing `v<N>`. Return a change list mapping every edit to its finding ID.
 
-## Per-round regression guard & clean rollback (`v3 -> v2`)
+1. Fix root causes across related locations and merge duplicate exposition into one teaching home.
+2. Keep the spine byte-immutable on presentation-only edits. Send factual or model corrections to Episteme. Do not edit the spine directly.
+3. Pass every deterministic gate on the canonical path before freezing `v<N>`. Return a change list mapping edits to finding IDs.
 
-Every snapshot under `.lesson/<slug>/parable/<modality>/versions/v<N>/` archives:
-- `spine/spine.json` **AND** `spine/exports.json` (plus `spine/model.*` when executable)
-- AND the modality artifact (`lesson.html` for `html`; `plan.json` + `script.md` for `video`).
+## Regression guard and rollback
 
-Every refinement transition `v* -> v<N>` passes four guards:
+Every snapshot under `parable/<modality>/versions/v<N>/` archives `spine/spine.json`, `spine/exports.json`, `spine/model.*` when present, and the modality artifact.
 
-1. **Pre-critique deterministic gate:** Failed deterministic verification discards `v<N>` before any LLM review; canonical `spine/`, modality artifact, and `manifest.json` remain on `v*`.
-2. **Protected-regions preservation:** Verify the refinement brief's `Strengths` and protected dimensions remained intact.
-3. **Post-critique `REGRESSION_EVENT` check:** Flag a regression vs. best verified `v*` if **any** of these occur:
-   - Unresolved confirmed `HARD_FAULT` count increases; OR
-   - Any dimension scoring `>= 4` in `v*` drops to `<= 3` in `v<N>`; OR
-   - **`ultra` floor drop:** At `ultra`, **any** drop below an `ultra` required floor — specifically **`C4: 5 -> <= 4`**, any dimension dropping below `4`, or any technical seat dropping from `>= 48/50` to `< 48/50` (or mean dropping below `4.5` / `4.8` when `v*` met it); OR
-   - A previously closed `[CODE]` reopens at the same location (`REOPENED`); OR
+Every refinement transition passes four guards:
+
+1. **Pre-critique deterministic gate:** A failed candidate is discarded before review. Canonical spine, artifact, and manifest remain on `v*`.
+2. **Protected-region preservation:** Check that protected strengths and dimensions stayed intact.
+3. **Post-critique regression check:** Flag a regression against the best verified `v*` when:
+   - Confirmed `HARD_FAULT` count increases; or
+   - Any dimension scoring `>= 4` drops to `<= 3`; or
+   - At `ultra`, any required floor drops (`C4: 5 -> 4` or lower, any dimension below `4`, or any technical seat below `48/50`); or
+   - A previously closed code reopens at the same location; or
    - Mean drops by `>= 0.20` without closing a `HARD_FAULT`.
-4. **Recovery, pairwise tie-check & clean rollback:**
-   - **First `REGRESSION_EVENT` (budget remaining):** Issue a surgical merge brief combining `v*`'s intact sections with `v<N>`'s verified fix.
-   - **Close non-passing delta (`|mean(vN) - mean(v*)| <= 0.15`, equal hard faults, equal critical floors & min dim) at `high`/`ultra`:** Run a position-swapped (`A/B` and `B/A`) pairwise comparison via a blind judge (distinct model or isolated subagent; see [reviewer-brief.md](reviewer-brief.md)). Promote `v<N>` only if both orders agree; on split/tie (`A/B != B/A`), keep `v*`.
-   - **Clean rollback (`v3 -> v2`, second consecutive `REGRESSION_EVENT`, or budget end without pass):** Select best `v*` ranked lexicographically: `fewest unresolved HARD_FAULTs` -> `meets effort-critical floors (including C4 = 5 at ultra)` -> `highest min dimension` -> `highest mean` -> `fewest MUST_FIX` -> `latest verified version`. Restore cleanly:
-     1. Copy **BOTH** `spine/spine.json` **AND** `spine/exports.json` (plus `spine/model.*` if archived) from `parable/<modality>/versions/v*/spine/` back into `.lesson/<slug>/spine/` so downstream Mimesis/Rhapsode **never** reads a rejected `v3` spine!
-     2. Copy the archived modality artifact (`lesson.html` or `plan.json` + `script.md`) back to its canonical live path (`.lesson/<slug>/html/lesson.html` or `.lesson/<slug>/video/plan.json`).
-     3. Update `.lesson/<slug>/manifest.json`: set `spine.sha256` to the restored `spine.json` SHA-256, update `updatedAt`, and set `modalities.<modality>.activeVersion` to `v*`.
-     4. Re-run `validate_spine.py` (and `check_plan.py --stage plan` for Video) to confirm canonical workspace parity.
+4. **Recovery, tie-check, and rollback:**
+   - On a first regression with budget left, issue a surgical merge brief combining `v*`'s intact sections with the verified fix.
+   - For a close non-passing delta at `high` or `ultra`, run a position-swapped pairwise comparison with a blind judge. Promote `v<N>` only when both orders choose it.
+   - On clean rollback, select the best verified `v*` lexicographically: fewest `HARD_FAULT`, meets floors, highest minimum dimension, highest mean, fewest `MUST_FIX`, latest verified version. Ask Episteme to restore that snapshot's spine files as a new revision. Restore the modality artifact from the Parable snapshot, re-run deterministic gates, and update `manifest.json` to the new spine revision and `v*`. Episteme flags other modalities stale when their recorded revision differs.
 
-## Final record & delivery
+## Series review
 
-Complete [iteration-log.md](assets/iteration-log.md) and [checkpoint.md](assets/checkpoint.md) under `.lesson/<slug>/parable/<modality>/`, update `manifest.json`, and deliver (Web) or promote to Mimesis Stage 4–5 (Video-Plan Stage 3.5). Never describe an unpassed candidate as satisfactory or an unsigned Stage 6 video as `Verified`.
+Run [series-review.md](series-review.md) on an Epos playlist after all episode plans exist. Save the report under `.lesson/<series-slug>/parable/series/series-review.md`. The same acceptance rule applies: zero confirmed `HARD_FAULT`, zero open `MUST_FIX`, and every required series check passes. Route fixes to the owning episode plan or series manifest and re-run `check_series.py`.
+
+## Final record and delivery
+
+Complete [iteration-log.md](../assets/iteration-log.md) and [checkpoint.md](../assets/checkpoint.md) under `.lesson/<slug>/parable/<modality>/`, update `manifest.json`, and deliver or promote. Never describe an unpassed candidate as satisfactory or an unsigned Stage 6 video as `Verified`.

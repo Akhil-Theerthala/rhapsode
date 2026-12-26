@@ -13,28 +13,34 @@ Minimal, zero-HUD Remotion starter wired directly to the derived `timeline.json`
 
 ## Setup & Asset Sync
 
-1. Copy these files into `.lesson/<slug>/video/video/src/` (alongside your Remotion project `package.json` and `index.ts` calling `registerRoot(RemotionRoot)`).
-2. Copy `timeline.json` and `captions.json` into `video/src/data/` (or import from your Remotion data folder) and sync audio/captions via `qa_video.py`:
+1. Copy the starter files into `.lesson/<slug>/video/video/src/`. Keep `package.json` in the parent directory. In `src/index.ts`, import `RemotionRoot` from `./Root` and call `registerRoot(RemotionRoot)`.
+2. From `.lesson/<slug>/video/`, run asset sync before every preview or render:
 
 ```bash
 python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video
 ```
 
-`--sync-assets` copies `narration/` and `sfx/` into `video/public/` and copies `captions.srt` to `videos/<slug>.srt` without ever touching `.env` files.
+`--sync-assets` copies `narration/` and `sfx/` into `video/public/`. It refreshes the imported timeline and captions in `video/src/data/` and copies the SRT to `videos/<slug>.srt` at the project root. If the timeline, caption JSON, or SRT is missing, regenerate it before opening Studio.
 
 ## Preview & Broadcast-Safe Render
 
-Preview first in Remotion Studio:
+From `.lesson/<slug>/video/video/`, preview first in Remotion Studio:
 
 ```bash
-cd video && npx remotion studio
+npx remotion studio
 ```
 
-When rendering the final MP4, always pass `--color-space=bt709 --image-format=png` so BT.709 color tags are baked in before audio mastering:
+When rendering the final MP4, always pass `--color-space=bt709 --image-format=png` so BT.709 color tags are baked in before audio mastering. From `.lesson/<slug>/video/video/`, the project root is four levels up:
 
 ```bash
-cd video && npx remotion render <compositionId> ../../../videos/<slug>.raw.mp4 \
+npx remotion render <compositionId> ../../../../videos/<slug>.raw.mp4 \
   --color-space=bt709 --image-format=png
 ```
 
-Then master loudness (two-pass linear `loudnorm`) and run Gate 2/3 verification via `qa_video.py --master-audio`, `--contact-sheet`, and `--verify`.
+For narrated renders with background sound, export the same composition again with only dialogue. The starter preserves clip timing and mutes room tone and effects.
+
+```bash
+npx remotion render <compositionId> ../dialogue.wav --codec=wav --props='{"dialogueOnly":true}'
+```
+
+From the project root, master narrated audio with `qa_video.py --master-audio videos/<slug>.raw.mp4 videos/<slug>.mp4`. For silent video, copy the raw MP4 directly to `videos/<slug>.mp4`. Verify the final file with `--contact-sheet` and `--verify`.

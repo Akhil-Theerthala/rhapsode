@@ -18,10 +18,10 @@ Standalone offline HTML lessons cannot natively satisfy true ICAP Interactive (w
 
 Mark every interactive widget container with `data-widget="<id>"` and pair it with at least one wrapper whose execution/reveal is gated on a non-empty structured learner commitment evaluated against `window.RhapsodeModel` (never an always-clickable Reveal button next to an optional textarea):
 
-1. **Predict-Commit-Test (POE Widget):** Learner commits a predicted value/direction and a brief causal reason before unlocking the run and comparing against computed output.
-2. **Target-Constraint Synthesis:** Learner tunes controls to satisfy an unseen quantitative or qualitative invariant (for example, triggering a boundary condition while holding another variable fixed) and confirms why it holds.
-3. **Fault-Induction / Boundary Diagnosis:** Learner inspects a misbehaving preset or pushes inputs until an assumption breaks, then identifies which validity condition failed.
-4. **Faded-Step Execution Workbench:** Widget reveals intermediate states of a procedure or derivation with one or more steps backward-faded; learner supplies the missing step before advancing.
+1. **Predict-Commit-Test (POE Widget):** The learner predicts a value or direction and explains why. The widget then unlocks the run for comparison.
+2. **Target-Constraint Synthesis:** The learner adjusts controls to satisfy a new invariant and explains why it holds. For example, trigger a boundary condition while holding another variable fixed.
+3. **Fault Induction and Boundary Diagnosis:** The learner inspects a faulty preset or changes inputs until an assumption breaks. The learner identifies the failed condition.
+4. **Faded-Step Execution Workbench:** The widget shows intermediate states and hides steps starting from the end. The learner supplies each missing step before advancing.
 
 ## Author high-validity checks
 
@@ -41,4 +41,4 @@ Separate **blocked drill** from **spaced retrieval and interleaving**:
 
 ## Guard check integrity
 
-Verify every stem against the lesson's declared conditions and include the qualifier that makes the answer unique. Derive every exercise initial state from a legal origin or assert its state invariants, simulate it forward through the Stage 3 model, and export the exact values and model answers into `exports.json`. Ensure every check stays meaningful even after an adjacent answer disclosure has been opened.
+Verify every stem against the lesson's declared conditions and include the qualifier that makes the answer unique. Derive every exercise initial state from a legal origin or assert its state invariants, simulate it forward through the Episteme reference model, and export the exact values and model answers into `exports.json`. Request missing exports from Episteme. Ensure every check stays meaningful even after an adjacent answer disclosure has been opened.
