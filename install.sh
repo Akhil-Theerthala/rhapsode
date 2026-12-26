@@ -11,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options] [skills-directory]
 
-Install Paideia skills: Episteme, Rhapsode, Mimesis, Epos, Parable, and Lexis.
+Install Paideia skills: Episteme, Rhapsode, Mimesis, Epos, Parable, Lexis, and Akroasis.
 
 Options:
   --with-dependencies  Also install external dependency skills
@@ -145,7 +145,7 @@ clone_repo() {
 
 install_core() {
   local skill
-  for skill in episteme rhapsode mimesis epos parable lexis; do
+  for skill in episteme rhapsode mimesis epos parable lexis akroasis; do
     install_skill_dir "$skill" "$repo/skills/$skill"
   done
   if [ -d "$root/clear-guide-writing" ]; then

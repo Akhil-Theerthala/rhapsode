@@ -1,58 +1,67 @@
 ---
 name: lexis
 description: >-
-  Write, edit, or lint technical prose across three registers: spec (STE-lite
-  procedures, definitions, answers), guide (ISO 24495-1 plain-language
-  narrative), and spoken (presenter scripts). Use for guides, docs, READMEs,
-  or prose linting.
+  Write, edit, or lint technical prose, Markdown, and HTML. Ask learner goals
+  and background.
 ---
 
 # Lexis
 
-Lexis means diction, or choice of words. Write and lint technical prose across **three registers**. Separating exact specifications, plain-language explanations, and spoken narration keeps procedures unambiguous without flattening narrative flow or presenter cadence.
+Narration or TTS: use Akroasis, off the written path. `spoken` stays for lint compatibility.
 
-Read [Style Guide](references/style-guide.md) for the complete register matrix, curated lexical lists, craft principles, and worked examples.
+## Brief
 
-## The three registers
+### Step 0: Learner intake (before drafting)
 
-Assign one register to every block before writing or editing:
+STOP and ask in one short turn (wait for the reply) before new teaching content or a major audience rewrite. Ask if the prompt, prior turns, spine, or brief lacks either:
+- **Expectations and use:** what the reader wants to explain, solve, build, or decide from the files, and how they will use them.
+- **Current status, background:** beginner, practitioner, or advanced. Add one concrete topic-specific thing they already know or can do (or the target audience if writing for others). What is fuzzy, or how deep if unclear?
 
-- **`spec` (`step` sub-register), ASD-STE100 Issue 9 (STE-lite):** Definitions, invariants, preconditions, recovery scripts, schema or API rules, checkpoint answers (`A:`), and ordered procedures (`step`). Use explicit actors, active voice, imperative steps, a 25-word descriptive cap, a 20-word procedural cap, and a 6-sentence paragraph cap.
-- **`guide`, ISO 24495-1:2023 plus Williams and Pinker:** Lesson narrative, conceptual framing, motivation, worked stories, analogies, transitions, checkpoint prompts (`Q:`), and frontmatter `lede`. Write warm, reader-centered prose with cohesive transitions. Mechanical checks are advisory (`--pedantic`), while Tier-1 editorial slop remains a hard error.
-- **`spoken`, Mayer Personalization and Voice Principles:** Video screenplays and TTS voiceover (**presenter voice**). Contractions, conversational pronouns, em-dash (`—`) micro-pauses, and short punches are welcome. Semicolons, all slashes, raw SSML, leaked `[audio tags]`, Tier-1 slop, and formal essay transitions (`furthermore`, `moreover`, `in conclusion`) are hard errors.
+Ask only missing items (at most 3 questions). Never infer experience from topic difficulty alone.
 
-## Workflow
+Skip if: (a) the prompt, spine, or handoff answers both (reuse once, no double-ask). (b) mechanical lint, verification, or a narrow edit keeps the audience unchanged. (c) the user declines, wants output now, or cannot interact. In (c), state two lines of explicit provisional assumptions, easy to correct, then proceed.
 
-1. **Identify the audience and task.** Determine whether the block directs action (`step`), states an exact rule (`spec`), builds understanding (`guide`), or is delivered aloud (`spoken`).
-2. **Tag blocks with their register.**
-   - **HTML lessons (Rhapsode):** Add `data-register="spec|step|guide|spoken"` on semantic containers (`<section>`, `<div>`, `<ol>`, `<p>`, `<aside>`). Mark interactive controls or UI chrome with `data-lint="ignore"`.
-   - **Markdown docs:** Wrap strict or spoken blocks in `:::spec`, `:::step`, `:::guide`, `:::spoken`, or `:::checkpoint` (`Q:` -> `guide`, `A:` -> `spec`). Legacy fences (`:::script`, `:::worst`, `:::can-do`, `:::strict`) map to `spec`.
-3. **Draft or revise in the block's register.** Put exact invariants in `spec` blocks and procedures in `step` blocks. Keep narrative scenes and spoken lines natural.
-4. **Run the deterministic linter.** Here `<lexis-dir>` is the installed `lexis` skill directory (for example `~/.agents/skills/lexis`). During migration, callers also search trusted skill roots for the legacy `clear-guide-writing` directory.
+Read `entry_profile`, `depth`, `glossary`, symbols, claims, boundaries from a verified spine. Episteme owns facts, models, and learner settings. Without a spine, use supplied sources. Apply intake above. Adapt support to profile and depth (Editorial guide). `review_effort` sets neither.
 
-   ```bash
-   python3 <lexis-dir>/scripts/lint_style.py lesson.html --pedantic
-   python3 <lexis-dir>/scripts/lint_style.py path/to/docs --register auto --pedantic
-   python3 <lexis-dir>/scripts/lint_style.py script-prose.md --register spoken --no-directives
-   python3 <lexis-dir>/scripts/lint_style.py lesson.html --format json
-   ```
+Forms: tutorial (action), how-to (task), reference (machinery), explanation (why). `guide` is a register.
 
-   - **Exit `0`:** Zero hard errors (`--pedantic` prints advisories without failing).
-   - **Exit `1`:** Fix every hard error before finishing.
-   - **Exit `2`:** Missing input files or invalid CLI arguments.
-   - Run `python3 <lexis-dir>/scripts/lint_style.py --self-test` to verify the linter in isolation. The script name and command options stay unchanged.
+## Draft
 
-5. **Review human craft separately.** Check ordering, main-fact-first openings, old-before-new cohesion, active characters and verbs, and factual accuracy against project sources. Read key passages aloud.
+- `guide`: motivation, transitions, explanation, `Q:` prompts. Point first, clear referents, old to new. Aim 25 words, 6 sentences.
+- `spec`: definitions, invariants, conditions, warnings, API rules, `A:` answers. Explicit actors, active voice, one term. At most 25 words, 6 sentences.
+- `step`: ordered procedures. Imperatives, conditions first, at most 20 words.
 
-## Hard errors vs. craft guidance
+**Deep understanding.** Tailor to the goal and gap, beyond definitions. Anchor to prior knowledge and show why the mechanism works with a concrete trace or contrasting case. State where the rule or analogy breaks. For instruction, add a fresh-case check (predict, explain why, or diagnose) and post-attempt feedback. Never claim comprehension without a learner response.
 
-| Layer | Enforced by | Scope |
-|---|---|---|
-| **Hard Python errors (Exit `1`)** | `<lexis-dir>/scripts/lint_style.py` | Zero-false-positive mechanical invariants: `spec` (>25w, >6 sentences, bare vague pronouns, `;`, `—`, non-allowlisted slashes), `step` (>20w), `spoken` (`;`, all slashes, SSML/`[tag]` leaks, formal essay transitions), and Tier-1 editorial slop across all registers. |
-| **Advisory notices (`--pedantic`)** | `<lexis-dir>/scripts/lint_style.py` | High-signal heuristics for 2-second author judgment: `guide` (>25w, >6 sentences, bare pronouns, `;`, `—`, slashes, question-fragments, lede >25w), `spoken` (>30w), and Tier-2 context-dependent LLM excess words (`landscape`, `enhance`, `leverage`, `underscore`, `pivotal`, `crucial`). |
-| **Craft & critic only (never regex-gated)** | Author & reviewer | Sentence-length rhythm (burstiness CV), nominalizations, clause depth, readability scores, old-before-new cohesion, Curse of Knowledge, and conceptual structure. Automating these produces false positives and reward hacking. |
+Preserve numbers, names, conditions, quantifiers, negation, uncertainty, and causes. Keep assumptions, limits, and claim status visible. Never turn a gap into a claim.
 
-## Limits
+Recover `This`, `It`, and omitted referents. Repeat nouns when ambiguous.
 
-- `spec` uses STE-lite rules without the aerospace controlled dictionary. Domain technical nouns (`CPU utilization`, `loss landscape`, `leading underscore`, `high-leverage point`) are always permitted.
-- Keep technical precision and honest boundaries. Short sentences never justify dropping conditions or uncertainty.
+HTML: semantic headings, descriptive links, table headers, alt text, `data-register` (`guide`, `spec`, `step`) on prose.
+
+## Lint and review
+
+`<lexis-dir>` is the installed skill directory:
+
+```bash
+python3 <lexis-dir>/scripts/lint_style.py lesson.html --pedantic --summary
+python3 <lexis-dir>/scripts/lint_style.py docs/ --register auto --pedantic --suggest
+python3 <lexis-dir>/scripts/lint_style.py --changed --spine spine.json
+python3 <lexis-dir>/scripts/lint_style.py --explain tier1-slop
+python3 <lexis-dir>/scripts/lint_style.py script.md --register spoken --no-directives
+```
+
+Exit `0`: clean (`--pedantic` adds advisories). `1`: hard errors. `2`: bad input. Fix hard errors. Review advisories in context.
+
+Lint checks mechanics, not truth, source fit, order, coherence, comprehension, or example fit. Verify against sources and the task. `--spine` is context, not proof.
+
+**Ready when:** blocks fit task and register, meaning and uncertainty match sources, no hard errors.
+
+## References
+
+Read by branch:
+
+- [Editorial guide](references/style-guide.md): forms, profile, depth, intake, cohesion.
+- [Worked examples](references/worked-examples.md): softmax register and profile models on demand.
+- [HTML writing](references/html.md): semantics, links, tables, images, accessibility.
+- [Lint reference](references/linting.md): CLI, glossary, JSON, directives.

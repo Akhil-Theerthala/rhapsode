@@ -27,14 +27,27 @@ Defer a concept only when the user explicitly requests a time-boxed subset or ex
 
 A core concept cannot be dropped by a downstream skill. Rhapsode and Mimesis must teach it, or carry the user-approved deferral.
 
+## Learner intake (ask once)
+
+Before authoring a new spine or a major audience rewrite, check the request and prior turn for:
+
+1. **Expected outcome and intended use:** what the learner should explain or do, and how they will use the result.
+2. **Current status and concrete background:** what the learner already knows or can do, what feels fuzzy, and one concrete topic example.
+
+If either input is missing, STOP and ask only the missing items in one short turn. Use up to 4 crisp questions (include missing source files if needed), then wait for the reply before drafting. For other learners, ask about those learners. Never infer prior knowledge from topic difficulty alone. For example: "What should the learner explain or do afterward, and how will they use it?" and "What can they already do here, and what still feels fuzzy?"
+
+Skip the questions when both inputs are already answered, when reusing a matching verified spine, or on a narrow factual or model fix. If the user asks to skip questions or interaction is unavailable, proceed with explicit provisional assumptions in `review.json` notes so they are easy to correct.
+
+Record answers in existing fields only. Map the stated baseline to `entry_profile` and intended use to `depth`. Record the concrete baseline, remaining gap, and intake notes in `entryState` and `review.json` notes. Keep expected outcome, intended use, and provisional assumptions in `review.json` notes. Add no new keys to `spine.json`.
+
 ## Learner settings
 
 Three controls are independent:
 
 | Control | Values | Meaning | Default when the user leaves it open |
 |---|---|---|---|
-| `entry_profile` | `novice`, `practitioner`, `advanced` | Starting knowledge and needed scaffolding | Infer from the request and sources; state the choice |
-| `depth` | `low`, `medium`, `high` | Target cognitive rigor and learner action | Choose the smallest level that supports the stated use |
+| `entry_profile` | `novice`, `practitioner`, `advanced` | Starting knowledge and needed scaffolding | Use learner intake and the stated baseline. Record a provisional choice in `review.json` notes only when intake is skipped |
+| `depth` | `low`, `medium`, `high` | Target cognitive rigor and learner action | Set from the expected outcome and intended use. Choose the smallest level that supports the stated use |
 | `review_effort` | `low`, `medium`, `high`, `ultra` | Parable review seats, budget, and pass gate | `medium` |
 
 A stricter review effort never makes the learner a novice and never raises content depth. A request for a harder lesson raises `depth`, not `review_effort`.
@@ -75,4 +88,4 @@ Record every missing prerequisite in `spine.json` with a `requires` edge to the 
 
 ## Stage 1 record
 
-Write `review.json` with the trigger, learner settings, source hashes checked, scope decisions, and any open checks. Keep open checks visible until they close.
+Write `review.json` with the trigger, learner settings, intake answers or provisional assumptions, source hashes checked, scope decisions, and any open checks. Keep open checks visible until they close.

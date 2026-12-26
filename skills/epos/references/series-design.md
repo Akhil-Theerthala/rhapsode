@@ -1,6 +1,6 @@
-# Series design and production
+# Series design
 
-Read this reference in Epos Stages 1–3 and whenever resuming a series.
+Read this reference in Epos Stages 1–3 to design series scope, concept assignments, shared conventions, and the series manifest. For resuming or changing an existing series, read [Resuming and change impact](resume-and-change-impact.md) instead.
 
 ## Learning architecture
 
@@ -24,10 +24,10 @@ A later episode may use an earlier concept. It must not re-teach the full explan
 
 Record one series-wide value for each decision:
 
-- **Notation:** symbols, variable names, units, and spoken forms. Copy exact `spokenForm` values from the shared spine.
+- **Notation:** symbols, variable names, units, and spoken forms. Copy exact `spokenForm` values from the shared spine, and carry glossary `spoken` forms when present.
 - **Recurring examples:** anchor examples that stay consistent across episodes.
 - **Visual conventions:** palette roles, fonts, stroke weights, negative-space targets, and metaphor tokens from `spine.visualHandoff`.
-- **Pronunciation:** terms that need a fixed spoken treatment or pronunciation dictionary entry.
+- **Pronunciation:** terms that need a fixed spoken treatment or pronunciation dictionary entry. Carry the same spoken forms and pronunciation rules into every episode so narration stays consistent.
 - **Narrator:** Set `voiceId` and `voiceName`. Record the model, settings, and delivery instructions in `notes`. Keep one voice unless the user asks for a change.
 
 Set `appliesTo: "series"`. If an episode departs from a shared decision, record the reason in that episode's `record.md` and confirm it does not confuse continuity.
@@ -67,39 +67,4 @@ Use `status` for review state: `planned`, `plan-reviewed`, `previewed`, `rendere
 
 ## Prepare all plans first
 
-Do not generate narration or render any episode until every episode plan exists, pins the current shared spine revision, and passes the series review. This makes scope, prerequisites, and conventions cheap to change.
-
-For each episode, invoke Mimesis Stages 1–3 with:
-
-- Episode slug, title, central question, learning outcome, and worked example.
-- Assigned `primaryConceptIds`.
-- Earlier `recallConceptIds` and prerequisite episodes.
-- Shared conventions.
-- Path to the shared spine.
-
-From each episode folder, run `check_plan.py plan.json --stage plan --sync-hashes`. Review each episode at Stage 3.5 before reviewing the series.
-
-## Resuming and change impact
-
-Use the shared spine revision to decide what to revisit:
-
-| Change | Episodes to revisit |
-|---|---|
-| Shared spine revision changes for concepts taught only in episode A | Episode A, plus later episodes that recall those concepts if their wording changed |
-| Shared narrator or pronunciation choice changes | All narrated episodes not yet final, or final episodes that need a new voice |
-| Visual convention changes | Episodes that have not rendered; rendered episodes stay unless consistency requires a redo |
-| Episode plan changes | Only that episode and later episodes whose recall prompts quote it |
-| Series-level promise changes | Episodes that open or pay off the promise |
-
-After updating the series pin, mark older episodes `status: "stale"`. For unaffected episodes, document why the change has no impact. Recheck their plans against the new revision before updating `spineRevision` and restoring status. Reuse verified audio and renders.
-
-## Playlist index
-
-Write `playlists/<series-slug>.md` in episode order. Include for each episode:
-
-- Episode number, title, lesson slug, and central question.
-- Video path and caption path.
-- Completion and verification status.
-- Outstanding review items.
-
-List any provisional or stale episode near the top. Do not list files that do not exist. Link the series review and state the shared spine revision.
+Do not generate narration or render any episode until every episode plan exists, pins the current shared spine revision, and passes the series review. This keeps scope, prerequisites, and conventions cheap to change. Stage 3 in `SKILL.md` lists the episode scope inputs and the handoff to Mimesis.

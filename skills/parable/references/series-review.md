@@ -13,7 +13,7 @@ Give the series reviewer:
 - Every episode plan and script, plus the assigned `primaryConceptIds`, `recallConceptIds`, and prerequisites.
 - Deterministic results from `check_series.py` and each episode's `check_plan.py --stage plan`.
 
-Withhold author rationale, rejected alternatives, previous scores, and critique history. Reviewers judge the current series candidate only.
+Withhold author rationale, rejected alternatives, previous scores, and critique history. Reviewers judge the current series candidate only. Reviewers work from these inputs and the series checks without loading authoring skills.
 
 ## Series severity and gate
 

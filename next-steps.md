@@ -1,75 +1,68 @@
-# Paideia v0.4.0 implementation checklist
+# Paideia roadmap and agent-load plan
 
-Issue numbers refer to [the v0.3.2 audit](issues.md). Each phase lists its acceptance criteria.
+This file tracks Paideia after **v0.4.1**. Historical v0.3.2 audit notes and v0.4.0 release details remain in git history and [CHANGELOG.md](CHANGELOG.md).
 
-## Names and responsibilities
+## Current state (v0.4.1)
 
-| Name | Action | Responsibility |
-|---|---|---|
-| **Paideia** | Adopt as the collection name | Group the educational skills under one project identity. |
-| **Episteme** | Create `episteme` | Verify sources, concepts, prerequisites, claims, models, and exported results. |
-| **Rhapsode** | Keep `rhapsode` | Create one interactive lesson from verified material. |
-| **Mimesis** | Keep `mimesis` | Create one lesson video, either standalone or as an episode. |
-| **Epos** | Create `epos` | Plan and produce a connected playlist of Mimesis videos. |
-| **Parable** | Extend `parable` | Review individual lessons, video plans, and complete series. |
-| **Lexis** | Rename `clear-guide-writing` to `lexis` | Guide and lint technical prose, instructions, and spoken scripts. |
+Paideia ships seven skills with clear single-owner boundaries:
 
-**Lexis** means diction or choice of words and fits all three writing registers.
+| Skill | Owns | `SKILL.md` size |
+|---|---|---:|
+| **Episteme** | Sources, learner settings, prerequisites, Knowledge Spine, glossary, models, exports, revisions | 10,251 B |
+| **Rhapsode** | Single interactive HTML lesson planning, pedagogy, build, and web verification | 9,489 B |
+| **Mimesis** | Single video screenplay format, motion plan, captions, TTS/SFX, Remotion build, delivery | 15,992 B |
+| **Epos** | Multi-episode series scope, order, concept assignments, shared conventions, playlist index | 8,754 B |
+| **Parable** | Blind critique, council adjudication, regression guards, and series review | 13,701 B |
+| **Lexis** | Written technical, Markdown, and HTML prose (`guide`, `spec`, `step`) plus shared lint CLI | 3,991 B |
+| **Akroasis** | Spoken narration, presenter voice, listener adaptation, delivery cues, series voice continuity | 3,868 B |
 
-## 1. Fix the highest-risk issues
+### Completed in v0.4.1
 
-- [x] **Evidence freshness (#4, #5).** Regenerate exports after model changes. Reject stale results before updating hashes. Record the spine revision behind each deliverable and flag affected outputs after edits or rollbacks.
-- [x] **Spine ownership (#3).** Give Rhapsode sole responsibility for factual changes until Episteme takes over. Route Parable corrections and rollbacks through the current owner.
-- [x] **Learner settings (#1, #2).** Store `entry_profile` in the spine. Standardize on `novice`, `practitioner`, and `advanced`. Accept `course_baseline` as a legacy alias. Resolve target depth and review effort independently.
-- [x] **Review decisions (#6).** Give Parable one acceptance rule. Resolve how a score of 3 affects each effort level. Block promotion while any confirmed `HARD_FAULT` or `MUST_FIX` remains open.
-- [x] **Concept coverage (#8).** Link video insights to spine concept IDs. Account for each core concept through explicit coverage or a user-approved deferral.
-- [x] **Video completion (#7, #14).** Define separate completion criteria for plans, previews, and final renders. Skip provider-specific checks when the project used no provider.
-- [x] **Worked example (#19).** Correct the binary search example across the screenplay, plan, and HTML fixture. Distinguish four halvings from the possible fifth comparison.
+- [x] Split written prose (`lexis`) from spoken narration (`akroasis`) so no task loads both guides.
+- [x] Added one-time active learner intake and observable deep-understanding moves across authoring skills.
+- [x] Added optional `glossary` validation in `spine.json` and `--explain`, `--suggest`, `--summary`, `--spine`, and `--changed` in `lint_style.py`.
+- [x] Split Mimesis references by stage, split Parable rubrics by modality (`rubric-web.md`, `rubric-video.md`), moved Lexis worked examples on demand, and kept academic research bibliographies out of installed skills.
+- [x] Enforced 4 KiB `SKILL.md` budgets on `lexis` and `akroasis` and verified non-SOTA model behavior (`hy4-flash-free`, `mimo-v2.6-flash-free`, `muse-ember-1.1-free`, `deepseek-flash`).
 
-**Done when:** Agents can identify the current evidence, intended learner, required coverage, and exact conditions for accepting each output.
+## Primary goal: minimize agent context load
 
-## 2. Make handoffs predictable
+Context is a finite resource, especially on smaller and faster models (`deepseek-flash`, `hy4-flash`, `savant`). Every always-loaded byte and every unconditional reference read increases drift and wastes instruction budget.
 
-- [x] **Files and paths (#9, #15, #17).** Choose one live HTML path and one project root for delivery. Synchronize the timeline, captions, and audio before each preview or render.
-- [x] **Review responsibilities (#10, #12, #13).** Let Parable control review rounds when invoked. Require one comprehension check for every novice video. Define fallbacks for limited models and unavailable independent reviewers.
-- [x] **Blind review (#11).** Exclude author reasoning, rejected alternatives, previous scores, and critique history from reviewer materials.
-- [x] **Audio quality (#16).** Align loudness and range limits across Mimesis, Parable, and `qa_video.py`. Require isolated dialogue when background sound could conceal missing speech.
-- [x] **Skill discovery (#18).** Fix the writing skill's YAML description before renaming it.
-- [x] **Creative judgment (#20).** Separate mandatory accuracy and accessibility checks from pacing and composition defaults. Ask reviewers to explain how deviations affect learning.
+### 1. Shrink always-loaded `SKILL.md` entry points
 
-**Done when:** Two agents following the same brief can locate the same files, apply the same review rules, and report the same delivery status.
+`lexis` and `akroasis` stay under 4 KiB. The five older skills still load 8.8 KiB to 16.0 KiB on every invocation.
 
-## 3. Adopt Paideia and migrate the writing skill
+- [ ] Reduce `mimesis/SKILL.md` (16.0 KiB) below 8 KiB by moving workspace schemas and stage-option details into stage references.
+- [ ] Reduce `parable/SKILL.md` (13.7 KiB) below 7 KiB by keeping only the state machine and branch pointers in `SKILL.md`.
+- [ ] Reduce `episteme/SKILL.md` (10.3 KiB), `rhapsode/SKILL.md` (9.5 KiB), and `epos/SKILL.md` (8.8 KiB) below 7 KiB without losing explicit stop-and-ask or completion gates.
+- [ ] Keep every skill's YAML description concise so aggregate always-loaded metadata stays below 1,550 characters.
 
-- [x] Use **Paideia** in the README, project description, and release notes. Keep **Rhapsode** as the single-lesson skill.
-- [x] Decide separately whether to rename the remote repository. Keep current installation URLs until the new location exists.
-- [x] Rename the writing skill directory and frontmatter identifier to `lexis` together. Keep `scripts/lint_style.py` and its command options stable.
-- [x] Update skill references, trusted linter discovery, installation messages, `install.sh`, `scripts/package_skill.py`, and `scripts/check_suite.py`.
-- [x] During migration, look for `lexis` first and fall back to `clear-guide-writing` in trusted locations. Document the change for existing users.
+**Done when:** Every `SKILL.md` is self-sufficient for intake and routing, loads only branch-relevant references, and fits within an explicit byte cap.
 
-**Done when:** New installations use the chosen names. Existing installations can still find the writing linter during migration.
+### 2. Remove duplicated policy text across skills
 
-## 4. Extract Episteme
+Shared rules currently repeat across four or five skills, inflating context and risking drift.
 
-- [x] Move [Rhapsode stages 1–3](https://github.com/Akhil-Theerthala/rhapsode/blob/v0.3.2/skills/rhapsode/SKILL.md#1-audit-material-depth-and-entry-profile) into Episteme. Include source review, prerequisite ordering, the reference model, exports, and spine validation.
-- [x] Preserve `.lesson/<slug>/spine/`, existing concept IDs, and valid workspaces. Document how older spines acquire missing learner settings.
-- [x] Update Rhapsode and Mimesis to request or reuse a verified spine. Let Parable request corrections through Episteme.
-- [x] Define when source, scope, or learner changes require a new review. Record which checks passed and which remain open.
-- [x] Register Episteme in the installer, package builder, and suite checks. Document what happens when a required skill is unavailable.
+- [ ] Give `entry_profile`, `depth`, and `review_effort` definitions one canonical home in Episteme, leaving one-line pointers in downstream skills.
+- [ ] Trim repeated learner-intake wording in downstream skills (`rhapsode`, `mimesis`, `epos`) so only entry points carry full question templates.
+- [ ] Trim oversized references where branches still bundle unrelated rules: `akroasis/references/listening-pass.md` (14.3 KiB), `mimesis/references/elevenlabs-narration.md` (13.0 KiB), and `parable/references/protocol.md` (12.2 KiB).
 
-**Done when:** A user can prepare verified material once and use it for an interactive lesson or a video without building the other format.
+**Done when:** Each shared policy lives in one file and every branch loads only the rules that change its decisions.
 
-## 5. Build Epos and extend Parable
+### 3. Automate path-level context budgets and non-SOTA checks
 
-- [x] Route playlist and multi-episode requests to **Epos**. Keep single-video requests with **Mimesis**.
-- [x] Use Episteme to define the final learning goal and order the prerequisites. Default to three or four episodes based on topic depth.
-- [x] Give each episode one central question, a distinct learning outcome, and a worked example. Explain any departure from the default episode count.
-- [x] Create a series manifest with episode order, unique lesson slugs, concept assignments, shared spine revision, output paths, and completion status.
-- [x] Assign each core concept one primary teaching episode. Let later episodes use earlier knowledge through short recall prompts and fresh applications.
-- [x] Set shared notation, examples, visual conventions, pronunciation, and narrator preferences. Record which decisions apply to the entire series.
-- [x] Prepare all episode plans before generating narration or rendering. Give Mimesis and Parable each episode's assigned scope and prerequisites.
-- [x] Add a Parable series review for missing prerequisites, repetition, difficulty jumps, unresolved promises, and the final learning goal.
-- [x] Produce each episode through Mimesis. Preserve completed episodes when resuming work. Revisit only episodes affected by a change.
-- [x] Deliver an ordered playlist index with episode titles, video and caption paths, and outstanding review items.
+Byte counts do not measure quality, so pair load limits with behavioral tests.
 
-**Done when:** Each episode meets its own Mimesis criteria, and the complete playlist covers the agreed scope in a coherent order.
+- [ ] Extend `scripts/check_suite.py` with per-skill `SKILL.md` ceilings and scripted path budgets for common tasks (Lexis lint, Akroasis edit, Rhapsode new and edit, Mimesis plan, silent, and narrated, Epos resume).
+- [ ] Add a repeatable behavioral probe script for non-SOTA models checking four paths: incomplete brief stops and asks, complete brief skips intake and teaches causally, skip-intake uses provisional assumptions, and narrow edits bypass intake without cross-skill reads.
+- [ ] Re-run probes on `subq-savant-1.5` once provider quota is available.
+
+**Done when:** Regressions in either context load or non-SOTA instruction following fail automated checks before release.
+
+### 4. End-to-end media validation and migration cleanup
+
+- [ ] Run a full live ElevenLabs TTS plus Remotion render and `qa_video.py` audit on a sample lesson video to verify real audio, captions, and leak scans end to end.
+- [ ] Retire legacy `clear-guide-writing` discovery fallbacks and `course_baseline`/`researcher` aliases once existing installations migrate.
+- [ ] Decide whether to rename the remote GitHub repository from `rhapsode` to `paideia` and update `npx skills add` URLs together.
+
+**Done when:** Live audio and video pipelines pass deterministic and human gates, and legacy shims are cleanly retired.

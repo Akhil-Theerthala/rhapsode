@@ -8,7 +8,7 @@ description: >-
 
 # Mimesis
 
-Mimesis turns a **verified spine** into a captioned or narrated Remotion lesson video anchored on five commitments: **presenter voice**, **clean frame**, **sidecar captions**, **spoken beat**, and **verified spine**. Episteme owns the canonical spine and all factual changes. Parable owns iterative Core-7 + `V1–V3` review when invoked. `lexis` owns `spoken` prose lint. `remotion-best-practices` and installed design skills own Remotion mechanics and visuals. ElevenLabs `text-to-speech` and `sound-effects` own voice and SFX conventions, executed through `<mimesis-dir>/scripts/narrate.py` so the agent never reads `.env`.
+Mimesis turns a **verified spine** into a captioned or narrated Remotion lesson video anchored on five commitments: **presenter voice**, **clean frame**, **sidecar captions**, **spoken beat**, and **verified spine**. Episteme owns the canonical spine and all factual changes. Parable owns iterative Core-7 + `V1–V3` review when invoked. `akroasis` owns presenter voice, listener adaptation, and editorial review of spoken lines for one video or an episode. Mimesis owns the screenplay format, coverage, production, TTS, captions, and verification. `lexis` owns the `spoken` rules, and `check_plan.py` runs that lint automatically, so narration work never loads the Lexis authoring guide. `remotion-best-practices` and installed design skills own Remotion mechanics and visuals. ElevenLabs `text-to-speech` and `sound-effects` own voice and SFX conventions, executed through `<mimesis-dir>/scripts/narrate.py` so the agent never reads `.env`.
 
 Route playlist or multi-episode requests to `epos`. Use Mimesis for one standalone or assigned episode video.
 
@@ -20,7 +20,13 @@ There is **no video length limit**. Review effort (`low`, `medium`, `high`, `ult
 - **Edit:** inspect existing artifacts, restart from the earliest invalidated stage, and re-verify downstream gates.
 - **Audit:** evaluate existing artifacts against the stages and gates without modifying files.
 
-Load `episteme` to request or reuse a verified spine. If `episteme`, `remotion-best-practices`, or another required skill is missing, stop and ask the user to install it. Keep the verified workflow intact.
+Load `episteme` to request or reuse a verified spine. Load `akroasis` in Stage 2 for narration, listener adaptation, and spoken-line review. If `episteme`, `akroasis`, `remotion-best-practices`, or another required skill is missing, stop and ask the user to install it. Keep the verified workflow intact.
+
+Read only the reference named for the current stage.
+
+**Learner intake (ask once):** For new teaching content or major audience rewrites, ask for expected outcome, intended use, current status, and concrete background before planning.
+Reuse Episteme's answers from `spine.json` and `review.json` notes. If missing, STOP and ask 2 to 4 crisp questions in one short turn, then wait for the reply. On a waived Tier C run, ask directly and record answers in `record.md`.
+Skip when already answered, on narrow edits or audits, or when the user requests immediate provisional output with assumptions recorded in `record.md`.
 
 ## Workspace
 
@@ -39,54 +45,59 @@ Deliver final outputs from the project root: `videos/<slug>.mp4` and `videos/<sl
 
 Run Stages 1–5 commands from `.lesson/<slug>/video/` unless a command names another directory. Run Stage 6 from the project root.
 
-For Epos episodes, set `seriesPath` to `../../<series-slug>/series.json` and `spinePath` to `../../<series-slug>/spine/spine.json`. Use the shared review and exports. The episode's required coverage is its `primaryConceptIds`. Use earlier concepts for recall without claiming them as primary insights.
+For Epos episodes, set `seriesPath` to `../../<series-slug>/series.json` and `spinePath` to `../../<series-slug>/spine/spine.json`. Use the shared review and exports. The episode's required coverage is its `primaryConceptIds`. Use earlier concepts for recall without claiming them as primary insights. Include the episode recap and series pronunciation continuity in the `akroasis` handoff.
 
 ## Run options
 
 Resolve before Stage 1 and record in `record.md`:
 
 - **Depth, `entry_profile`, and review effort:** Resolve three separate values.
-  - `depth`: `low`, `medium`, or `high`. Inherit the verified spine's depth. Default to `medium` when neither the user nor the spine specifies it. Ask Episteme to resolve any conflict with user settings before planning.
-  - `entry_profile`: `novice`, `practitioner`, or `advanced`; inherit from `spine.json` or the user. Accept `course_baseline` as a legacy alias for `practitioner`. If omitted, infer from the request and sources and state the choice.
+  - `depth`: `low`, `medium`, or `high`. Inherit the verified spine's depth. Default to `medium` when neither the user nor the spine specifies it. On a waived Tier C run, set it from the learner's expected outcome and intended use. Ask Episteme to resolve any conflict with user settings before planning.
+  - `entry_profile`: `novice`, `practitioner`, or `advanced`; inherit from `spine.json` or the user. Accept `course_baseline` as a legacy alias for `practitioner`, and `researcher` as an alias for `advanced`. If missing on a waived Tier C run, ask through Learner intake. Record provisional assumptions in `record.md` only when the user skips intake or requests immediate output.
   - `review_effort`: `low`, `medium` default, `high`, or `ultra`; it sets review budget only.
   - Every `novice` video needs one comprehension check, at every effort level.
+  - **Learner baseline and gap:** Inherit expected outcome, intended use, known baseline, remaining gap, and provisional assumptions from the spine, `review.json` notes, or the waived-run intake. Record them in `record.md`.
 - **Content tier:** Tier A uses `.lesson/<slug>/spine/spine.json` plus a Rhapsode lesson; set `plan.json.spinePath: "../spine/spine.json"` and sync `spineRef` with `--sync-hashes`. Tier B uses a verified spine plus exports. Tier C starts from raw notes: load Episteme and prepare a spine first. If the user explicitly waives Episteme, keep `spinePath: null` and mark deliverables unverified.
 - **Coverage:** For linked plans, map each insight to `insights[].conceptIds`. Cover all core concepts in scope or record a deferred insight with `reason` and `userApproved: true`.
 - **Format and clean frame:** default `1920x1080` at `30 fps`, `presentation.chrome: "none"`.
-- **Narration and secrets:** default `off`. Enable ElevenLabs only when requested with a user-named `.env` path outside the run folder and Remotion public folder. Execute all TTS, SFX, and leak-scan calls through `narrate.py`. Never read `.env` directly or guess a voice ID.
+- **Narration and secrets:** default `off`. Enable ElevenLabs only when requested with a user-named `.env` path outside the run folder and Remotion public folder. Execute all TTS, SFX, and leak-scan calls through `narrate.py`. Never read `.env` directly or guess a voice ID. When narration is `off`, skip the ElevenLabs reference in Stage 4.
 - **Sound design (`soundDesign.mode`):** default `"minimal"` when narrated (calibrated looping room tone and 4–6 micro-SFX); `"off"` when silent. When background sound is present, plan an isolated dialogue stem for verification.
 - **Captions mode (`presentation.captionsMode`):** generate verified `captions.json` and `captions.srt`. Default `"sidecar"` when narrated; default `"burned"` when silent.
 - **Render intent and completion level:** choose `plan`, `preview`, or `final` up front. Preview in Remotion Studio before rendering. Render the final MP4 only when explicitly requested. Record only outputs that exist.
 
 ## 1. Story, coverage, and style brief
 
-Load [Script and story](references/script-and-story.md) and the art-direction section of [Visuals and motion](references/visuals-and-motion.md).
+Read [Story planning](references/story-planning.md) and [Art direction](references/art-direction.md).
 
 - Copy [narrative-record.md](assets/narrative-record.md) to `record.md`.
-- Reuse the verified spine from Episteme. If no verified spine exists, request one before planning. If the user waives it, hash supplied resources and stay on Tier C with unverified status.
+- Reuse the verified spine from Episteme. If no verified spine exists, request one before planning. If the user waives it, hash supplied resources in `record.md`, register every core insight in `plan.json.insights`, and stay on Tier C with unverified status.
 - Map each required concept to an insight, chapter, and status. Defer only with user approval and a reason.
 - Plan the **presenter voice** arc: 10-second Cold Open, central curiosity loop, re-hooks, vocal contrast, chapters, promises, and notation limits. For `entry_profile == "novice"`, complete the Zero-Background Analogy Ladder in `record.md`.
+- For each core insight, plan the causal mechanism, one concrete anchor, its breaking point, and a fresh-case prediction or explanation check with post-attempt feedback. A script or video never proves comprehension without a learner response.
 - Lock the **clean frame** `styleBrief` upfront, reusing `spine.json` `visualHandoff` when present.
 
 **Ready when:** every required concept is covered or explicitly deferred, promises name payoffs, the Cold Open hooks without syllabus talk, and `styleBrief` is locked.
 
 ## 2. Write the presenter screenplay
 
-Follow [Script and story](references/script-and-story.md) to write `script.md` in **presenter voice**. Tag every factual line with provenance (`claim:`, `ledger:`, `source:`) or kind (`narrative`, `analogy`, `boundary`).
+Read [Screenplay format](references/screenplay-format.md). Request narration, listener adaptation, and spoken-line editorial review from `akroasis`.
 
-Validate spoken prose. `check_plan.py` delegates to `lexis/scripts/lint_style.py` (falling back to legacy `clear-guide-writing` in trusted skill roots) and degrades to built-in spoken checks when neither is installed:
+- Pass only one handoff packet per active passage: the active screenplay lines or passage, relevant terms, and factual constraints. Include expected outcome, intended use, known baseline, remaining gap, `entry_profile`, and `depth`. Add the episode recap and pronunciation continuity for Epos episodes. Keep full sources, the whole spine, and `record.md` rationale out.
+- Record returned lines in `script.md` in the six-column format, and tag every factual line with provenance or kind as the format defines.
+- Validate spoken prose automatically; never load the Lexis authoring guide. For linked screenplays, pass the optional `--spine` check. Omit it on waived Tier C runs:
 
 ```bash
-python3 "<mimesis-dir>/scripts/check_plan.py" --script-prose script.md --extract-prose script-prose.md
+python3 "<mimesis-dir>/scripts/check_plan.py" --script-prose script.md \
+  --spine ../spine/spine.json --extract-prose script-prose.md
 ```
 
-Ask a fresh context to retell the through-line and key takeaways from the Spoken column alone, and log the retell in `record.md`.
+For an Epos episode, use `--spine ../../<series-slug>/spine/spine.json`. Ask a fresh context to retell the through-line and key takeaways from the Spoken column alone, and log the retell in `record.md`.
 
-**Ready when:** `--script-prose` passes with zero errors, every factual value is evidence-tagged, `Delivery` varies, and the fresh-context retell is logged.
+**Ready when:** `--script-prose` passes with zero errors, every factual line carries valid provenance, every promise and notation item is tagged, `Delivery` varies, and the fresh-context retell is logged.
 
 ## 3. Plan scenes, motion, and continuity (`plan.json` v3)
 
-Load [Visuals and motion](references/visuals-and-motion.md) and build version 3 `plan.json`.
+Read [Motion and continuity](references/motion-and-continuity.md) and build version 3 `plan.json`.
 
 - Set `meta.depth`, `meta.entry_profile`, `meta.effort`, `spinePath`, `spineRef`, `presentation`, `insights` with `conceptIds`, `promises`, `chapters`, and `continuity`.
 - Sync the spine pin only after Episteme validation passes. `--sync-hashes` refuses stale exports or a failed spine contract:
@@ -101,17 +112,15 @@ python3 "<mimesis-dir>/scripts/check_plan.py" plan.json --stage plan --sync-hash
 
 ## Critique gate (Stage 3.5)
 
-Load [Critique and verification](references/critique-and-verification.md) before locking voice or building video. Send a **blind-review packet**: supplied sources or spine, agreed scope and coverage, learner profile and depth, current `script.md` and `plan.json`, `timeline.json`, and deterministic check results. Exclude author reasoning, rejected alternatives, earlier drafts, scores, and critique history.
+Read [Critique gate](references/critique-gate.md) before locking voice or building video. That reference defines the blind-review packet, reviewers, checklist, round ownership, and the novice comprehension check. Send the packet exactly as written.
 
-For every `entry_profile == "novice"` video, run one comprehension check from the learner-facing screenplay at every effort. If Parable runs the review, Parable's novice-reader check satisfies this requirement when it receives the learner-facing columns and records blocking findings. If Parable runs the review, Parable controls the round budget; Mimesis's checks still run before narration. Standalone Mimesis stops after two rounds and escalates open disagreements to the user.
-
-Resolve every `HARD_FAULT` and `MUST_FIX` in its owning stage, record resolutions in `record.md`, and rerun Stage 3 checks. Factual or model fixes go to Episteme; do not edit the spine directly.
+Resolve every `HARD_FAULT` and `MUST_FIX` in its owning stage. Send narration and listener-adaptation fixes to `akroasis` through Stage 2, factual or model fixes to Episteme, and scene or cue fixes to Stage 3. Record resolutions in `record.md`, and rerun Stage 3 checks.
 
 **Ready when:** zero open `HARD_FAULT` or `MUST_FIX` remain, the novice check passes when applicable, and Stage 3 checks pass cleanly.
 
 ## 4. Lock voice, timeline, and captions
 
-Load [Narration and captions](references/narration-and-captions.md).
+Read [Silent captions](references/silent-captions.md) when narration is off, or [ElevenLabs narration](references/elevenlabs-narration.md) when it is on.
 
 - **Narration off:** keep `timing.mode: "estimated"` and `captionsMode: "burned"`, set `plan.json.captions`, and run:
   ```bash
@@ -125,11 +134,11 @@ python3 "<mimesis-dir>/scripts/narrate.py" plan.json --env-file /path/to/.env --
 python3 "<mimesis-dir>/scripts/check_plan.py" plan.json --stage lock --write-captions --write-timeline timeline.json
 ```
 
-**Ready when:** lock checks pass, narration hashes are current, alignment captions match display text verbatim and agree with `captions.srt`, and the key-leak scan is clean when a provider is used.
+**Ready when:** lock checks pass, narration hashes are current when narrated, captions match display text verbatim and agree with `captions.srt`, and the key-leak scan is clean when a provider is used.
 
 ## 5. Previsualize and build in Remotion
 
-Follow [Visuals and motion](references/visuals-and-motion.md) to load `remotion-best-practices` and apply the 16:9 Cinema Adapter. Bootstrap `.lesson/<slug>/video/video/` from [remotion-starter](assets/remotion-starter/README.md), wired only to `timeline.json` and `captions.json`.
+Read [Remotion build](references/remotion-build.md), load `remotion-best-practices`, and apply the 16:9 Cinema Adapter. Bootstrap `.lesson/<slug>/video/video/` from [remotion-starter](assets/remotion-starter/README.md), wired only to `timeline.json` and `captions.json`.
 
 1. Synchronize before every preview or render. Asset sync refreshes audio, captions, SRT, and the imported `src/data/{timeline.json,captions.json}` copies:
    ```bash
@@ -142,11 +151,10 @@ Follow [Visuals and motion](references/visuals-and-motion.md) to load `remotion-
 
 ## 6. Verify and deliver
 
-Load [Critique and verification](references/critique-and-verification.md). Run only gates that match the requested completion level.
+Read [Delivery and evidence](references/delivery-and-evidence.md) and the row for the requested completion level. Record the level and gate evidence in `verification.md`.
 
-- **`plan`:** `check_plan.py --stage plan` and Stage 3.5 review pass. Record `completion: "plan"`, no render paths.
-- **`preview`:** plan checks pass plus synced assets, Studio preview, and contact sheets. Record `completion: "preview"`, no MP4 path.
-- **`final`:** Follow the [final verification commands](references/critique-and-verification.md#deterministic-commands-final-render) from the project root. Verify the mastered or silent MP4. Pass `--dialogue-stem` for narration with background sound. Run `--scan-leaks` only for provider projects.
+- **`plan` or `preview`:** meet the matching row of the completion table, and report no MP4 or caption output before `final`.
+- **`final`:** read [Final render audit](references/final-render-audit.md) and follow its deterministic commands from the project root. Verify the mastered or silent MP4. Pass `--dialogue-stem` for narration with background sound. Run `--scan-leaks` only for provider projects.
 
 Update `.lesson/<slug>/manifest.json` `modalities.video` with completion and real delivered paths. For verified spines, record `spineRevision`, `spineSha256`, and `stale: false`. For waived runs, leave spine fields null and retain unverified status. Mark final renders `PROVISIONAL` (`HUMAN_GATE_PENDING`) until the user signs off.
 

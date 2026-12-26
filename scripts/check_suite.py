@@ -52,6 +52,9 @@ SUITE_MAX_DESC_CHARS = 280
 MAX_COMPAT_CHARS = 500
 MAX_SKILL_MD_LINES = 200
 MAX_REFERENCE_LINES = 250
+WRITING_SKILLS = ("lexis", "akroasis")
+MAX_WRITING_SKILL_BYTES = 4 * 1024
+MAX_AGGREGATE_DESC_CHARS = 1550
 
 EXPECTED_SELF_TEST_SCRIPTS = {
     ("episteme", "validate_spine.py"),
@@ -71,6 +74,7 @@ FORBIDDEN_CROSS_MODULES = {
     "mimesis",
     "epos",
     "lexis",
+    "akroasis",
     "clear_guide_writing",
     "lint_style",
     "validate_spine",
@@ -90,9 +94,26 @@ ZERO_FP_TECHNICAL_SENTENCES = (
 
 HARD_TIER1_SLOP_SENTENCES = (
     "We delve into this algorithm next.",
-    "This result is a rich tapestry of ideas.",
+    "It is important to note that the window shrinks.",
     "This proof stands as a testament to rigor.",
-    "We utilize this bound to finish.",
+    "At the end of the day, the bound holds.",
+    "We embark on a journey through the proof.",
+)
+
+ADVISORY_TIER1_WORD_SENTENCES = (
+    ("This result is a rich tapestry of ideas.", "tapestry"),
+    ("We utilize this bound to finish.", "utilize"),
+    ("The proof boasts a clean structure.", "boast"),
+    ("The vibrant proof is clear.", "vibrant"),
+    ("The final testament is clear.", "testament"),
+)
+
+SPOKEN_TRANSITION_SENTENCES = (
+    "Furthermore, the window shrinks.",
+    "Moreover, the bound holds.",
+    "Additionally, the scan stops.",
+    "In conclusion, the window shrinks by half.",
+    "To summarize, one card remains.",
 )
 
 MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
@@ -252,12 +273,14 @@ def suite_frontmatter() -> SuiteResult:
         return res
 
     total_desc_chars = 0
+    skill_md_sizes: dict[str, int] = {}
     for skill_dir in skills:
         skill_md = skill_dir / "SKILL.md"
         if not skill_md.is_file():
             res.fail(f"{skill_dir.name}: missing SKILL.md")
             continue
 
+        skill_md_sizes[skill_dir.name] = skill_md.stat().st_size
         text = skill_md.read_text(encoding="utf-8")
         line_count = len(text.splitlines())
         if line_count > MAX_SKILL_MD_LINES:
@@ -306,7 +329,31 @@ def suite_frontmatter() -> SuiteResult:
                 if ref_lines > MAX_REFERENCE_LINES:
                     res.fail(f"{skill_dir.name}/references/{ref.name}: {ref_lines} lines exceeds cap ({MAX_REFERENCE_LINES})")
 
-    res.note(f"checked {len(skills)} skills; combined description load = {total_desc_chars} chars (~{total_desc_chars // 4} tok)")
+    for required_skill in WRITING_SKILLS:
+        size_bytes = skill_md_sizes.get(required_skill)
+        if size_bytes is None:
+            res.fail(f"missing required writing skill: skills/{required_skill}/SKILL.md")
+        elif size_bytes > MAX_WRITING_SKILL_BYTES:
+            res.fail(
+                f"{required_skill}/SKILL.md: {size_bytes} bytes exceeds "
+                f"{MAX_WRITING_SKILL_BYTES}-byte budget"
+            )
+
+    if total_desc_chars >= MAX_AGGREGATE_DESC_CHARS:
+        res.fail(
+            f"aggregate skill descriptions {total_desc_chars} chars must be "
+            f"< {MAX_AGGREGATE_DESC_CHARS} across {len(skills)} skills"
+        )
+
+    sizes_note = ", ".join(
+        f"{name}={skill_md_sizes[name]}B" if name in skill_md_sizes else f"{name}=missing"
+        for name in WRITING_SKILLS
+    )
+    res.note(
+        f"checked {len(skills)} skills; context load: aggregate descriptions = "
+        f"{total_desc_chars} chars (<{MAX_AGGREGATE_DESC_CHARS} for 7); "
+        f"SKILL.md bytes: {sizes_note}"
+    )
     return res
 
 
@@ -576,9 +623,20 @@ def suite_parity() -> SuiteResult:
     if set(cp_chrome or ()) != {"none"}:
         res.fail(f"check_plan.CHROME_MODES is {cp_chrome!r}, expected {{'none'}}")
 
-    # 4. Tier-1 slop parity & zero-FP technical term verification
-    if not hasattr(ls, "TIER1_SLOP_PATTERNS"):
-        res.fail("lint_style.py missing exported constant TIER1_SLOP_PATTERNS")
+    # 4. Tier-1 slop/spoken parity, advisory isolated words, and zero-FP technical terms
+    for const_name in ("TIER1_SLOP_PATTERNS", "TIER1_SPOKEN_PATTERNS"):
+        ls_val = getattr(ls, const_name, None)
+        cp_val = getattr(cp, const_name, None)
+        if not isinstance(ls_val, tuple) or not ls_val:
+            res.fail(f"lint_style.py missing exported non-empty tuple {const_name}")
+        if not isinstance(cp_val, tuple) or not cp_val:
+            res.fail(f"check_plan.py missing exported non-empty tuple {const_name}")
+        elif isinstance(ls_val, tuple) and ls_val != cp_val:
+            res.fail(
+                f"{const_name} parity mismatch:\n"
+                f"  lint_style={ls_val!r}\n"
+                f"  check_plan={cp_val!r}"
+            )
     if not hasattr(ls, "lint_text"):
         res.fail("lint_style.py missing exported function lint_text(text, register)")
     if not hasattr(cp, "spoken_prose_errors"):
@@ -595,25 +653,46 @@ def suite_parity() -> SuiteResult:
                 res.fail(f"check_plan.spoken_prose_errors false-positive hard error on {sent!r}: {cp_errs}")
 
         for sent in HARD_TIER1_SLOP_SENTENCES:
-            ls_spec_errs, _ = ls.lint_text(sent, "spec")
-            ls_spoken_errs, _ = ls.lint_text(sent, "spoken")
+            for reg in ("spec", "guide", "step", "spoken"):
+                ls_errs, _ = ls.lint_text(sent, reg)
+                if not ls_errs:
+                    res.fail(f"lint_style.lint_text({reg!r}) missed hard multiword Tier-1 slop: {sent!r}")
             cp_errs, _ = cp.spoken_prose_errors(sent, "parity", is_tts=False)
-            if not ls_spec_errs:
-                res.fail(f"lint_style.lint_text('spec') missed Tier-1 slop: {sent!r}")
-            if not ls_spoken_errs:
-                res.fail(f"lint_style.lint_text('spoken') missed Tier-1 slop: {sent!r}")
             if not cp_errs:
-                res.fail(f"check_plan.spoken_prose_errors missed Tier-1 slop: {sent!r}")
+                res.fail(f"check_plan.spoken_prose_errors missed hard multiword Tier-1 slop: {sent!r}")
 
-        spoken_closer = "In conclusion, the window shrinks by half."
-        ls_close_errs, _ = ls.lint_text(spoken_closer, "spoken")
-        cp_close_errs, _ = cp.spoken_prose_errors(spoken_closer, "parity", is_tts=False)
-        if not ls_close_errs:
-            res.fail("lint_style.lint_text('spoken') missed spoken-only Tier-1 phrase 'In conclusion'")
-        if not cp_close_errs:
-            res.fail("check_plan.spoken_prose_errors missed spoken-only Tier-1 phrase 'In conclusion'")
+        for sent, word in ADVISORY_TIER1_WORD_SENTENCES:
+            for reg in ("spec", "guide", "spoken"):
+                ls_errs, ls_advs = ls.lint_text(sent, reg)
+                if ls_errs:
+                    res.fail(
+                        f"lint_style.lint_text({reg!r}) hard-failed isolated advisory word "
+                        f"{word!r}: {sent!r}: {ls_errs}"
+                    )
+                elif not any(word in item.message.lower() for item in ls_advs):
+                    res.fail(
+                        f"lint_style.lint_text({reg!r}) missed advisory for isolated word "
+                        f"{word!r}: {sent!r}"
+                    )
+            cp_errs, _ = cp.spoken_prose_errors(sent, "parity", is_tts=False)
+            if cp_errs:
+                res.fail(
+                    f"check_plan.spoken_prose_errors hard-failed isolated advisory word "
+                    f"{word!r}: {sent!r}: {cp_errs}"
+                )
 
-    res.note("verified SPINE_VERSION=1, EFFORTS(+ultra), CHROME_MODES={'none'}, and zero-FP Tier-1 slop parity")
+        for sent in SPOKEN_TRANSITION_SENTENCES:
+            ls_spoken_errs, _ = ls.lint_text(sent, "spoken")
+            ls_guide_errs, _ = ls.lint_text(sent, "guide")
+            cp_errs, _ = cp.spoken_prose_errors(sent, "parity", is_tts=False)
+            if not ls_spoken_errs:
+                res.fail(f"lint_style.lint_text('spoken') missed spoken-only Tier-1 phrase: {sent!r}")
+            if ls_guide_errs:
+                res.fail(f"lint_style.lint_text('guide') hard-failed written transition: {sent!r}: {ls_guide_errs}")
+            if not cp_errs:
+                res.fail(f"check_plan.spoken_prose_errors missed spoken-only Tier-1 phrase: {sent!r}")
+
+    res.note("verified SPINE_VERSION=1, EFFORTS(+ultra), CHROME_MODES={'none'}, exact Tier-1 hard/advisory parity")
     return res
 
 
@@ -809,6 +888,73 @@ def suite_golden() -> SuiteResult:
         mismatch = _run_py(check_lesson, [str(good_html), "--exports", str(wrong_exports), "--spine", str(spine_copy)])
         if mismatch.returncode != 1 or "exportsSha256" not in mismatch.stderr or "spineRevision" not in mismatch.stderr:
             res.fail("check_lesson.py failed to reject mismatched exports identity and digest")
+
+        # 4b. Optional glossary on copied spine; alias advisory via real CLIs with trusted repo Lexis
+        glossary_dir = tmp / "glossary"
+        glossary_dir.mkdir()
+        for src in (spine_example, exports_example):
+            shutil.copy2(src, glossary_dir / src.name)
+        glossary_spine = glossary_dir / spine_example.name
+        glossary_exports = glossary_dir / exports_example.name
+        glossary_data = json.loads(glossary_spine.read_text(encoding="utf-8"))
+        glossary_data["glossary"] = [{
+            "conceptId": "K02",
+            "preferred": "search interval",
+            "aliases": ["middle card"],
+            "spoken": "active search interval",
+            "definition": "The positions still under consideration.",
+        }]
+        glossary_spine.write_text(json.dumps(glossary_data, indent=2) + "\n", encoding="utf-8")
+        p_gloss_vs = _run_py(validate_spine, [str(glossary_spine)], cwd=glossary_dir)
+        if p_gloss_vs.returncode != 0:
+            res.fail(
+                "validate_spine.py rejected valid optional glossary spine copy:\n"
+                f"{p_gloss_vs.stdout}{p_gloss_vs.stderr}".strip()
+            )
+
+        trusted_env = {
+            **os.environ,
+            "RHAPSODE_SKILLS_DIR": str(SKILLS_ROOT),
+            "HOME": str(tmp / "empty-home"),
+        }
+        trusted_env.pop("LEXIS_LINT", None)
+        trusted_env.pop("CLEAR_GUIDE_LINT", None)
+        (tmp / "empty-home").mkdir(exist_ok=True)
+
+        def check_alias_advisory(
+            label: str,
+            script: Path,
+            args: list[str],
+            required: tuple[str, ...],
+            forbidden: tuple[str, ...] = (),
+        ) -> None:
+            proc = _run_py(script, args, cwd=tmp, env=trusted_env)
+            out = (proc.stdout + proc.stderr).lower()
+            if proc.returncode != 0:
+                res.fail(f"{label} failed on glossary alias advisory:\n{proc.stdout}{proc.stderr}".strip())
+                return
+            if "not installed" in out:
+                res.fail(f"{label} did not use trusted repo Lexis for glossary advisory")
+            missing = [tok for tok in required if tok not in out]
+            if missing:
+                res.fail(f"{label} glossary advisory missing {missing!r}")
+            for tok in forbidden:
+                if tok in out:
+                    res.fail(f"{label} glossary advisory unexpectedly contained {tok!r}")
+
+        check_alias_advisory(
+            "check_lesson.py --spine --pedantic",
+            check_lesson,
+            [str(good_html), "--exports", str(glossary_exports), "--spine", str(glossary_spine), "--pedantic"],
+            ("terminology", "search interval", "k02"),
+            ("active search interval",),
+        )
+        check_alias_advisory(
+            "check_plan.py --script-prose --spine",
+            check_plan,
+            ["--script-prose", str(tmp / "script.md"), "--spine", str(glossary_spine)],
+            ("terminology", "active search interval", "k02"),
+        )
 
         # 5. Wave 1+2 regressions: --pre-export, manifest.example.json, enriched timeline,
         #    Remotion starter kit, spoken --no-directives, and CWD peer-script RCE block

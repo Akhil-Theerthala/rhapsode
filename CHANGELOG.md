@@ -2,6 +2,21 @@
 
 All notable changes to this repository are recorded here.
 
+## [0.4.1] - 2026-12-26
+
+### Added
+
+- **Akroasis (`skills/akroasis/`):** Added a spoken-authoring skill that owns spoken style, presenter voice, listener adaptation, and editorial review for one video or an episode. Mimesis keeps screenplay format, production, TTS, captions, and verification. Epos keeps series scope and continuity.
+- **Separate guides and branch-specific reading:** Lexis owns written technical, HTML, and Markdown prose in `spec` and `guide` registers. Akroasis owns spoken style. Each task loads one authoring guide. References load by branch: Mimesis splits references by stage, Parable splits `rubric.md` into `rubric-web.md` and `rubric-video.md`, Lexis separates `worked-examples.md`, and academic bibliographies stay outside installed skills. Retired the completed v0.3.2 `issues.md` audit and rewrote `next-steps.md` around context-load budgets.
+- **Glossary in `spine.json`:** Added an optional top-level `glossary` array. Entries require `conceptId` and `preferred`, with optional `aliases`, `spoken`, and `definition`. Existing spines remain valid. Episteme validates entries and rejects ambiguous names. `--spine` supplies terminology and learner context, never factual proof.
+- **Active learner intake and deep understanding:** Authoring skills now ask once before new teaching content or major audience rewrites for missing reader expectations, intended use, and concrete prior background, then reuse those answers across skills and episodes. Both written and spoken workflows make deep understanding explicit through causal mechanisms, concrete anchors, breaking points, and fresh-case checks.
+- **Linter diagnostics (`skills/lexis/scripts/lint_style.py`):** Added `--explain RULE`, `--suggest`, `--summary`, `--spine PATH`, and `--changed`. `--changed` checks staged, unstaged, and untracked Markdown and HTML files as whole files. Suggestions never edit user prose. Existing flags, error codes, and JSON output stay compatible.
+
+### Changed
+
+- **Lint severity:** STE-lite punctuation and length limits stay strict. Vague pronouns and isolated vocabulary such as `utilize`, `tapestry`, `vibrant`, `testament`, and `boast` are now advisory. Multiword boilerplate such as `delve into`, spoken transitions, TTS hazards, and malformed markup remain hard diagnostics. Spoken checks use the glossary `spoken` form when present and flag aliases as advisories.
+- **Shared CLI and distribution:** The spoken CLI remains in Lexis with `--register spoken` and `--no-directives`. Mimesis searches trusted Lexis first, then legacy `clear-guide-writing`, and keeps matching standalone spoken checks. Akroasis joined `install.sh` and `scripts/package_skill.py` for seven skills. Legacy preservation stays in place.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

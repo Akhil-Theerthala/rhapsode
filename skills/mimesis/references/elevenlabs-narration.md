@@ -1,6 +1,6 @@
-# Narration, sound design, and captions
+# ElevenLabs narration, sound design, and sidecar captions
 
-Load this reference in Stage 4 when locking **presenter voice**, **spoken beat** audio, subtle **sound design**, and **sidecar captions** (or burned subtitles in silent mode).
+Read this reference in Stage 4 only when the user explicitly enables ElevenLabs narration. Silent runs skip this reference and the ElevenLabs skills. It covers presenter voice, spoken-beat audio, sound design, and sidecar captions.
 
 ## Installed ElevenLabs skills and secret boundary
 
@@ -8,7 +8,7 @@ Consult the installed ElevenLabs skills when you need deep provider details, the
 
 - **`text-to-speech` skill**: `eleven_v4` model reference, `voice_settings`, `language_code`, zero-cost `audio_effects` (`EffectsSpecInput`), CLI onboarding (`npx -y @elevenlabs/cli@latest onboard init`), and free-plan pre-made voice fallback (`George`, `Sarah`, `Daniel`).
 - **`sound-effects` skill**: `eleven_text_to_sound_v3` prompt craft, `duration_seconds` (`0.5–30 s`), `prompt_influence` (`0–1`), and looping textures (`POST /v1/sound-generation`).
-- **Secret boundary**: Narration defaults to `off` (silent explainer with **burned** floating subtitles and SRT). Enable ElevenLabs only when the user asks and names an `.env` file outside the run folder and `video/public/`. Execute all TTS, catalog, SFX, and leak-scan calls via `<mimesis-dir>/scripts/narrate.py` (never read `.env` directly or run manual `curl`); `narrate.py` redacts key literals from errors/stdout and scans `.lesson/<slug>/`, `lessons/`, and `videos/` via `--scan-leaks`.
+- **Secret boundary**: Narration defaults to `off`. Enable ElevenLabs only when the user asks and names an `.env` file outside the run folder and `video/public/`. Execute all TTS, catalog, SFX, and leak-scan calls via `<mimesis-dir>/scripts/narrate.py` (never read `.env` directly or run manual `curl`). `narrate.py` redacts key literals from errors and stdout and scans `.lesson/<slug>/`, `lessons/`, and `videos/` via `--scan-leaks`.
 
 ## Voice first, never guess
 
@@ -54,7 +54,7 @@ Every **presenter voice** choice starts with live discovery and user audition. D
 - **Zero-cost `narration.audioEffects` (strict snake_case keys):** Discover valid catalog IDs first via `python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env --list-audio-effects` (`GET /v1/audio-effects/catalog`). Allowed keys validated by `check_plan.py`: `filter_preset_id`, `environment_id`, `background_noise_id`, `distance` (`0–1`), `send_level` (`0–1`), `pan` (`-1..1`). Stereo reverb (`environment_id`, `send_level > 0`, non-zero `pan`) requires `mp3_*`, `wav_*`, or `opus_*`.
 - **Stitching & 25-minute `requestId` freshness:** `narrate.py` (`stitching: "auto"`) stores `requestId` and UTC `generatedAt` on every line, passes up to 3 fresh IDs (`<= 25 min` old, inside ElevenLabs' ~30-min TTL) via `previous_request_ids`/`next_request_ids`, falls back cleanly to `previous_text`/`next_text` when saved IDs expire, and resets at chapter boundaries or `scene.reset: true`. Keep linked-beat gaps tight (`leadInMs: 80–250 ms`, `holdAfterMs: 120–350 ms`, respecting the transition overlap invariant); reserve `1200–3500 ms` holds for visual reveals or prediction beats.
 
-Set `plan.json.captions` before Stage 4 lock (matching `presentation.captionsMode`), then run:
+Set `plan.json.captions` before Stage 4 lock (matching `presentation.captionsMode`, default `sidecar`), then run:
 
 ```bash
 python3 "<mimesis-dir>/scripts/narrate.py" plan.json --env-file /path/to/.env
@@ -104,28 +104,21 @@ python3 "<mimesis-dir>/scripts/narrate.py" --env-file /path/to/.env \
   --sfx-prompt "Soft muted wooden tap, dry close mic" --sfx-out tap.mp3 --sfx-duration 0.5
 ```
 
-## Captions policy (`sidecar` vs `burned`)
+## Sidecar captions and alignment
 
-`check_plan.py --stage lock --write-captions` derives exact chunk spans from ElevenLabs `alignment.json` when locked (falling back to word-count proportion only in `estimated` mode) and writes `@remotion/captions`-compatible `captions.json` and `captions.srt` inside `.lesson/<slug>/video/`. `qa_video.py --sync-assets` copies `captions.srt` to the project-root `videos/<slug>.srt` and refreshes `src/data/timeline.json` and `src/data/captions.json` in the Remotion project.
+`check_plan.py --stage lock --write-captions` derives exact chunk spans from ElevenLabs `alignment.json` when locked, falling back to word-count proportion only in `estimated` mode. It writes `@remotion/captions`-compatible `captions.json` and `captions.srt` inside `.lesson/<slug>/video/`.
 
-- **Narrated default (`presentation.captionsMode: "sidecar"`):** Keep rendered pixels a **clean frame** (`timeline.captionMode: "sidecar"`)—ship verified `videos/<slug>.srt` and `captions.json` as sidecar tracks unless the user explicitly opts into burned captions. Fast energetic hooks (`> 240 WPM`) that match locked spoken pace warn rather than deadlocking Stage 4.
-- **Silent default (`presentation.captionsMode: "burned"`):** Burn clean floating subtitles (`timeline.captionMode: "burned_in"`) in the bottom safe area (zero letterbox tray, zero status badge) plus the matching SRT sidecar.
+**Narrated default (`presentation.captionsMode: "sidecar"`):** Keep rendered pixels a **clean frame** (`timeline.captionMode: "sidecar"`) and ship verified `videos/<slug>.srt` and `captions.json` as sidecar tracks unless the user explicitly opts into burned captions. Fast energetic hooks (`> 240 WPM`) that match locked spoken pace warn rather than deadlocking Stage 4.
 
-## Edits, asset sync, and two-pass linear loudness QA
+## Edits and regeneration
 
 - **Wording edit:** Update `plan.json`, regenerate changed lines with `--line S02-L03`, then rerun `--stage lock --write-captions`.
 - **Timing/hold edit:** Leave audio untouched; rerun `--stage plan` and `--stage lock --write-captions`.
 - **Cue-word edit:** Run `narrate.py plan.json --sync-cues` (zero API calls), then `--stage lock --write-captions`.
 - **Voice/model/settings/language change:** Warn the user with line and character counts before `--force`.
-- **Remotion, timeline, caption, and SRT sync:** Run `python3 "<mimesis-dir>/scripts/qa_video.py" --sync-assets plan.json --remotion-dir video` before every preview or render and after any regeneration. It copies `narration/` and `sfx/` into Remotion `public/`, refreshes the imported `src/data/timeline.json` and `src/data/captions.json`, and writes the SRT to the project-root `videos/<slug>.srt`. Asset sync fails if `timeline.json` or `captions.json` is missing so Studio cannot read stale copies.
-- **Two-pass linear audio mastering (`qa_video.py --master-audio`):** Accept **`-16` to `-14 LUFS`**, **`<= -1.0 dBTP`**, and **LRA target `4–8 LU` with hard maximum `10 LU`**. These limits match Mimesis, Parable, and `qa_video.py`. Always run two-pass linear `loudnorm` and verify `normalization_type == "linear"` (never one-pass dynamic mode, which pumps room tone). The checker default `--target-lra` is `7`:
+- **Asset sync and mastering:** Run the Stage 5 sync before any preview, contact sheet, or render. Run mastering and final audio checks only in Stage 6 through [Final render audit](final-render-audit.md).
 
-```bash
-python3 "<mimesis-dir>/scripts/qa_video.py" --master-audio videos/<slug>.raw.mp4 videos/<slug>.mp4 \
-  --target-lufs -16 --target-tp -1.5 --target-lra 7
-```
-
-Hand voice taste, pronunciation listening, and full watch to the user (`PROVISIONAL` until signed off). When narration is off, skip the provider key-leak scan and mark provider-only checks `N/A`; no `.env` file is needed.
+Hand voice taste, pronunciation listening, and full watch to the user (`PROVISIONAL` until signed off).
 
 ## Official sources
 

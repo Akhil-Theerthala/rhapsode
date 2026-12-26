@@ -9,9 +9,10 @@ Keep the concept ledger, prerequisite DAG, symbols, source SHA-256 digests, and 
 
 ## Destination and controls
 
-- **Learner and `entry_profile`:** {{`novice` | `practitioner` | `advanced` — what the learner already knows and where they arrive}}
-- **Intended use:** {{Self-study, exam checkpoint, journal club, diagnosis, implementation, or reference}}
-- **Target `depth` (Webb DOK):** {{`low` (DOK 1–2) | `medium` (DOK 2–3) | `high` (DOK 3–4) and why it fits}}
+- **Expected outcome & intended use:** {{What the learner should explain or do, and how they will use the lesson. Use intake answers or provisional assumptions}}
+- **Learner, `entry_profile`, and concrete baseline:** {{`novice` | `practitioner` | `advanced` — what the learner already knows or can do, with one concrete topic example}}
+- **Current status & remaining gap:** {{What feels fuzzy or blocks the learner now, and what the lesson must close}}
+- **Target `depth` (Webb DOK):** {{`low` (DOK 1–2) | `medium` (DOK 2–3) | `high` (DOK 3–4) and why it fits the expected outcome}}
 - **Overall frame:** {{Compact framing of what the topic covers, its process, and exclusions—placed before any case study}}
 - **Delivery format:** {{Standalone HTML lesson (`lessons/{{slug}}.html`), PDF, document, or slides}}
 - **Visible scope & deferral note:** {{Covered concepts, assumed baseline, unresolved source gaps, and any user-requested deferred `K*` IDs}}
@@ -39,5 +40,5 @@ Keep the concept ledger, prerequisite DAG, symbols, source SHA-256 digests, and 
 ## Verification log (Three Gates)
 
 - **Gate 1 (Spine & Runtime Parity):** {{Episteme revision and review status, `validate_spine.py --html` exit code, `P1` test-vector parity, HTML `data-claim` binding check}}
-- **Gate 2 (Static HTML & Prose):** {{`check_lesson.py` exit code, Lexis `lint_style.py --pedantic` result, manual single-teaching-home and delete-test pass}}
+- **Gate 2 (Static HTML & Prose):** {{`check_lesson.py` exit code, hard Lexis errors, reviewed `--pedantic` advisories and glossary alias flags, manual single-teaching-home and delete-test pass}}
 - **Gate 3 (WCAG 2.2 Browser Sweep B1–B9):** {{Screenshots (`320x568`, `375x812`, `1280x800`), offline/console result, widget parity, contrast, keyboard/focus, 24x24 px targets, reduced motion, live regions, no-JS & print}}

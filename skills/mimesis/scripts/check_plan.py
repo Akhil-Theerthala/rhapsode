@@ -8,6 +8,7 @@ Usage:
   python3 check_plan.py plan.json --stage lock --write-captions
   python3 check_plan.py plan.json --stage deliver --extract-prose script-prose.md
   python3 check_plan.py --script-prose script.md --extract-prose script-prose.md
+  python3 check_plan.py --script-prose script.md --spine spine.json
   python3 check_plan.py --self-test
 
 Uses only the standard library. Judges structure, timing, continuity,
@@ -196,18 +197,12 @@ _ABBREV_PATTERNS = (
 _ABBREV_RE = re.compile("|".join(_ABBREV_PATTERNS))
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])(?:[\"'”’)\]]+)?\s+")
 
-# Zero-FP Tier-1 slop patterns aligned with lexis (dossier 03):
-# exempts noun utilization/utilisation and removes domain collisions (underscore, landscape, pivotal, leverage).
+# Built-in standalone fallback: compact hard lexical policy only (delve into plus
+# multiword boilerplate) and spoken transitions. Keep exact parity with
+# lexis/scripts/lint_style.py TIER1_SLOP_PATTERNS and TIER1_SPOKEN_PATTERNS.
+# Isolated style words are advisory in lexis and intentionally absent here.
 TIER1_SLOP_PATTERNS: tuple[str, ...] = (
-    r"\bdelv(?:e|es|ed|ing)\b",
-    r"\btapestr(?:y|ies)\b",
-    r"\btestament\b",
-    r"\butili[sz](?:e|es|ed|ing)\b",
-    r"\bvibrant\b",
-    r"\bboast(?:s|ed|ing)?\b",
-    r"\bseamlessly\b",
-    r"\bever-evolving\b",
-    r"\bgame-chang(?:er|ing)\b",
+    r"\bdelv(?:e|es|ed|ing)\s+into\b",
     r"\bit(?:\s+is|['’]s)\s+important\s+to\s+note(?:\s+that)?\b",
     r"\bit(?:\s+is|['’]s)\s+worth\s+noting(?:\s+that)?\b",
     r"\bit\s+should\s+be\s+noted(?:\s+that)?\b",
@@ -4022,6 +4017,130 @@ def self_test() -> None:
         trav_errs = check_plan(trav_plan, "trav.json", render_script(trav_plan))[0]
         assert any("no path traversal" in e for e in trav_errs), trav_errs
 
+        # 10. Built-in fallback hard lexical policy matches lexis contract parity
+        assert TIER1_SLOP_PATTERNS[0] == r"\bdelv(?:e|es|ed|ing)\s+into\b"
+        for bad_phrase in (
+            "We delve into hashing.",
+            "It should be noted that caches expire.",
+            "Furthermore, caches expire.",
+        ):
+            slop_errs, _ = spoken_prose_errors(bad_phrase, "policy_bad")
+            assert any("AI-slop" in e for e in slop_errs), (bad_phrase, slop_errs)
+        for ok_phrase in (
+            "We utilize a vibrant tapestry and a seamless testament.",
+            "We delve gently into the topic.",
+        ):
+            ok_errs, _ = spoken_prose_errors(ok_phrase, "policy_ok")
+            assert ok_errs == [], (ok_phrase, ok_errs)
+
+        # 11. --script-prose CLI: --spine forwarding, older peers, explicit paths, fallback, bad input
+        import io as _io
+        from contextlib import redirect_stderr as _redirect_stderr, redirect_stdout as _redirect_stdout
+
+        def run_cli(argv: list[str]) -> tuple[int, str, str]:
+            out, err = _io.StringIO(), _io.StringIO()
+            with patch.object(sys, "argv", ["check_plan.py", *argv]), _redirect_stdout(out), _redirect_stderr(err):
+                try:
+                    code = main()
+                except SystemExit as exc:
+                    code = int(exc.code) if isinstance(exc.code, int) else 1
+            return code, out.getvalue(), err.getvalue()
+
+        mini_script = work / "spine_cli.md"
+        mini_script.write_text(
+            "# Test\n\n## S01: One\n\n"
+            "| Line | Spoken line | Visual action | On-screen text | Tags |\n|---|---|---|---|---|\n"
+            "| S01-L01 | First line. | Show. | - | narrative |\n",
+            encoding="utf-8",
+        )
+        bad_mini_script = work / "spine_cli_bad.md"
+        bad_mini_script.write_text(
+            mini_script.read_text(encoding="utf-8").replace("First line.", "We delve into trees."),
+            encoding="utf-8",
+        )
+        spine_file = work / "spine_cli.json"
+        spine_file.write_text(json.dumps({"version": 1, "slug": "demo", "glossary": []}), encoding="utf-8")
+        def make_lint(name: str, supports_spine: bool, supports_no_directives: bool, bad_spine: bool = False) -> Path:
+            source = [
+                "import argparse, json, sys",
+                "p = argparse.ArgumentParser()",
+                "p.add_argument('--register'); p.add_argument('--format'); p.add_argument('--pedantic', action='store_true')",
+            ]
+            if supports_no_directives:
+                source.append("p.add_argument('--no-directives', action='store_true')")
+            if supports_spine:
+                source.append("p.add_argument('--spine')")
+            source.extend(["p.add_argument('path', nargs='?')", "a = p.parse_args(); sys.stdin.read()"])
+            if bad_spine:
+                source.extend([
+                    "if a.spine:",
+                    "    print('usage: lint_style.py [-h] [--register REGISTER] [--spine SPINE]', file=sys.stderr)",
+                    "    print('lint_style.py: error: --spine: unknown concept', file=sys.stderr)",
+                    "    sys.exit(2)",
+                ])
+            if supports_spine:
+                source.append(
+                    "notes = [{'rule': 'terminology', 'severity': 'advisory', 'line': 1, "
+                    "'message': 'spine=' + str(a.spine)}] if a.spine else []"
+                )
+            else:
+                source.append("notes = []")
+            source.append("print(json.dumps({'files': [{'path': '<stdin>', 'errors': [], 'advisories': notes}]}))")
+            path = work / name
+            path.write_text("\n".join(source) + "\n", encoding="utf-8")
+            return path
+
+        new_lint = make_lint("lint_new.py", True, True)
+        bad_input_lint = make_lint("lint_bad_spine.py", True, True, bad_spine=True)
+        old_lint = make_lint("lint_old.py", False, True)
+        legacy_lint = make_lint("lint_legacy.py", False, False)
+
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(new_lint), "--spine", str(spine_file),
+        ])
+        assert rc == 0, (rc, out, err)
+        assert f"WARN: lint_style (terminology): spine={spine_file}" in err, err
+        # A bad spine error mentioning flags must fail, never retry without --spine
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(bad_input_lint), "--spine", str(spine_file),
+        ])
+        assert rc == 1 and "unknown concept" in err and "does not support --spine" not in err, (rc, out, err)
+        # Backward compatibility with older installations lacking --spine / --no-directives
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(old_lint), "--spine", str(spine_file),
+        ])
+        assert rc == 0, (rc, out, err)
+        assert "does not support --spine" in err, err
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(legacy_lint), "--spine", str(spine_file),
+        ])
+        assert rc == 0, (rc, out, err)
+        assert "does not support --spine" in err, err
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(work / "nope.py"), "--spine", str(spine_file),
+        ])
+        assert rc == 1 and "--lint-style path not found" in err, (rc, out, err)
+        # Built-in fallback keeps hard checks and documents why --spine is not applied
+        with patch(__name__ + ".find_peer_script", return_value=None):
+            rc, out, err = run_cli(["--script-prose", str(mini_script), "--spine", str(spine_file)])
+        assert rc == 0 and "built-in spoken checks" in err and "--spine context requires" in err, (rc, out, err)
+        with patch(__name__ + ".find_peer_script", return_value=None):
+            rc, out, err = run_cli(["--script-prose", str(bad_mini_script), "--spine", str(spine_file)])
+        assert rc == 1 and "AI-slop" in err, (rc, out, err)
+        # Clear errors for bad input and CLI misuse
+        rc, out, err = run_cli(["--script-prose", str(work / "missing_script.md")])
+        assert rc == 1 and "cannot read script" in err and "Traceback" not in err, (rc, out, err)
+        rc, out, err = run_cli([
+            "--script-prose", str(mini_script), "--lint-style", str(new_lint), "--spine", str(work / "missing.json"),
+        ])
+        assert rc == 1 and "--spine path not found" in err, (rc, out, err)
+        bad_spine = work / "bad_spine.json"
+        bad_spine.write_text("{not json", encoding="utf-8")
+        rc, out, err = run_cli(["--script-prose", str(mini_script), "--spine", str(bad_spine)])
+        assert rc == 1 and "cannot read --spine file" in err, (rc, out, err)
+        rc, out, err = run_cli(["plan.json", "--spine", str(spine_file)])
+        assert rc == 2 and "--script-prose" in err, (rc, out, err)
+
 
 def sync_plan_hashes(plan_path: Path) -> bool:
     """Pin only valid linked plans. Return whether the plan changed."""
@@ -4049,6 +4168,41 @@ def _canonical_lint_rule(rule: str) -> str:
     return r
 
 
+def _option_unrecognized(stderr: str, option: str) -> bool:
+    """True only when stderr reports option itself as an unrecognized argument."""
+    for line in (stderr or "").lower().splitlines():
+        if "unrecognized arguments:" in line:
+            extras = line.split("unrecognized arguments:", 1)[1].split()
+            if any(tok == option or tok.startswith(option + "=") for tok in extras):
+                return True
+        if "no such option" in line:
+            tail = line.split("no such option", 1)[1].replace(":", " ")
+            if any(tok == option or tok.startswith(option + "=") for tok in tail.split()):
+                return True
+    return False
+
+
+def _run_peer_lint(
+    peer_lint: Path, prose_md: str, spine_path: Path | None = None
+) -> tuple[subprocess.CompletedProcess, bool]:
+    """Run trusted lint_style.py, dropping flags unsupported by older installations."""
+    cmd = [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "--pedantic"]
+    spine_flags = ["--spine", str(spine_path)] if spine_path is not None else []
+
+    def invoke(flags: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(cmd + flags, input=prose_md, capture_output=True, text=True)
+
+    proc = invoke(spine_flags + ["--no-directives", "-"])
+    if proc.returncode == 2 and _option_unrecognized(proc.stderr or "", "--no-directives"):
+        proc = invoke(spine_flags + ["-"])
+    if spine_flags and proc.returncode == 2 and _option_unrecognized(proc.stderr or "", "--spine"):
+        proc = invoke(["--no-directives", "-"])
+        if proc.returncode == 2 and _option_unrecognized(proc.stderr or "", "--no-directives"):
+            proc = invoke(["-"])
+        return proc, False
+    return proc, bool(spine_flags)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", nargs="?", help="Path to plan.json")
@@ -4060,6 +4214,7 @@ def main() -> int:
     parser.add_argument("--sync-hashes", action="store_true", help="Update spineRef SHA-256 hashes in plan.json from linked spine.json/exports.json")
     parser.add_argument("--extract-prose", help="Write spoken lines as plain Markdown")
     parser.add_argument("--script-prose", help="Lint a screenplay's Spoken column before plan.json exists")
+    parser.add_argument("--spine", help="Optional spine.json for terminology review during --script-prose")
     parser.add_argument("--lint-style", help="Optional explicit path to lexis/scripts/lint_style.py")
     parser.add_argument("--self-test", action="store_true", help="Run built-in fixture checks")
     args = parser.parse_args()
@@ -4067,8 +4222,14 @@ def main() -> int:
         self_test()
         print("self-test passed")
         return 0
+    if args.spine and not args.script_prose:
+        parser.error("--spine requires --script-prose")
     if args.script_prose:
-        prose_md, parse_errors, tagged_errors, tagged_warnings = _extract_script_prose_detailed(Path(args.script_prose))
+        try:
+            prose_md, parse_errors, tagged_errors, tagged_warnings = _extract_script_prose_detailed(Path(args.script_prose))
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"FAIL: cannot read script {args.script_prose}: {exc}", file=sys.stderr)
+            return 1
         prose_errors: list[str] = list(parse_errors)
         prose_warnings: list[str] = []
         seen_err_keys: set[tuple[int | None, str]] = set()
@@ -4080,12 +4241,31 @@ def main() -> int:
             prose_warnings.append(msg)
             seen_warn_keys.add((p_line, _canonical_lint_rule(rule)))
 
+        spine_path: Path | None = None
+        if args.spine:
+            spine_path = Path(args.spine).expanduser()
+            if not spine_path.is_file():
+                print(f"FAIL: --spine path not found: {args.spine}", file=sys.stderr)
+                return 1
+            try:
+                spine_doc = json.loads(spine_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                print(f"FAIL: cannot read --spine file {args.spine}: {exc}", file=sys.stderr)
+                return 1
+            if not isinstance(spine_doc, dict):
+                print(f"FAIL: --spine file must contain a JSON object: {args.spine}", file=sys.stderr)
+                return 1
+
         if args.extract_prose:
             target = Path(args.extract_prose)
             if not target.is_absolute():
                 target = Path(args.script_prose).resolve().parent / target
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(prose_md, encoding="utf-8")
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(prose_md, encoding="utf-8")
+            except OSError as exc:
+                print(f"FAIL: cannot write prose {args.extract_prose}: {exc}", file=sys.stderr)
+                return 1
 
         peer_lint = find_peer_script(
             ("lexis", "clear-guide-writing"),
@@ -4098,20 +4278,17 @@ def main() -> int:
             print(f"FAIL: --lint-style path not found: {args.lint_style}", file=sys.stderr)
             return 1
         if peer_lint is not None:
-            proc = subprocess.run(
-                [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "--pedantic", "--no-directives", "-"],
-                input=prose_md,
-                capture_output=True,
-                text=True,
-            )
-            if proc.returncode == 2 and "--no-directives" in (proc.stderr or ""):
-                proc = subprocess.run(
-                    [sys.executable, str(peer_lint), "--register", "spoken", "--format", "json", "--pedantic", "-"],
-                    input=prose_md,
-                    capture_output=True,
-                    text=True,
+            try:
+                proc, spine_applied = _run_peer_lint(peer_lint, prose_md, spine_path)
+            except OSError as exc:
+                prose_errors.append(f"lint_style failed to start: {exc}")
+                proc, spine_applied = None, False
+            if proc is not None and spine_path is not None and not spine_applied:
+                print(
+                    "INFO: installed lint_style.py does not support --spine; running without spine context",
+                    file=sys.stderr,
                 )
-            if proc.returncode in (0, 1) and proc.stdout.strip():
+            if proc is not None and proc.returncode in (0, 1) and proc.stdout.strip():
                 try:
                     lint_data = json.loads(proc.stdout)
                 except json.JSONDecodeError:
@@ -4159,7 +4336,7 @@ def main() -> int:
                         prose_errors.append("lint_style exited with status 1")
                 elif proc.returncode == 1:
                     prose_errors.append(f"lint_style failed: {proc.stderr.strip() or proc.stdout.strip() or 'exit 1'}")
-            elif proc.returncode != 0:
+            elif proc is not None and proc.returncode != 0:
                 prose_errors.append(f"lint_style failed (exit {proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
         else:
             print(
@@ -4167,6 +4344,11 @@ def main() -> int:
                 "(install with: npx skills add Akhil-Theerthala/rhapsode --skill lexis)",
                 file=sys.stderr,
             )
+            if spine_path is not None:
+                print(
+                    "INFO: --spine context requires lexis lint_style.py; built-in fallback checks hard rules only",
+                    file=sys.stderr,
+                )
         for item in prose_warnings:
             print(f"WARN: {item}", file=sys.stderr)
         if prose_errors:

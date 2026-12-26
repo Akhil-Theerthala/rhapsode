@@ -19,11 +19,12 @@ Match [spine.example.json](../assets/spine.example.json). Schema version stays `
 | `concepts` | `K01`-style records with status, source status, grounding pattern, boundary, and source refs |
 | `edges` | `requires`, `causes`, `contrasts_with`, or `example_of`; `requires` and `causes` form an acyclic DAG |
 | `symbols` | `SYM01`-style records; strict 1:1 mapping between symbol, quantity, spoken form, and on-screen form |
+| `glossary` | Optional term records with required `conceptId` and `preferred`, plus optional `aliases`, `spoken`, and `definition` |
 | `claims` | `C01`-style atomic records with scope, counterexample, concept IDs, source IDs, and export key when computed |
 | `model` | `mode` (`executable`, `truth_table`, or `none`), `scriptPath`, `command`, `exportsPath`, `exportsSha256` |
 | `visualHandoff` | Optional semantic theme, palette, typography, symbol roles, and metaphors |
 
-Do not add unknown keys. Keep concept IDs stable across revisions and downstream deliverables.
+Do not add unknown keys. Keep concept IDs stable across revisions and downstream deliverables. `glossary` is optional, so existing version 1 spines remain valid.
 
 ### Concept grounding rules
 
@@ -44,6 +45,30 @@ Do not add unknown keys. Keep concept IDs stable across revisions and downstream
 ### Symbol rules
 
 `symbol`, `quantity`, `spokenForm`, and `onScreen` each form a 1:1 mapping within the spine. `spokenForm` must be safe for speech synthesis: no semicolon, slash token, LaTeX, XML/SSML, or bracketed tag.
+
+### Glossary rules
+
+Each glossary entry requires a `conceptId` from `spine.concepts` and a non-empty `preferred` string. Optional `aliases` is a list of non-empty strings. Optional `spoken` and `definition` are non-empty strings. Unknown keys fail validation.
+
+Preferred names and aliases must be unique across entries, ignoring case. Blank names fail validation. An entry may use the same string for `spoken` and `preferred`. Intentional synonyms are legitimate and belong in `aliases`. A flagged alias prompts review.
+
+An available `spoken` form guides narration. `symbols[].spokenForm` remains authoritative for notation.
+
+Example for the binary-search spine:
+
+```json
+{
+  "glossary": [
+    {
+      "conceptId": "K02",
+      "preferred": "search interval",
+      "aliases": ["search window"],
+      "spoken": "active search interval",
+      "definition": "The positions still under consideration."
+    }
+  ]
+}
+```
 
 ## Adaptive model oracle regimes
 

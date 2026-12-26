@@ -26,7 +26,7 @@ When a JavaScript widget exists, verify `window.RhapsodeModel` matches `exports.
 ### HTML contracts
 
 - **`data-widget` contract:** Wrap every interactive widget in a container with `data-widget="<id>"` containing interactive controls paired with real state or output (`<output>`, `role="status"` or `aria-live`, `data-output`, or a widget hook, never a bare dummy button) and a non-empty static fallback (`<noscript>`, `[data-fallback]`, non-empty SVG shapes, or static prose).
-- **Register contract:** Every prose block carries `data-register="spec|step|guide"`. Interactive chrome may use `data-lint="ignore"`.
+- **Register contract:** Every prose block carries one written web register: `data-register="spec|step|guide"`. Interactive chrome may use `data-lint="ignore"`. `spoken` is for video narration and is not used in HTML lessons.
 - **Manifest contract:** Keep `.lesson/<slug>/manifest.json` aligned with [manifest.example.json](../assets/manifest.example.json). Record the spine hash and revision behind the HTML deliverable. After Episteme changes the spine, `sync_hashes` marks the modality stale until Rhapsode rebuilds and re-verifies it.
 
 If the HTML uses a new worked number or claim not present in `exports.json`, stop and ask Episteme to export it.
@@ -43,6 +43,10 @@ python3 <rhapsode-dir>/scripts/check_lesson.py .lesson/<slug>/html/v<N>/draft.ht
 ```
 
 `check_lesson.py` automatically discovers `lexis/scripts/lint_style.py` from trusted skill roots: sibling skill directory, `RHAPSODE_SKILLS_DIR`, `LEXIS_LINT`, or user home skill directories. It falls back to the legacy `clear-guide-writing` directory during migration. It never searches the current working directory. Pass `--lint-style` for an explicit path, or `--extract-prose <prose.md>` only when you want a Markdown dump of tagged registers. If neither skill is installed, record `prose_lint: skipped` and audit manually.
+
+When `--spine` is supplied, `check_lesson.py` forwards it to the Lexis linter only when `lint_style.py --help` advertises `--spine`. Older Lexis and legacy `clear-guide-writing` run without it. The spine supplies learner context and terminology review, never proof of factual correctness. Explicit glossary aliases prompt review; intentional synonyms are legitimate.
+
+`--pedantic` advisories are craft notices for author judgment. Review each notice against learner impact and record the decision. They do not fail Gate 2. Hard checker faults and Lexis hard errors exit non-zero and block delivery.
 
 `check_lesson.py` blocks on unknown, missing, empty, hidden, or stale `data-claim` bindings, invalid `exports.json` types, missing `prng_seed`, external runtime URLs, insufficient static fallback, missing pre-rendered `role="status"` or `aria-live`, and CSS motion without a non-empty reduced-motion rule.
 
@@ -61,7 +65,7 @@ Follow deterministic checks with a complete top-to-bottom read:
 `check_lesson.py` verifies standalone HTML only and rejects binary files cleanly. For PDF, DOCX, PPTX, or XLSX deliverables:
 
 1. Pass Gate 1 through Episteme validation without `--html`.
-2. Lint source prose with `python3 <lexis-dir>/scripts/lint_style.py --pedantic <prose.md>`.
+2. Lint source prose with `python3 <lexis-dir>/scripts/lint_style.py --pedantic <prose.md>`. Add `--spine .lesson/<slug>/spine/spine.json` when the installed Lexis supports it.
 3. Inspect visual, contrast, and accessibility criteria in the exported document.
 
 ## Gate 3. WCAG 2.2 real-browser sweep

@@ -8,7 +8,7 @@ description: >-
 
 # Parable
 
-Parable runs a scored, bias-resistant critique and refinement loop over a **Rhapsode** web lesson (`Web` pack), a **Mimesis** Stage 3.5 video plan (`Video-Plan` pack), or an **Epos** playlist (`Series` review). Parable owns review effort, blind review, Core-7 + active Modality Pack scoring, council adjudication, regression guards, and checkpoints. Target skills own content creation and deterministic verification: load `rhapsode` (web), `mimesis` (video), or `epos` (series) via native skill discovery. **Episteme** owns the shared spine; Parable requests factual or model changes through Episteme and never edits the spine itself.
+Parable runs a scored, bias-resistant critique and refinement loop over a **Rhapsode** web lesson (`Web` pack), a **Mimesis** Stage 3.5 video plan (`Video-Plan` pack), or an **Epos** playlist (`Series` review). Parable owns review effort, blind review, Core-7 + active Modality Pack scoring, council adjudication, regression guards, and checkpoints. Target skills own content creation and deterministic verification: load `rhapsode` (web), `mimesis` (video), or `epos` (series) via native skill discovery. **Lexis** owns written web prose in `guide`, `spec`, and `step` registers. **Akroasis** owns spoken narration and its editorial review. Blind reviewers work from their packet and rubric slice without loading target skills or authoring guides. **Episteme** owns the shared spine; Parable requests factual or model changes through Episteme and never edits the spine itself.
 
 If a required target skill is missing, stop and ask the user to install it:
 
@@ -51,12 +51,12 @@ Generate `v0` at the canonical live path (`.lesson/<slug>/html/lesson.html` or `
 
 ## 2. Run blind review
 
-Send reviewers only what their role requires. Never send coordinator orchestration from [protocol.md](references/protocol.md).
+Send reviewers only what their role requires: the relevant scope and the evaluation criteria below. Never send coordinator orchestration from [protocol.md](references/protocol.md). Blind reviewers do not load target skills, both authoring guides, or both modality packs.
 
-- **Blind-review packet:** original request, supplied sources, agreed scope and deferrals, `entry_profile`, depth, pass gate, deterministic pre-check summary, and the frozen candidate. Include learner-facing plan and script for video.
+- **Blind-review packet:** original request, verified spine and supplied sources, agreed scope and deferrals, `entry_profile`, depth, pass gate, deterministic pre-check summary, and the frozen candidate. Include learner-facing plan and script for video.
 - **Exclude from blind review:** author rationale, rejected alternatives, earlier drafts, previous scores, critique history, plan-review logs, and sibling reviewer reports.
-- **Technical seats (`council`, `advisor`, `held-out-confirmer`):** Technical Reviewer brief from [reviewer-brief.md](references/reviewer-brief.md) plus **Core-7 + only the active modality pack** (`W1–W3` for Web or `V1–V3` for Video-Plan, never both). For a Series review, send [series-review.md](references/series-review.md) plus the series manifest, spine, and episode plans.
-- **Novice reader (required for every `novice` video at any effort; required for `novice` Web at `high`/`ultra`):** Send only the lightweight Novice-Reader brief from [reviewer-brief.md](references/reviewer-brief.md) plus the frozen candidate. For a novice video, Parable's novice-reader check satisfies Mimesis's mandatory comprehension check when it receives the learner-facing screenplay and records blocking findings. Never give `novice-reader` the `/50` technical rubric.
+- **Technical seats (`council`, `advisor`, `held-out-confirmer`):** Technical Reviewer brief from [reviewer-brief.md](references/reviewer-brief.md) plus Core-7 from [rubric.md](references/rubric.md) and ONLY the active modality pack ([rubric-web.md](references/rubric-web.md) for Web or [rubric-video.md](references/rubric-video.md) for Video-Plan, never both). For Web, review written `guide`, `spec`, and `step` registers, with hard lint errors blocking and advisory notices judged by learner impact. For Video-Plan, review spoken lines for presenter voice, screen-off listener comprehension on one hearing, and meaning preservation. For a Series review, send [series-review.md](references/series-review.md) plus the series manifest, spine, and episode plans.
+- **Novice reader (required for every `novice` video at any effort; required for `novice` Web at `high`/`ultra`):** Send only the lightweight Novice-Reader brief from [reviewer-brief.md](references/reviewer-brief.md) plus the frozen candidate. For a novice video, Parable's novice-reader check satisfies Mimesis's mandatory comprehension check when it receives the learner-facing screenplay and records blocking findings. Judge spoken lines as heard once. Never give `novice-reader` the `/50` technical rubric.
 - **Blind isolation:** Run every seat in its own fresh, parallel context. Collect all reports before reading or comparing them. Save raw reports unaltered under `.lesson/<slug>/parable/<modality>/critiques/`.
 
 **Ready when:** every assigned seat's raw report is saved under `parable/<modality>/critiques/` with binary checks, coded findings, and scores or a comprehension friction log for `novice-reader`.
@@ -71,7 +71,7 @@ Apply the single acceptance rule in [effort.md](references/effort.md). Any confi
 
 ## 4. Refine with regression guard
 
-Send the author model one deduplicated refinement brief with confirmed findings, protected `Strengths`, and the active rubric slice. Fix root causes across related locations rather than patching isolated clauses.
+Send the author model one deduplicated refinement brief with confirmed findings, protected `Strengths`, and the active rubric slice. Fix root causes across related locations rather than patching isolated clauses. For prose changes, load only the owning guide: `lexis` for Web written registers or `akroasis` for spoken narration.
 
 - **Presentation-only edits:** Keep `.lesson/<slug>/spine/spine.json` byte-immutable.
 - **Factual or model corrections:** Do not edit the spine directly. Send a correction request with evidence to **Episteme**. Episteme updates the spine, exports, model, revision, and `review.json`, then syncs hashes and flags affected deliverables stale.

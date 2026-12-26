@@ -7,7 +7,7 @@ Episteme owns the **verified spine**, sources, reference model, and exports. Rha
 | Page identity, layout, typography, color, responsive behavior, interaction states, and visual craft for an HTML lesson | `frontend-design` |
 | Architecture diagrams, flowcharts, state machines, concept maps, trees, dependency graphs, timelines, and charts | `diagram-design` |
 | Physical or mechanical interactive models where an isometric instrument explains the mechanism | `anatomy` |
-| **Three-register prose** (`spec`, `step`, `guide`) and deterministic prose linting | `lexis` |
+| **Written web prose** in `guide`, `spec`, and `step` registers plus deterministic linting | `lexis` |
 | Static visual art, poster, or printable handout | `canvas-design` |
 | PDF, Word, slide-deck, or spreadsheet delivery | `pdf`, `docx`, `pptx`, `xlsx` |
 | Complex multi-component React/Tailwind artifact when a single-file HTML lesson is not the right form | `web-artifacts-builder` |
@@ -21,7 +21,7 @@ Give each skill only the slice of `.lesson/<slug>/spine/spine.json` and `lesson-
 - **`frontend-design`:** Pass the learner (`entry_profile`), subject, reading sequence, required constructive widget states, and delivery format. Specify Web Adapter floors: single-file offline-capable HTML, `45–75 ch` reading measure (`~66 ch` ideal), `16–18 px` body type (`>= 1.5` line-height), WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3:1` non-text), tabular figures (`font-variant-numeric: tabular-nums`) on live readouts, keyboard-visible focus (`>= 2 px` / `>= 3:1`), non-empty `@media (prefers-reduced-motion: reduce)` rules, `data-widget="<id>"` containers with real interactive state/output (`role="status"` / `aria-live` or `<output>`) plus `<noscript>`/`data-fallback` static fallbacks, `<script id="rhapsode-model">` exposing `window.RhapsodeModel`, and static `<details>` disclosures. Let `frontend-design` choose palette, typography, layout system, and visual identity.
 - **`diagram-design`:** Pass the concept IDs, exact states or relationships to compare, and mandatory symbol labels from `spine.json`. Request Web Adapter dials: inline SVG (`doc-inline` `960x600` or `doc-wide` `1280x720`), `balanced` (`<= 12` nodes) or `simplified` (`<= 7` nodes) detail, `0.8–1.2 px` strokes, direct labels over detached legends, `overflow-x: auto` + `tabindex="0"` wrapper with `@media print` release, and full `<title>`/`<desc>`/`aria-labelledby` accessibility, overriding palette tokens to match the lesson theme.
 - **`anatomy`:** Pass the physical mechanism or analogy, moving parts, and the pure model equations from Stage 3. Keep the interactive `plateHtml`/`IsoFigure` card framing (title, hint, live readout, caption), pointer + keyboard controls, `prefers-reduced-motion` pause, and `320–390 px` mobile legibility.
-- **`lexis`:** Pass which blocks take `guide` register (`data-register="guide"`) versus `spec` / `step` registers (`data-register="spec"` or `"step"`).
+- **`lexis`:** Pass which blocks take `guide` register (`data-register="guide"`) versus `spec` / `step` registers (`data-register="spec"` or `"step"`), plus the learner goal, `entry_profile`, `depth`, relevant terms, and factual constraints. Do not request the `spoken` register or load `akroasis` for HTML prose.
 - **`canvas-design` / format skills:** Pass the verified visual idea, essential labels, and `exports.json` values needed for static output.
 
 ## Optional `spine.json::visualHandoff` for companion videos

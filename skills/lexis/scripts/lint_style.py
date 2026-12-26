@@ -4,19 +4,25 @@
 Registers
   spec   : definitions, invariants, preconditions, rules, and checkpoint answers.
            ASD-STE100 STE-lite: max 25 words/sentence, max 6 sentences/paragraph,
-           no semicolons/em dashes/prose slashes, no bare vague subjects. Hard errors.
+           no semicolons/em dashes/prose slashes. Hard errors. Vague subject
+           pronouns and isolated style words are advisory.
   step   : ordered procedural instructions. Max 20 words/sentence. Hard errors.
   guide  : ISO 24495-1 plain-language narrative, framing, and checkpoint questions.
-           Tier-1 slop is a hard error; length, punctuation, and Tier-2 checks are advisory.
+           Multiword Tier-1 boilerplate is a hard error; length, punctuation,
+           vague subject pronouns, and vocabulary checks are advisory.
   spoken : presenter-voice video scripts and TTS lines. Em dashes, contractions, and
            conversational starts are allowed; semicolons, ALL slashes, raw SSML,
-           display [audio tags], Tier-1 slop, and stiff essay transitions are hard errors.
+           display [audio tags], multiword Tier-1 boilerplate, and stiff essay
+           transitions are hard errors. Isolated and excess style words are advisory.
 
 Usage
   python3 lint_style.py lesson.html --pedantic
   python3 lint_style.py path/to/dir --register auto --format json
   python3 lint_style.py script-prose.md --register spoken --no-directives
   python3 lint_style.py --register spec - < definitions.txt
+  python3 lint_style.py --changed --spine spine.json
+  python3 lint_style.py --explain tier1-slop
+  python3 lint_style.py docs/ --suggest --summary
   python3 lint_style.py --self-test
 
 Exit codes: 0 = zero hard errors, 1 = hard errors found, 2 = invalid usage / no inputs.
@@ -25,14 +31,17 @@ Uses only the Python 3.9+ standard library.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 import glob
 from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
+import unicodedata
 
 # ---------------------------------------------------------------------------
 # Public constants (imported by check_suite.py and peer parity checks)
@@ -48,6 +57,8 @@ REGISTER_ALIASES = {
     "worst": "spec",
     "can-do": "spec",
 }
+VALID_REGISTER_VALUES = set(REGISTERS) | set(REGISTER_ALIASES)
+VALID_DIRECTIVE_KINDS = VALID_REGISTER_VALUES | {"checkpoint"}
 
 SPEC_LIMIT = 25
 STEP_LIMIT = 20
@@ -55,10 +66,24 @@ GUIDE_LIMIT = 25
 SPOKEN_WARN_LIMIT = 30
 MAX_PARAGRAPH_SENTENCES = 6
 
-# Tier 1: pure editorial AI-slop / deadweight with zero technical collisions.
-# NOTE: verb util[sz](e|es|ed|ing) intentionally exempts noun "utilization"
-# (e.g. CPU utilization, cache utilization).
+# Tier 1: multiword editorial boilerplate / deadweight with zero technical collisions.
 TIER1_SLOP_PATTERNS: tuple[str, ...] = (
+    r"\bdelv(?:e|es|ed|ing)\s+into\b",
+    r"\bit(?:\s+is|['’]s)\s+important\s+to\s+note(?:\s+that)?\b",
+    r"\bit(?:\s+is|['’]s)\s+worth\s+noting(?:\s+that)?\b",
+    r"\bit\s+should\s+be\s+noted(?:\s+that)?\b",
+    r"\bneedless\s+to\s+say\b",
+    r"\bat\s+the\s+end\s+of\s+the\s+day\b",
+    r"\bin\s+today['’]s\s+(?:fast-paced|modern|digital)\s+(?:world|era|landscape)\b",
+    r"\bembark\s+on\s+a\s+journey\b",
+    r"\b(?:serves?|served|stands?|stood)\s+as\s+a\s+(?:testament|reminder|beacon)\b",
+)
+
+# Isolated style words: advisory in every register. These often appear in
+# legitimate technical or factual contexts, so they prompt review instead of
+# failing hard. NOTE: verb util[sz](e|es|ed|ing) intentionally exempts noun
+# "utilization" (e.g. CPU utilization, cache utilization).
+TIER1_WORD_ADVISORY_PATTERNS: tuple[str, ...] = (
     r"\bdelv(?:e|es|ed|ing)\b",
     r"\btapestr(?:y|ies)\b",
     r"\btestament\b",
@@ -68,14 +93,6 @@ TIER1_SLOP_PATTERNS: tuple[str, ...] = (
     r"\bseamlessly\b",
     r"\bever-evolving\b",
     r"\bgame-chang(?:er|ing)\b",
-    r"\bit(?:\s+is|['’]s)\s+important\s+to\s+note(?:\s+that)?\b",
-    r"\bit(?:\s+is|['’]s)\s+worth\s+noting(?:\s+that)?\b",
-    r"\bit\s+should\s+be\s+noted(?:\s+that)?\b",
-    r"\bneedless\s+to\s+say\b",
-    r"\bat\s+the\s+end\s+of\s+the\s+day\b",
-    r"\bin\s+today['’]s\s+(?:fast-paced|modern|digital)\s+(?:world|era|landscape)\b",
-    r"\bembark\s+on\s+a\s+journey\b",
-    r"\b(?:serves?|served|stands?|stood)\s+as\s+a\s+(?:testament|reminder|beacon)\b",
 )
 
 # Tier 1-Spoken: formal written transitions that break spoken presenter cadence.
@@ -116,8 +133,75 @@ TIER2_ADVISORY_PATTERNS: tuple[str, ...] = (
 )
 
 TIER1_SLOP_RE = re.compile("|".join(TIER1_SLOP_PATTERNS), re.I)
+TIER1_WORD_ADVISORY_RE = re.compile("|".join(TIER1_WORD_ADVISORY_PATTERNS), re.I)
 TIER1_SPOKEN_RE = re.compile("|".join(TIER1_SPOKEN_PATTERNS), re.I)
 TIER2_ADVISORY_RE = re.compile("|".join(TIER2_ADVISORY_PATTERNS), re.I)
+
+# Plain replacements for --suggest, parallel to TIER1_SLOP_PATTERNS.
+TIER1_SLOP_PLAIN: tuple[str, ...] = (
+    "explain (or: describe, show)",
+    "note",
+    "note",
+    "note",
+    "delete",
+    "delete",
+    "state the actual condition",
+    "start",
+    "state the fact",
+)
+
+# Base forms for isolated style-word suggestions (inflections resolved by suffix strip).
+TIER2_PLAIN = {
+    "delve": "discuss",
+    "tapestry": "a concrete description",
+    "testament": "evidence",
+    "utilize": "use",
+    "vibrant": "a concrete detail",
+    "boast": "state the fact",
+    "seamlessly": "delete",
+    "ever-evolving": "changing",
+    "game-changer": "a major improvement",
+    "underscore": "emphasize",
+    "landscape": "field",
+    "scaffolding": "structure",
+    "paradigm": "model",
+    "ratchet": "tighten",
+    "flywheel": "feedback loop",
+    "enhance": "improve",
+    "leverage": "use",
+    "pivotal": "key",
+    "crucial": "important",
+    "foster": "support",
+    "showcase": "show",
+    "intricate": "detailed",
+    "comprehensive": "complete",
+    "meticulous": "careful",
+    "realm": "area",
+    "nuanced": "subtle",
+    "notably": "in particular",
+    "in order to": "to",
+    "north star": "goal",
+    "serves as": "is",
+    "stands as": "is",
+}
+
+TRANSITION_PLAIN = {
+    "furthermore": "also",
+    "moreover": "also",
+    "additionally": "also",
+    "in conclusion": "to wrap up",
+    "to summarize": "in short",
+}
+
+
+def _isolated_word_hits(plain: str) -> list[re.Match[str]]:
+    """Return isolated style-word matches outside hard Tier-1 boilerplate spans."""
+    hard_spans = [hit.span() for hit in TIER1_SLOP_RE.finditer(plain)]
+    return [
+        hit
+        for hit in TIER1_WORD_ADVISORY_RE.finditer(plain)
+        if not any(hit.start() < end and start < hit.end() for start, end in hard_spans)
+    ]
 
 # Bare vague sentence-initial pronouns:
 # Flags "It ...", "They ...", bare singular demonstratives ("This is...", "That's wrong.",
@@ -278,6 +362,151 @@ def canonical_register(raw: str | None, fallback: str = "guide") -> str:
     return fallback
 
 
+# ---------------------------------------------------------------------------
+# Optional spine glossary (--spine PATH): validation + terminology advisory
+# ---------------------------------------------------------------------------
+
+GLOSSARY_ENTRY_KEYS = {"conceptId", "preferred", "aliases", "spoken", "definition"}
+_GLOSSARY: list[dict] = []
+_SPINE_CONTEXT: dict[str, str | None] = {"depth": None, "entry_profile": None}
+
+
+def load_spine(path: Path) -> tuple[list[str], list[dict], dict[str, str | None]]:
+    """Validate and load the optional glossary plus learner context from a version 1 spine.
+
+    Older spines without depth, entry_profile, or glossary stay valid. Facts,
+    models, and learner settings remain the spine owner's (Episteme) concern.
+    """
+    context: dict[str, str | None] = {"depth": None, "entry_profile": None}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"cannot read JSON ({exc})"], [], context
+    if not isinstance(data, dict):
+        return ["root must be a JSON object"], [], context
+    for key in ("depth", "entry_profile"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            context[key] = val.strip()
+    glossary = data.get("glossary")
+    if glossary is None:
+        return [], [], context
+    errs: list[str] = []
+    entries: list[dict] = []
+    if not isinstance(glossary, list):
+        return ["glossary: must be a list"], entries, context
+    concepts = data.get("concepts")
+    known = (
+        {c["id"] for c in concepts if isinstance(c, dict) and isinstance(c.get("id"), str)}
+        if isinstance(concepts, list)
+        else None
+    )
+    names: dict[str, tuple[int, str]] = {}
+    for i, item in enumerate(glossary):
+        w = f"glossary[{i}]"
+        if not isinstance(item, dict):
+            errs.append(f"{w}: must be an object")
+            continue
+        for key in item:
+            if key not in GLOSSARY_ENTRY_KEYS:
+                errs.append(f"{w}.{key}: unexpected key")
+        cid = item.get("conceptId")
+        if not isinstance(cid, str) or not cid.strip():
+            errs.append(f"{w}.conceptId: non-empty string required")
+        elif known is not None and cid not in known:
+            errs.append(f"{w}.conceptId: unknown concept {cid!r}")
+        collected: list[tuple[str, str]] = []
+        pref = item.get("preferred")
+        if not isinstance(pref, str) or not pref.strip():
+            errs.append(f"{w}.preferred: non-empty string required")
+        else:
+            collected.append(("preferred", pref))
+        for key in ("spoken", "definition"):
+            if key in item:
+                val = item.get(key)
+                if not isinstance(val, str) or not val.strip():
+                    errs.append(f"{w}.{key}: non-empty string required")
+        if "aliases" in item:
+            aliases = item.get("aliases")
+            if not isinstance(aliases, list):
+                errs.append(f"{w}.aliases: must be a list of non-empty strings")
+            else:
+                for j, alias in enumerate(aliases):
+                    if not isinstance(alias, str) or not alias.strip():
+                        errs.append(f"{w}.aliases[{j}]: non-empty string required")
+                    else:
+                        collected.append((f"aliases[{j}]", alias))
+        for field, name in collected:
+            norm = unicodedata.normalize("NFKC", name).strip().casefold()
+            prior = names.get(norm)
+            if prior is not None and prior[0] != i:
+                errs.append(
+                    f"{w}.{field}: name {name!r} conflicts with "
+                    f"glossary[{prior[0]}].{prior[1]} (case-insensitive)"
+                )
+            elif prior is None:
+                names[norm] = (i, f"{field} {name!r}")
+        entries.append(item)
+    return errs, entries, context
+
+
+def set_glossary(entries: list[dict] | None) -> None:
+    """Set the active glossary for API callers (mirrors the CLI --spine option)."""
+    _GLOSSARY[:] = entries or []
+
+
+def _norm_glossary_name(name: str) -> str:
+    """Normalize a glossary name for identity comparison (NFKC + casefold)."""
+    return unicodedata.normalize("NFKC", name).strip().casefold()
+
+
+def _terminology_advisories(plain: str, reg: str, line_no: int) -> list[LintIssue]:
+    """Flag explicit glossary aliases in visible prose; code/URLs/math/UI/markup are already masked."""
+    if not _GLOSSARY:
+        return []
+    out: list[LintIssue] = []
+    for entry in _GLOSSARY:
+        spoken = entry.get("spoken")
+        suggested = spoken if reg == "spoken" and spoken else entry.get("preferred", "")
+        if not suggested:
+            continue
+        # Whole-word spans of the target form: a candidate match inside one of these
+        # spans is the target form itself, not a stray alias.
+        target_spans = [
+            m.span()
+            for m in re.finditer(r"(?<!\w)" + re.escape(suggested) + r"(?!\w)", plain, re.I)
+        ]
+        terms: list[tuple[str, str]] = [("alias", a) for a in entry.get("aliases") or []]
+        if reg == "spoken" and spoken:
+            terms.append(("preferred", entry.get("preferred", "")))
+        for kind, term in terms:
+            if not term:
+                continue
+            if _norm_glossary_name(term) == _norm_glossary_name(suggested):
+                continue
+            matches = list(re.finditer(r"(?<!\w)" + re.escape(term) + r"(?!\w)", plain, re.I))
+            if not any(
+                not any(ts <= m.start() and m.end() <= te for ts, te in target_spans)
+                for m in matches
+            ):
+                continue
+            label = "spoken form" if reg == "spoken" and spoken else "preferred term"
+            out.append(
+                LintIssue(
+                    line=line_no,
+                    register=reg,
+                    severity="advisory",
+                    rule="terminology",
+                    message=(
+                        f"Use the {label} '{suggested}' for {entry.get('conceptId')} "
+                        f"instead of {kind} '{term}'."
+                    ),
+                    snippet=term,
+                )
+            )
+    return out
+
+
 def _strip_emphasis(text: str) -> str:
     """Strip Markdown bold/italic markers while preserving multiplication and snake_case."""
     s = re.sub(r"\*\*(?!\s)([^*]+?)(?<!\s)\*\*", r"\1", text)
@@ -426,6 +655,17 @@ def _lint_lexical_only(
             )
         )
 
+    for hit in _isolated_word_hits(plain):
+        advisories.append(
+            LintIssue(
+                line=line_no,
+                register=reg,
+                severity="advisory",
+                rule="tier2-advisory",
+                message=f"Check context for isolated style word '{hit.group(0)}'; prefer a plain term.",
+            )
+        )
+
     for hit in TIER1_SPOKEN_RE.finditer(plain):
         sev = "error" if reg == "spoken" else "advisory"
         issue = LintIssue(
@@ -450,6 +690,8 @@ def _lint_lexical_only(
                 message=f"Check context for excess style word '{hit.group(0)}'; prefer a plain term unless technical.",
             )
         )
+
+    advisories.extend(_terminology_advisories(plain, reg, line_no))
 
     return errors, advisories
 
@@ -550,6 +792,13 @@ def _lint_paragraph(
             f"Replace editorial slop '{hit.group(0)}' with plain language.",
         )
 
+    for hit in _isolated_word_hits(plain):
+        emit(
+            "advisory",
+            "tier2-advisory",
+            f"Check context for isolated style word '{hit.group(0)}'; prefer a plain term.",
+        )
+
     for hit in TIER1_SPOKEN_RE.finditer(plain):
         sev = "error" if reg == "spoken" else "advisory"
         emit(
@@ -564,6 +813,9 @@ def _lint_paragraph(
             "tier2-advisory",
             f"Check context for excess style word '{hit.group(0)}'; prefer a plain term unless technical.",
         )
+
+    # 3b. Glossary terminology review (visible prose only; masked spans are gone)
+    advisories.extend(_terminology_advisories(plain, reg, line_no))
 
     # 4. Sentence-level checks
     sents = sentences(sent_source, strip_html_tags=strip_html)
@@ -586,7 +838,7 @@ def _lint_paragraph(
         if reg in ("spec", "guide") and _is_vague_start(sent):
             first = sent.split()[0]
             if reg == "spec":
-                emit("error", "vague-subject-spec", f"Name the subject instead of bare '{first}'.", sent)
+                emit("advisory", "vague-subject-spec", f"Name the subject instead of bare '{first}'.", sent)
             else:
                 emit("advisory", "vague-subject-guide", f"Check the referent of bare '{first}'.", sent)
 
@@ -768,8 +1020,8 @@ def lint_markdown(
         start = text[: fm.end()].count("\n")
 
     in_code = False
-    # Stack of active `:::` callouts: list of [kind, checkpoint_part]
-    callout_stack: list[list[str | None]] = []
+    # Stack of active `:::` callouts: list of [kind, checkpoint_part, open_line]
+    callout_stack: list[list[str | int | None]] = []
 
     para_lines: list[str] = []
     para_reg: str | None = None
@@ -779,7 +1031,7 @@ def lint_markdown(
     def active_callout_reg() -> str:
         if not respect_directives or not callout_stack:
             return default_reg
-        kind, cp_part = callout_stack[-1]
+        kind, cp_part, _ = callout_stack[-1]
         if kind == "checkpoint":
             return "spec" if cp_part == "a" else "guide"
         return canonical_register(kind, default_reg)
@@ -819,11 +1071,58 @@ def lint_markdown(
         if s.startswith(":::"):
             flush()
             if respect_directives:
-                m = re.match(r"^:::\s*([a-zA-Z-]+)", s)
-                if m:
-                    callout_stack.append([m.group(1).lower(), None])
-                elif callout_stack:
-                    callout_stack.pop()
+                if s == ":::":
+                    if callout_stack:
+                        callout_stack.pop()
+                    else:
+                        errors.append(
+                            LintIssue(
+                                line=line_no,
+                                register=active_callout_reg(),
+                                severity="error",
+                                rule="directive-stray",
+                                message="Stray closing ':::' with no open directive.",
+                                snippet=s[:110],
+                            )
+                        )
+                else:
+                    m = re.fullmatch(r":::\s*([A-Za-z][A-Za-z-]*)", s)
+                    if m:
+                        kind = m.group(1).lower()
+                        if kind in VALID_DIRECTIVE_KINDS:
+                            callout_stack.append([kind, None, line_no])
+                        else:
+                            errors.append(
+                                LintIssue(
+                                    line=line_no,
+                                    register=active_callout_reg(),
+                                    severity="error",
+                                    rule="directive-unknown",
+                                    message=(
+                                        f"Unknown ::: directive '{kind}'. Use spec, step, guide, "
+                                        "spoken, checkpoint, or a known alias."
+                                    ),
+                                    snippet=s[:110],
+                                )
+                            )
+                            callout_stack.append([kind, None, line_no])
+                    else:
+                        errors.append(
+                            LintIssue(
+                                line=line_no,
+                                register=active_callout_reg(),
+                                severity="error",
+                                rule="directive-malformed",
+                                message=(
+                                    f"Malformed ::: directive '{s}'. Use ':::spec', ':::step', "
+                                    "':::guide', ':::spoken', ':::checkpoint', or a closing ':::'."
+                                ),
+                                snippet=s[:110],
+                            )
+                        )
+                        prefix = re.match(r"^:::\s*([A-Za-z][A-Za-z-]*)", s)
+                        if prefix:
+                            callout_stack.append([prefix.group(1).lower(), None, line_no])
             continue
 
         if s.startswith("---"):
@@ -900,6 +1199,17 @@ def lint_markdown(
             flush()
 
     flush()
+    if respect_directives:
+        for kind, _, open_line in callout_stack:
+            errors.append(
+                LintIssue(
+                    line=int(open_line or 1),
+                    register=canonical_register(str(kind), default_reg),
+                    severity="error",
+                    rule="directive-unclosed",
+                    message=f"Unclosed ::: directive '{kind}'; add a closing ':::'.",
+                )
+            )
     return errors, advisories
 
 
@@ -932,6 +1242,7 @@ class _RegisterHTMLParser(HTMLParser):
         self.respect_directives = respect_directives
         # Each block: (line, register, text, kind) where kind in {"prose", "heading", "th", "td"}
         self.blocks: list[tuple[int, str, str, str]] = []
+        self.errors: list[LintIssue] = []
 
         # Stack entries: (tag, register, skip_kind, has_explicit_reg, block_kind)
         # skip_kind: None | "skip" | "code" | "math" | "ui"
@@ -978,6 +1289,27 @@ class _RegisterHTMLParser(HTMLParser):
         classes = set(attr_map.get("class", "").split())
         explicit_reg = attr_map.get("data-register", "").strip()
         lint_flag = attr_map.get("data-lint", "").strip().lower()
+
+        if (
+            self.respect_directives
+            and "data-register" in attr_map
+            and self._active_skip() is None
+            and lint_flag != "ignore"
+            and tag not in _HTML_SKIP_TAGS
+        ):
+            if explicit_reg.lower() not in VALID_REGISTER_VALUES:
+                self.errors.append(
+                    LintIssue(
+                        line=self.getpos()[0],
+                        register=self._current_reg(),
+                        severity="error",
+                        rule="data-register-invalid",
+                        message=(
+                            f"Invalid data-register value '{attr_map['data-register']}'. "
+                            "Use spec, step, guide, spoken, or a known alias."
+                        ),
+                    )
+                )
 
         if tag == "br":
             if self._active_skip() is None and self._buf:
@@ -1095,7 +1427,7 @@ def lint_html(
     parser.feed(html)
     parser.close()
 
-    errors: list[LintIssue] = []
+    errors: list[LintIssue] = list(parser.errors)
     advisories: list[LintIssue] = []
     for line_no, reg, block_text, kind in parser.blocks:
         if kind in ("heading", "th"):
@@ -1164,6 +1496,350 @@ def collect_paths(args: list[str]) -> list[Path]:
     return [p for p in out if p.exists() and p.is_file()]
 
 
+_CHANGED_SUFFIXES = (".md", ".html", ".htm")
+
+
+def collect_git_changed(cwd: Path | None = None) -> list[Path] | None:
+    """Return changed .md/.html/.htm files per git (staged, unstaged, untracked).
+
+    Uses NUL-separated porcelain so paths with spaces survive. Deleted, ignored,
+    and unchanged files are skipped. Returns None when git is unavailable or the
+    directory is not a repository.
+    """
+    base = (cwd or Path.cwd()).resolve()
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=off", "status", "--porcelain", "-z", "--untracked-files=all"],
+            cwd=base,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    files: list[Path] = []
+    tokens = proc.stdout.split("\0")
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        if len(entry) > 3:
+            status, raw_path = entry[:2], entry[3:]
+            if "R" in status or "C" in status:  # rename/copy: destination is the next token
+                i += 1
+                if i < len(tokens):
+                    raw_path = tokens[i]
+            if "D" not in status and raw_path and raw_path.lower().endswith(_CHANGED_SUFFIXES):
+                candidate = base / raw_path
+                if candidate.is_file():
+                    files.append(candidate)
+        i += 1
+    return files
+
+
+# ---------------------------------------------------------------------------
+# --explain RULE, --suggest, and --summary support
+# ---------------------------------------------------------------------------
+
+# rule id -> (severity line, why, action)
+EXPLAIN_CATALOG: dict[str, tuple[str, str, str]] = {
+    "tier1-slop": (
+        "error in all registers",
+        "Multiword editorial boilerplate such as 'delve into', 'it is important to note', "
+        "'in today's fast-paced world', 'embark on a journey', or 'serves as a testament'.",
+        "Replace the phrase with a plain verb (explain, show, note) or delete it; keep any fact it introduces.",
+    ),
+    "tier2-advisory": (
+        "advisory in all registers",
+        "Isolated style words (utilize, tapestry, vibrant, testament, boast, seamlessly, ever-evolving, "
+        "game-changer) and excess style words (landscape, leverage, paradigm, pivotal, crucial, showcase, meticulous).",
+        "Review in context. Keep the word when it is a precise technical term; otherwise replace it "
+        "with a plain alternative (utilize -> use, leverage -> use).",
+    ),
+    "tier1-spoken-transition": (
+        "error in spoken; advisory in spec, step, and guide",
+        "Formal written transitions (furthermore, moreover, additionally, in conclusion, to summarize) "
+        "that sound stiff when read aloud.",
+        "Drop the transition or replace it with a spoken phrase such as 'also', 'so', or 'to wrap up'.",
+    ),
+    "semicolon": (
+        "error in spec, step, and spoken; advisory in guide",
+        "Semicolons join clauses that strict prose should separate.",
+        "Replace the semicolon with a period, a comma, or (spoken) an em dash.",
+    ),
+    "dash": (
+        "error in spec and step; advisory in guide; allowed in spoken",
+        "Em dashes and spaced en dashes in written prose.",
+        "Use a period or a comma instead.",
+    ),
+    "slash": (
+        "error in spec, step, and spoken; advisory in guide",
+        "Slash tokens such as 'input/output' that compress a relation into punctuation. "
+        "Allowlisted tokens (I/O, TCP/IP, units like 10 GB/s) pass.",
+        "Spell out the relation with 'and', 'or', or a period.",
+    ),
+    "sentence-length-step": (
+        "error in step",
+        "A procedural sentence longer than 20 words.",
+        "Split the step into two steps or remove filler words.",
+    ),
+    "sentence-length-spec": (
+        "error in spec",
+        "A strict-text sentence longer than 25 words.",
+        "Split the sentence or cut filler words.",
+    ),
+    "sentence-length-guide": (
+        "advisory in guide",
+        "A plain-language sentence longer than 25 words.",
+        "Split the sentence or shorten it.",
+    ),
+    "sentence-length-spoken": (
+        "advisory in spoken display text",
+        "A spoken line longer than 30 words, which strains caption reading.",
+        "Split the beat into shorter lines.",
+    ),
+    "paragraph-length-spec": (
+        "error in spec",
+        "A spec paragraph with more than 6 sentences.",
+        "Split the paragraph or merge related sentences.",
+    ),
+    "paragraph-length-guide": (
+        "advisory in guide",
+        "A guide paragraph with more than 6 sentences.",
+        "Split the paragraph.",
+    ),
+    "question-fragment": (
+        "error in spec; advisory in guide",
+        "A question immediately followed by a short fragment ('Why? Because...'), "
+        "which reads as an incomplete sentence.",
+        "Merge the fragment into a full sentence.",
+    ),
+    "vague-subject-spec": (
+        "advisory in spec",
+        "A sentence that starts with a bare 'It', 'They', or demonstrative ('This is...', "
+        "\"That's wrong.\") without naming the referent.",
+        "Name the subject ('This bound...', 'These runs...') or replace the pronoun.",
+    ),
+    "vague-subject-guide": (
+        "advisory in guide",
+        "A sentence that starts with a bare 'It', 'They', or demonstrative without a clear referent.",
+        "Check what the pronoun refers to and name it.",
+    ),
+    "tts-ssml-speak": (
+        "error in spoken",
+        "Raw <speak> SSML tags leaked into text.",
+        "Remove the SSML wrapper and keep plain text.",
+    ),
+    "tts-ssml-break": (
+        "error in spoken",
+        "Raw <break> SSML in display text, or <break> on ElevenLabs v3/v4 which do not support it.",
+        "Use [pause] or punctuation instead of <break>.",
+    ),
+    "display-audio-tag": (
+        "error in spoken display text",
+        "Bracketed audio stage directions such as [pause] or [warmly, softly] in display text.",
+        "Move the tag into ttsText.",
+    ),
+    "directive-unknown": (
+        "error in Markdown",
+        "A ::: fence with an unknown kind, such as :::bogus.",
+        "Use spec, step, guide, spoken, checkpoint, or a known alias.",
+    ),
+    "directive-malformed": (
+        "error in Markdown",
+        "A ::: opener that does not match the ':::kind' form.",
+        "Write the opener as :::spec, :::step, :::guide, or :::spoken.",
+    ),
+    "directive-stray": (
+        "error in Markdown",
+        "A closing ':::' with no open directive.",
+        "Remove the stray closer or open a block before it.",
+    ),
+    "directive-unclosed": (
+        "error in Markdown",
+        "A ::: block that never closes.",
+        "Add a closing ':::' line after the block.",
+    ),
+    "data-register-invalid": (
+        "error in HTML",
+        "A data-register attribute value that is not a known register or alias.",
+        "Use spec, step, guide, spoken, or a known alias.",
+    ),
+    "lede-length": (
+        "advisory in Markdown frontmatter",
+        "A frontmatter lede longer than the 25-word guide target.",
+        "Shorten the lede to one line of at most 25 words.",
+    ),
+    "terminology": (
+        "advisory when --spine PATH is given",
+        "Prose uses an explicit glossary alias instead of the spine's preferred term "
+        "(or spoken form in spoken text).",
+        "Replace the alias with the preferred term, or the spoken form for spoken text; "
+        "keep intentional synonyms with a reason.",
+    ),
+}
+
+
+def explain_rule(rule: str) -> str | None:
+    """Return an actionable explanation for a rule ID, or None for unknown IDs."""
+    entry = EXPLAIN_CATALOG.get(rule.strip().lower())
+    if entry is None:
+        return None
+    severity, why, action = entry
+    return f"{rule.strip().lower()}\n  severity: {severity}\n  why: {why}\n  action: {action}"
+
+
+def _frag_of(msg: str) -> str:
+    m = re.search(r"'([^']*)'", msg)
+    return m.group(1) if m else ""
+
+
+def _simple(
+    issue: LintIssue,
+    original: str,
+    candidate: str,
+    rationale: str,
+    confidence: str = "high",
+    span: str | None = None,
+    preconditions: str | None = None,
+) -> dict[str, str]:
+    return {
+        "span": span if span is not None else original,
+        "rule": issue.rule,
+        "original": original,
+        "candidate": candidate,
+        "rationale": rationale,
+        "confidence": confidence,
+        "preconditions": preconditions
+        or "Check the edited sentence still reads correctly; keep technical terms and verified facts intact.",
+    }
+
+
+def _suggestion_for(issue: LintIssue) -> dict[str, str] | None:
+    """Build a non-mutating rewrite candidate for one issue, or None when withheld."""
+    rule = issue.rule
+    frag = _frag_of(issue.message)
+    if rule == "terminology":
+        quoted = re.findall(r"'([^']*)'", issue.message)
+        if len(quoted) >= 2:
+            target, alias = quoted[-2], quoted[-1]
+            return _simple(
+                issue,
+                alias,
+                target,
+                "Match the spine glossary naming.",
+                span=alias,
+                preconditions="Intentional synonyms are legitimate; keep the alias when it names the concept accurately.",
+            )
+    if rule == "semicolon":
+        return _simple(issue, ";", "a period or comma", "Strict prose avoids semicolons.")
+    if rule == "dash":
+        return _simple(issue, "\u2014", "a period or comma", "Written prose uses periods or commas.")
+    if rule == "slash":
+        return _simple(
+            issue, frag, frag.replace("/", " and "),
+            "Spell the relation out in words.", confidence="medium",
+        )
+    if rule == "tier1-slop":
+        cand = next(
+            (p for pat, p in zip(TIER1_SLOP_PATTERNS, TIER1_SLOP_PLAIN) if re.fullmatch(pat, frag, re.I)),
+            "plain phrasing",
+        )
+        return _simple(issue, frag, cand, "Boilerplate adds no technical meaning.", confidence="medium")
+    if rule == "tier1-spoken-transition":
+        return _simple(
+            issue, frag, TRANSITION_PLAIN.get(frag.lower(), "delete"),
+            "Stiff written transitions break spoken cadence.", confidence="medium",
+        )
+    if rule == "tier2-advisory":
+        key = frag.lower()
+        cand = TRANSITION_PLAIN.get(key) or TIER2_PLAIN.get(key)
+        if cand is None:
+            for suffix in ("ing", "ed", "es", "s"):
+                if key.endswith(suffix) and key[: -len(suffix)] in TIER2_PLAIN:
+                    cand = TIER2_PLAIN[key[: -len(suffix)]]
+                    break
+        return _simple(
+            issue, frag, cand or "a plain term",
+            "Prefer a plain term unless the word is technical.", confidence="low",
+        )
+    if rule in ("vague-subject-spec", "vague-subject-guide"):
+        return _simple(
+            issue, issue.snippet or frag, "", "Name the subject explicitly.",
+            confidence="low",
+            preconditions="The referent is context-dependent; rewrite by hand after checking meaning.",
+        )
+    if rule == "tts-ssml-speak":
+        return _simple(issue, "<speak>", "plain text without SSML tags", "Remove the SSML wrapper.")
+    if rule == "tts-ssml-break":
+        return _simple(issue, "<break>", "[pause] or punctuation", "ElevenLabs v3/v4 do not support <break>.")
+    if rule == "display-audio-tag":
+        return _simple(issue, "[audio tag]", "move the tag into ttsText", "Bracketed stage directions belong in ttsText.")
+    if rule == "directive-unknown":
+        return _simple(issue, frag, "spec, step, guide, spoken, or checkpoint", "Use a known directive kind.")
+    if rule == "directive-malformed":
+        return _simple(issue, frag, ":::spec form", "Match the ':::kind' opener form.")
+    if rule == "directive-stray":
+        return _simple(issue, ":::", "remove the stray closer", "A closer needs an opener.")
+    if rule == "directive-unclosed":
+        return _simple(issue, ":::", "add a closing ':::'", "Close every open directive.")
+    if rule == "data-register-invalid":
+        return _simple(issue, frag, "spec (or step, guide, spoken)", "Use a known register value.")
+    return None
+
+
+def issue_to_dict(item: LintIssue, *, suggest: bool = False) -> dict[str, object]:
+    out = item.to_dict()
+    if suggest:
+        s = _suggestion_for(item)
+        if s:
+            out["suggestion"] = s
+    return out
+
+
+def _rule_counts(results: list[tuple[str, list[LintIssue], list[LintIssue]]]) -> tuple[Counter, Counter]:
+    errs: Counter = Counter()
+    advs: Counter = Counter()
+    for _, e, a in results:
+        for i in e:
+            errs[i.rule] += 1
+        for i in a:
+            advs[i.rule] += 1
+    return errs, advs
+
+
+def build_summary(results, total_errors: int, total_advisories: int) -> dict[str, object]:
+    errs, advs = _rule_counts(results)
+    order = lambda counter: dict(sorted(counter.items(), key=lambda kv: (-kv[1], kv[0])))
+    return {
+        "fileCount": len(results),
+        "errorCount": total_errors,
+        "advisoryCount": total_advisories,
+        "errors": order(errs),
+        "advisories": order(advs),
+    }
+
+
+def print_summary(results, total_errors: int, total_advisories: int, *, pedantic: bool) -> None:
+    errs, advs = _rule_counts(results)
+    order = lambda counter: ", ".join(f"{r}={n}" for r, n in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0])))
+    head = f"Summary: {len(results)} file(s), {total_errors} error(s)"
+    if pedantic:
+        head += f", {total_advisories} advisory notice(s)"
+    print(head)
+    print("  errors: " + (order(errs) or "none"))
+    if pedantic:
+        print("  advisories: " + (order(advs) or "none"))
+
+
+def _print_suggestion(item: LintIssue) -> None:
+    s = _suggestion_for(item)
+    if s:
+        cand = s["candidate"] or "rewrite by hand"
+        print(f"    -> suggest ({s['confidence']}): {cand}  [{s['rationale']}]")
+
+
 def _run_self_test() -> int:
     """Verify all 3 registers, HTML/Markdown extraction, zero-FP terms, regression fixes, and JSON output."""
     # 1. Zero-FP technical vocabulary across spec & guide
@@ -1181,21 +1857,50 @@ def _run_self_test() -> int:
     assert not e, f"Unexpected hard errors on technical prose: {e}"
     assert any(item.rule == "tier2-advisory" for item in a), "Expected Tier-2 advisories on excess words"
 
-    # 2. Tier-1 slop hard errors everywhere (incl. verb utilize, NOT noun utilization, and contracted/bold forms)
+    # 2. Tier-1 multiword boilerplate hard errors; isolated style words are advisory
     slop_samples = [
         ("We delve into gradient descent.", "guide"),
         ("We **delve into** gradient descent.", "guide"),
         ("It is **important** to note that caches expire.", "spec"),
         ("It's important to note that caches expire.", "spoken"),
         ("In today’s fast-paced world, latency matters.", "spoken"),
-        ("This architecture utilizes sparse matrices.", "spec"),
-        ("The rich tapestry of neural layers.", "guide"),
         ("That result serves as a testament to scale.", "spec"),
-        ("The kernel boasted strong throughput.", "guide"),
+        ("It is worth noting that caches expire.", "spec"),
+        ("It should be noted that caches expire.", "spec"),
+        ("Needless to say, caches expire.", "spec"),
+        ("At the end of the day, caches expire.", "spec"),
+        ("We embark on a journey through sorting.", "guide"),
+        ("The shift stands as a beacon for stability.", "spec"),
     ]
     for sample, reg in slop_samples:
         e, _ = lint_text(sample, register=reg)
         assert any(i.rule == "tier1-slop" for i in e), f"Expected tier1-slop for {sample!r} ({reg}), got {e}"
+    for form in ("delve", "delves", "delved", "delving"):
+        e, _ = lint_text(f"We {form} into the bound.", register="spec")
+        assert any(i.rule == "tier1-slop" for i in e), f"Expected hard '{form} into', got {e}"
+
+    isolated_samples = [
+        ("We delve carefully through the proof.", "guide", "delve"),
+        ("This architecture utilizes sparse matrices.", "spec", "utilizes"),
+        ("The rich tapestry of neural layers.", "guide", "tapestry"),
+        ("That result is a testament to scale.", "spec", "testament"),
+        ("The kernel boasted strong throughput.", "guide", "boasted"),
+        ("The vibrant display updates quickly.", "guide", "vibrant"),
+        ("The solver works seamlessly.", "guide", "seamlessly"),
+        ("The ever-evolving API changes.", "guide", "ever-evolving"),
+        ("This tool is a game-changer.", "guide", "game-changer"),
+    ]
+    for sample, reg, word in isolated_samples:
+        e, a = lint_text(sample, register=reg)
+        assert not any(i.rule == "tier1-slop" for i in e), f"Isolated {word!r} hard-failed: {e}"
+        assert any(
+            i.rule == "tier2-advisory" and word in i.message.lower() for i in a
+        ), f"Expected advisory for isolated {word!r}, got {a}"
+
+    e_sp_adv, w_sp_adv = check_spoken_prose("We utilize this bound.", "S01-ADV", is_tts=False)
+    assert not e_sp_adv and w_sp_adv, f"Spoken isolated word should be advisory: {e_sp_adv}, {w_sp_adv}"
+    e_sp_hard, _ = check_spoken_prose("We delve into this bound.", "S01-HARD", is_tts=False)
+    assert e_sp_hard, "Spoken 'delve into' should stay a hard error"
 
     # 3. SPEC vs STEP word limits, bare pronoun vs determiner, punctuation, math masking
     good_spec = (
@@ -1209,9 +1914,11 @@ def _run_self_test() -> int:
     bad_spec = (
         "This fails silently when inputs exceed limits; check logs—and retry input/output paths."
     )
-    e, _ = lint_text(bad_spec, register="spec")
+    e, a = lint_text(bad_spec, register="spec")
     rules = {i.rule for i in e}
-    assert {"vague-subject-spec", "semicolon", "dash", "slash"} <= rules, f"Missing spec rules: {rules}"
+    assert {"semicolon", "dash", "slash"} <= rules, f"Missing spec rules: {rules}"
+    assert not any(i.rule == "vague-subject-spec" for i in e), f"Vague pronoun must be advisory: {e}"
+    assert any(i.rule == "vague-subject-spec" for i in a), f"Missing vague-subject-spec advisory: {a}"
 
     long_step = " ".join(["word"] * 21) + "."
     e, _ = lint_text(long_step, register="step")
@@ -1327,9 +2034,12 @@ That shift cancels out—so every probability stays exact.
 
     # 9. Regression: Inline <span data-register="spec"> inside <p data-register="guide">
     inline_fn_html = '<p data-register="guide">Intro <span data-register="spec">This fails; input/output—now.</span></p>'
-    e_ifn, _ = lint_html(inline_fn_html)
-    assert {"vague-subject-spec", "semicolon", "slash", "dash"} <= {i.rule for i in e_ifn}, (
+    e_ifn, a_ifn = lint_html(inline_fn_html)
+    assert {"semicolon", "slash", "dash"} <= {i.rule for i in e_ifn}, (
         f"Inline spec span dropped: {e_ifn}"
+    )
+    assert any(i.rule == "vague-subject-spec" for i in a_ifn), (
+        f"Inline spec span vague pronoun advisory dropped: {a_ifn}"
     )
 
     inline_fp_html = (
@@ -1397,21 +2107,24 @@ straight up to infinity while every downstream gradient across the entire neural
     assert not e_pl, f"Plural noun/hyphen compound false-failed vague-subject-spec: {e_pl}"
 
     bad_vague = "That's wrong. This's broken. This converges fast."
-    e_bv, _ = lint_text(bad_vague, register="spec")
-    assert len([i for i in e_bv if i.rule == "vague-subject-spec"]) == 3, (
-        f"Expected 3 vague-subject-spec errors, got: {e_bv}"
+    e_bv, a_bv = lint_text(bad_vague, register="spec")
+    assert not e_bv, f"Vague pronouns should not hard-fail spec: {e_bv}"
+    assert len([i for i in a_bv if i.rule == "vague-subject-spec"]) == 3, (
+        f"Expected 3 vague-subject-spec advisories, got: {a_bv}"
     )
 
     bq_md = ":::spec\n> _It_ fails silently.\n:::\n"
-    e_bq, _ = lint_markdown(bq_md)
-    assert any(i.rule == "vague-subject-spec" for i in e_bq), f"Blockquote/_It_ missed: {e_bq}"
+    e_bq, a_bq = lint_markdown(bq_md)
+    assert not e_bq, f"Blockquote vague pronoun should be advisory: {e_bq}"
+    assert any(i.rule == "vague-subject-spec" for i in a_bq), f"Blockquote/_It_ missed: {a_bq}"
 
     # 14. Regression: HTML <br>, headings, table cells (prose vs short labels)
-    br_html = '<div data-register="spec">First sentence.<br>Second sentence.<br>It fails;<br>delve</div>'
-    e_br, _ = lint_html(br_html)
-    assert {"vague-subject-spec", "semicolon", "tier1-slop"} <= {i.rule for i in e_br}, (
+    br_html = '<div data-register="spec">First sentence.<br>Second sentence.<br>It fails;<br>delve into</div>'
+    e_br, a_br = lint_html(br_html)
+    assert {"semicolon", "tier1-slop"} <= {i.rule for i in e_br}, (
         f"<br> glued words/sentences: {e_br}"
     )
+    assert any(i.rule == "vague-subject-spec" for i in a_br), f"<br> vague pronoun advisory missed: {a_br}"
 
     heading_table_html = (
         '<section data-register="spec">'
@@ -1420,10 +2133,13 @@ straight up to infinity while every downstream gradient across the entire neural
         "<td>We delve into this; input/output—broken.</td></tr></table>"
         "</section>"
     )
-    e_ht, _ = lint_html(heading_table_html)
+    e_ht, a_ht = lint_html(heading_table_html)
     ht_rules = [i.rule for i in e_ht]
-    assert ht_rules.count("tier1-slop") >= 4, f"Heading/table Tier-1 slop missed: {e_ht}"
-    assert "semicolon" in ht_rules and "slash" in ht_rules, f"Prose <td> spec errors missed: {e_ht}"
+    assert ht_rules.count("tier1-slop") == 2, f"Heading/table Tier-1 boilerplate missed: {e_ht}"
+    assert {"semicolon", "slash", "dash"} <= set(ht_rules), f"Prose <td> spec errors missed: {e_ht}"
+    assert len([i for i in a_ht if "isolated style word" in i.message]) == 2, (
+        f"Heading isolated word advisories missed: {a_ht}"
+    )
 
     clean_table_html = (
         '<section data-register="spec">'
@@ -1504,7 +2220,329 @@ straight up to infinity while every downstream gradient across the entire neural
         finally:
             sys.stdin = saved_stdin
 
-    print("lint_style.py self-test: PASS (16/16 suites)")
+    # 17. Markdown ::: directive validation (unknown, malformed, unclosed, stray)
+    e_unk, _ = lint_markdown(":::bogus\nPlain text.\n:::\n")
+    unk = [i for i in e_unk if i.rule == "directive-unknown"]
+    assert len(unk) == 1 and unk[0].severity == "error" and unk[0].line == 1, (
+        f"Unknown directive not reported once on line 1: {e_unk}"
+    )
+    assert not any(i.rule in ("directive-stray", "directive-unclosed") for i in e_unk), (
+        f"Unknown directive recovery unbalanced: {e_unk}"
+    )
+
+    e_mal, _ = lint_markdown("Intro.\n:::spec extra\nPlain text.\n:::\n")
+    mal = [i for i in e_mal if i.rule == "directive-malformed"]
+    assert len(mal) == 1 and mal[0].line == 2, f"Malformed directive line 2 missed: {e_mal}"
+    assert not any(i.rule == "directive-stray" for i in e_mal), f"Malformed opener recovery failed: {e_mal}"
+
+    e_mal2, _ = lint_markdown("::::\nPlain text.\n")
+    assert any(i.rule == "directive-malformed" and i.line == 1 for i in e_mal2), (
+        f"Malformed colon run missed: {e_mal2}"
+    )
+
+    e_unc, _ = lint_markdown("Intro.\n\n:::spec\nUse the bound.\n")
+    unc = [i for i in e_unc if i.rule == "directive-unclosed"]
+    assert len(unc) == 1 and unc[0].line == 3 and unc[0].severity == "error", (
+        f"Unclosed directive line 3 missed: {e_unc}"
+    )
+
+    e_stray, _ = lint_markdown("Plain text.\n:::\n")
+    stray = [i for i in e_stray if i.rule == "directive-stray"]
+    assert len(stray) == 1 and stray[0].line == 2 and stray[0].severity == "error", (
+        f"Stray closing directive line 2 missed: {e_stray}"
+    )
+
+    fenced_bad_md = "```markdown\n:::bogus\n:::\n```\n\nPlain text.\n"
+    e_fence, _ = lint_markdown(fenced_bad_md)
+    assert not e_fence, f"Fenced code directive false-failed: {e_fence}"
+
+    e_ignored_dir, _ = lint_markdown(":::bogus\nPlain text.\n:::\n", respect_directives=False)
+    assert not e_ignored_dir, f"Disabled directives should be ignored: {e_ignored_dir}"
+
+    valid_alias_md = (
+        ":::strict\nUse the bound.\n:::\n\n"
+        ":::procedure\n1. Check the bound.\n:::\n\n"
+        ":::narrative\nPlain guide text.\n:::\n\n"
+        ":::explainer\nPlain guide text.\n:::\n\n"
+        ":::worst\nUse the bound.\n:::\n\n"
+        ":::can-do\nUse the bound.\n:::\n"
+    )
+    e_alias, _ = lint_markdown(valid_alias_md)
+    assert not e_alias, f"Valid Markdown aliases false-failed: {e_alias}"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        bad_dir = Path(tmp) / "bad-directive.md"
+        bad_dir.write_text(":::bogus\nWe use input/output; bad.\n", encoding="utf-8")
+        fe_dir, _ = lint_file(bad_dir, register="auto")
+        assert any(i.rule == "directive-unknown" for i in fe_dir), f"Auto mode missed unknown directive: {fe_dir}"
+        fe_spoken, _ = lint_file(bad_dir, register="spoken")
+        assert not any(i.rule.startswith("directive-") for i in fe_spoken), (
+            f"Explicit register should ignore directives: {fe_spoken}"
+        )
+        assert any(i.rule == "slash" for i in fe_spoken), f"Explicit spoken lint missed prose errors: {fe_spoken}"
+
+    # 18. HTML data-register validation with source lines and ignored-HTML skipping
+    bad_reg_html = """<!doctype html>
+<html>
+<body>
+<section data-register="bogus"><p>Use the bound.</p></section>
+<p data-register="">Empty value.</p>
+<div data-register="spec guide">Extra token.</div>
+<span data-register>No value.</span>
+</body>
+</html>
+"""
+    e_breg, _ = lint_html(bad_reg_html)
+    breg = [i for i in e_breg if i.rule == "data-register-invalid"]
+    assert [i.line for i in breg] == [4, 5, 6, 7], f"Invalid data-register lines wrong: {breg}"
+    assert all(i.severity == "error" for i in breg), f"Invalid data-register must be hard: {breg}"
+
+    valid_reg_html = (
+        '<div data-register="SPEC"><p>Use the bound.</p></div>'
+        '<div data-register="strict"><p>Use the bound.</p></div>'
+        '<div data-register="procedure"><p>Use the bound.</p></div>'
+        '<div data-register="narrative"><p>Use the bound.</p></div>'
+        '<div data-register="explainer"><p>Use the bound.</p></div>'
+        '<div data-register="script"><p>Use the bound.</p></div>'
+        '<div data-register="worst"><p>Use the bound.</p></div>'
+        '<div data-register="can-do"><p>Use the bound.</p></div>'
+    )
+    e_vreg, _ = lint_html(valid_reg_html)
+    assert not e_vreg, f"Valid data-register values/aliases false-failed: {e_vreg}"
+
+    ignored_reg_html = (
+        '<nav data-lint="ignore"><p data-register="bogus">Ignored.</p></nav>'
+        '<nav data-register="bogus" data-lint="ignore">Ignored.</nav>'
+        '<pre><span data-register="bogus">Ignored.</span></pre>'
+        '<section data-register="spec"><p data-lint="ignore" data-register="bogus">Ignored.</p></section>'
+    )
+    e_ireg, _ = lint_html(ignored_reg_html)
+    assert not e_ireg, f"Ignored HTML data-register should be skipped: {e_ireg}"
+
+    e_disabled_reg, _ = lint_html(
+        '<p data-register="bogus">Use the bound.</p>', respect_directives=False
+    )
+    assert not e_disabled_reg, f"Disabled directives should ignore data-register: {e_disabled_reg}"
+
+    # 19. CLI extensions: --explain, --suggest, --summary, --changed, --spine
+    from contextlib import redirect_stderr
+
+    for rule_id in EXPLAIN_CATALOG:
+        assert explain_rule(rule_id), f"Missing --explain catalog entry: {rule_id}"
+    assert "action" in explain_rule("TIER1-SLOP")
+    assert "subject" in explain_rule("vague-subject-spec").lower()
+    assert explain_rule("bogus-rule") is None
+
+    sugg_src = "We delve into this; check foo/bar."
+    e_sg, _ = lint_text(sugg_src, register="spec")
+    s_slop = _suggestion_for(next(i for i in e_sg if i.rule == "tier1-slop"))
+    assert s_slop and s_slop["span"] == "delve into" and "explain" in s_slop["candidate"], s_slop
+    s_semi = _suggestion_for(next(i for i in e_sg if i.rule == "semicolon"))
+    assert s_semi and s_semi["original"] == ";" and s_semi["candidate"], s_semi
+    s_slash = _suggestion_for(next(i for i in e_sg if i.rule == "slash"))
+    assert s_slash and "/" not in s_slash["candidate"] and "foo" in s_slash["candidate"], s_slash
+    for s in (s_slop, s_semi, s_slash):
+        assert set(s) == {"span", "rule", "original", "candidate", "rationale", "confidence", "preconditions"}
+    assert _suggestion_for(LintIssue(1, "spec", "error", "sentence-length-spec", "too long", "")) is None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        spine = {
+            "version": 1, "slug": "demo", "depth": "medium", "entry_profile": "practitioner",
+            "concepts": [{"id": "K01", "name": "Linear scan"}, {"id": "K02", "name": "Halving"}],
+            "glossary": [{
+                "conceptId": "K02", "preferred": "search interval",
+                "aliases": ["search window"], "spoken": "active search interval",
+                "definition": "Positions under consideration.",
+            }],
+        }
+        sp = Path(tmp) / "spine.json"
+        sp.write_text(json.dumps(spine), encoding="utf-8")
+        errs, gloss, ctx = load_spine(sp)
+        assert not errs and len(gloss) == 1, errs
+        assert ctx["depth"] == "medium" and ctx["entry_profile"] == "practitioner", ctx
+        set_glossary(gloss)
+        try:
+            e_w, a_w = lint_text("The search window narrows.", register="guide")
+            term = [i for i in a_w if i.rule == "terminology"]
+            assert not e_w and len(term) == 1, (e_w, a_w)
+            assert "search interval" in term[0].message and "K02" in term[0].message, term[0].message
+            assert "active search interval" not in term[0].message, term[0].message
+            _, a_s2 = lint_text("The search window cuts in half.", register="spoken")
+            term_s = [i for i in a_s2 if i.rule == "terminology"]
+            assert term_s and "active search interval" in term_s[0].message, a_s2
+            _, a_s3 = lint_text("The search interval shrinks and the search window closes.", register="spoken")
+            term_s3 = [i for i in a_s3 if i.rule == "terminology"]
+            assert len(term_s3) == 2 and "search window" in term_s3[0].snippet, a_s3
+            _, a_t = lint_text("The search interval narrows.", register="guide")
+            assert not any(i.rule == "terminology" for i in a_t), a_t
+            _, a_c = lint_text("Use the `search window` variable name.", register="guide")
+            assert not any(i.rule == "terminology" for i in a_c), a_c
+            _, a_b = lint_text("Several search windows narrow.", register="guide")
+            assert not any(i.rule == "terminology" for i in a_b), a_b
+            _, a_md = lint_markdown("# The search window\n\nGuide text.\n")
+            assert any(i.rule == "terminology" for i in a_md), a_md
+            _, a_ht = lint_html('<p data-register="guide">The search window narrows.</p>')
+            assert any(i.rule == "terminology" for i in a_ht), a_ht
+            t_sugg = _suggestion_for(term[0])
+            assert t_sugg and t_sugg["candidate"] == "search interval" and t_sugg["original"] == "search window"
+        finally:
+            set_glossary([])
+
+        bad_cases = []
+        b1 = json.loads(json.dumps(spine))
+        b1["glossary"] = [dict(spine["glossary"][0], extra=1)]
+        bad_cases.append(b1)
+        b2 = json.loads(json.dumps(spine))
+        b2["glossary"] = [dict(spine["glossary"][0], preferred="  ")]
+        bad_cases.append(b2)
+        b3 = json.loads(json.dumps(spine))
+        b3["glossary"] = [dict(spine["glossary"][0], conceptId="K99")]
+        bad_cases.append(b3)
+        b4 = json.loads(json.dumps(spine))
+        b4["glossary"] = list(spine["glossary"]) + [
+            {"conceptId": "K01", "preferred": "probe", "aliases": ["SEARCH Window"]}
+        ]
+        bad_cases.append(b4)
+        for idx, bad in enumerate(bad_cases):
+            bp = Path(tmp) / f"bad{idx}.json"
+            bp.write_text(json.dumps(bad), encoding="utf-8")
+            berr, _, _ = load_spine(bp)
+            assert berr, f"Expected validation errors on bad spine {idx}: {bad}"
+        old_p = Path(tmp) / "old.json"
+        old_p.write_text(json.dumps({"version": 1, "slug": "old"}), encoding="utf-8")
+        oerr, ogloss, octx = load_spine(old_p)
+        assert not oerr and ogloss == [] and octx["depth"] is None and octx["entry_profile"] is None
+
+        lesson = Path(tmp) / "lesson.md"
+        lesson.write_text("The search window narrows.\n", encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main([str(lesson), "--spine", str(sp), "--pedantic"])
+        assert rc == 0 and "terminology" in buf.getvalue() and "search interval" in buf.getvalue(), buf.getvalue()
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            rc = main([str(lesson), "--spine", str(Path(tmp) / "bad0.json")])
+        assert rc == 2, rc
+
+        buf2 = io.StringIO()
+        with redirect_stdout(buf2):
+            rc = main(["--explain", "slash"])
+        assert rc == 0 and "period" in buf2.getvalue(), buf2.getvalue()
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            rc = main(["--explain", "bogus-rule"])
+        assert rc == 2, rc
+
+        summ = Path(tmp) / "summary.md"
+        summ.write_text("We delve into foo/bar.\n\nA rich tapestry.\n", encoding="utf-8")
+        buf4 = io.StringIO()
+        with redirect_stdout(buf4):
+            rc = main([str(summ), "--summary", "--pedantic"])
+        out4 = buf4.getvalue()
+        assert rc == 1 and "Summary" in out4 and "tier1-slop" in out4 and "tier2-advisory" in out4, out4
+        buf5 = io.StringIO()
+        with redirect_stdout(buf5):
+            rc = main([str(summ), "--summary"])
+        assert rc == 1 and "Summary" in buf5.getvalue() and "advisories" not in buf5.getvalue(), buf5.getvalue()
+
+        sugg = Path(tmp) / "sugg.md"
+        sugg.write_text("We delve into this.\n", encoding="utf-8")
+        buf6 = io.StringIO()
+        with redirect_stdout(buf6):
+            rc = main([str(sugg), "--suggest", "--format", "json"])
+        payload = json.loads(buf6.getvalue())
+        assert rc == 1
+        err0 = payload["files"][0]["errors"][0]
+        assert err0["rule"] == "tier1-slop"
+        assert set(err0["suggestion"]) == {
+            "span", "rule", "original", "candidate", "rationale", "confidence", "preconditions"
+        }, err0
+        buf7 = io.StringIO()
+        with redirect_stdout(buf7):
+            rc = main([str(sugg), "--suggest"])
+        assert "suggest" in buf7.getvalue(), buf7.getvalue()
+
+        # --changed via git: staged, unstaged, untracked, spaces, ignored, deleted, no changes
+        try:
+            import os
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git = lambda *cmd: subprocess.run(["git", *cmd], cwd=repo, check=True, capture_output=True, text=True)
+            git("init", "-q")
+            git("config", "user.email", "t@example.com")
+            git("config", "user.name", "T")
+            (repo / "a.md").write_text("Untracked prose.\n", encoding="utf-8")
+            (repo / "sp ace.md").write_text("Space name.\n", encoding="utf-8")
+            (repo / "note.txt").write_text("skip me.\n", encoding="utf-8")
+            (repo / ".gitignore").write_text("ignored.md\n", encoding="utf-8")
+            (repo / "ignored.md").write_text("ignored.\n", encoding="utf-8")
+            names = {p.name for p in collect_git_changed(repo)}
+            assert names == {"a.md", "sp ace.md"}, names
+            git("add", "-A")
+            assert {p.name for p in collect_git_changed(repo)} == {"a.md", "sp ace.md"}
+            git("commit", "-q", "-m", "base")
+            assert collect_git_changed(repo) == []
+            saved_cwd = os.getcwd()
+            try:
+                os.chdir(repo)
+                errbuf = io.StringIO()
+                with redirect_stdout(io.StringIO()), redirect_stderr(errbuf):
+                    rc = main(["--changed"])
+                assert rc == 0 and "No changed Markdown or HTML files" in errbuf.getvalue(), errbuf.getvalue()
+                (repo / "a.md").write_text("We delve into foo/bar.\n", encoding="utf-8")
+                (repo / "b.html").write_text("<p>New.</p>\n", encoding="utf-8")
+                (repo / "c.md").write_text("temp.\n", encoding="utf-8")
+                git("add", "c.md")
+                git("rm", "-q", "c.md")
+                assert {p.name for p in collect_git_changed(repo)} == {"a.md", "b.html"}
+                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    rc = main(["--changed"])
+                assert rc == 1, "changed file with a hard error must exit 1"
+            finally:
+                os.chdir(saved_cwd)
+        except (OSError, subprocess.CalledProcessError):
+            pass  # git unavailable here; the direct unit paths above still cover --changed
+
+    # 20. Regression: glossary target forms must not self-trigger advisories
+    def _term_hits(reg: str, text: str) -> list[LintIssue]:
+        _, adv = lint_text(text, register=reg)
+        return [i for i in adv if i.rule == "terminology"]
+
+    # Spoken form contains the preferred form: the contained span is the target, not an alias
+    set_glossary(
+        [{"conceptId": "K02", "preferred": "search interval",
+          "aliases": ["search window"], "spoken": "active search interval"}]
+    )
+    try:
+        assert not _term_hits("spoken", "The active search interval narrows."), "spoken form self-triggered"
+        # Spoken form equals the preferred form (case-insensitively)
+        set_glossary(
+            [{"conceptId": "K02", "preferred": "search interval",
+              "aliases": ["search window"], "spoken": "Search Interval"}]
+        )
+        assert not _term_hits("spoken", "The search interval narrows."), "equal spoken/preferred self-triggered"
+        # Preferred form contains an alias
+        set_glossary(
+            [{"conceptId": "K02", "preferred": "sliding window",
+              "aliases": ["window"], "spoken": ""}]
+        )
+        assert not _term_hits("guide", "The sliding window narrows."), "preferred containing alias self-triggered"
+        # Alias contains the preferred form: longer span is NOT a target, so it still flags
+        set_glossary(
+            [{"conceptId": "K02", "preferred": "window",
+              "aliases": ["search window"], "spoken": ""}]
+        )
+        longer = _term_hits("guide", "The search window narrows.")
+        assert len(longer) == 1 and longer[0].snippet == "search window", longer
+        # Both the spoken form and a standalone preferred form: only the standalone flags
+        set_glossary(
+            [{"conceptId": "K02", "preferred": "search interval",
+              "aliases": ["search window"], "spoken": "active search interval"}]
+        )
+        both = _term_hits("spoken", "The active search interval and the search interval narrow.")
+        assert len(both) == 1 and both[0].snippet == "search interval", both
+    finally:
+        set_glossary([])
+
+    print("lint_style.py self-test: PASS (20/20 suites)")
     return 0
 
 
@@ -1531,10 +2569,47 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--format", choices=("text", "json"), default="text", help="Output format (default: text)")
     ap.add_argument("--json", action="store_true", dest="json_flag", help="Shorthand for --format json")
     ap.add_argument("--self-test", action="store_true", help="Run built-in verification suite and exit")
+    ap.add_argument("--explain", metavar="RULE", help="Print an actionable explanation of one rule ID and exit")
+    ap.add_argument("--suggest", action="store_true", help="Attach non-mutating rewrite candidates to diagnostics")
+    ap.add_argument("--summary", action="store_true", help="Print terse counts grouped by severity and rule")
+    ap.add_argument(
+        "--changed",
+        action="store_true",
+        help="Lint Markdown/HTML files changed in git (staged, unstaged, untracked)",
+    )
+    ap.add_argument(
+        "--spine",
+        metavar="PATH",
+        help="Load spine.json for learner context and glossary terminology review",
+    )
     args = ap.parse_args(argv)
 
     if args.self_test:
         return _run_self_test()
+
+    if args.explain:
+        text = explain_rule(args.explain)
+        if text is None:
+            print(
+                f"Unknown rule '{args.explain}'. Known rules: {', '.join(sorted(EXPLAIN_CATALOG))}.",
+                file=sys.stderr,
+            )
+            return 2
+        print(text)
+        return 0
+
+    if args.changed and (args.paths or args.stdin):
+        ap.error("--changed selects git-changed files; do not combine it with paths or --stdin")
+
+    if args.spine:
+        spine_errs, glossary, context = load_spine(Path(args.spine))
+        if spine_errs:
+            for err in spine_errs:
+                print(f"--spine: {err}", file=sys.stderr)
+            return 2
+        _SPINE_CONTEXT.clear()
+        _SPINE_CONTEXT.update(context)
+        _GLOSSARY[:] = glossary
 
     out_format = "json" if args.json_flag else args.format
     use_stdin = args.stdin or args.paths == ["-"]
@@ -1552,31 +2627,48 @@ def main(argv: list[str] | None = None) -> int:
             e, a = lint_markdown(raw_stdin, default_register=reg, respect_directives=respect_directives)
         results.append(("<stdin>", e, a))
     else:
-        paths = collect_paths(args.paths)
+        if args.changed:
+            paths = collect_git_changed()
+            if paths is None:
+                print("--changed: git status failed; run inside a git repository.", file=sys.stderr)
+                return 2
+            if not paths:
+                print("No changed Markdown or HTML files.", file=sys.stderr)
+                return 0
+        else:
+            paths = collect_paths(args.paths)
         if not paths:
             print("No Markdown or HTML files found.", file=sys.stderr)
             return 2
         for path in paths:
-            e, a = lint_file(path, register=args.register, no_directives=args.no_directives)
+            try:
+                e, a = lint_file(path, register=args.register, no_directives=args.no_directives)
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f"cannot read {path}: {exc}", file=sys.stderr)
+                return 2
             results.append((str(path), e, a))
 
     total_errors = sum(len(e) for _, e, _ in results)
     total_advisories = sum(len(a) for _, _, a in results)
 
     if out_format == "json":
-        payload = {
+        payload: dict[str, object] = {
             "files": [
                 {
                     "path": name,
-                    "errors": [i.to_dict() for i in e],
-                    "advisories": [i.to_dict() for i in (a if args.pedantic else [])],
+                    "errors": [issue_to_dict(i, suggest=args.suggest) for i in e],
+                    "advisories": [issue_to_dict(i, suggest=args.suggest) for i in (a if args.pedantic else [])],
                 }
                 for name, e, a in results
             ],
             "errorCount": total_errors,
             "advisoryCount": total_advisories if args.pedantic else 0,
         }
+        if args.summary:
+            payload["summary"] = build_summary(results, total_errors, total_advisories)
         print(json.dumps(payload, indent=2))
+    elif args.summary:
+        print_summary(results, total_errors, total_advisories, pedantic=args.pedantic)
     else:
         for name, e, a in results:
             shown_adv = a if args.pedantic else []
@@ -1585,9 +2677,13 @@ def main(argv: list[str] | None = None) -> int:
                 for item in sorted(e, key=lambda x: (x.line, x.rule)):
                     suffix = f" | {item.snippet}" if item.snippet else ""
                     print(f"  line {item.line:>3}  ERROR  [{item.register}] {item.rule}: {item.message}{suffix}")
+                    if args.suggest:
+                        _print_suggestion(item)
                 for item in sorted(shown_adv, key=lambda x: (x.line, x.rule)):
                     suffix = f" | {item.snippet}" if item.snippet else ""
                     print(f"  line {item.line:>3}  note   [{item.register}] {item.rule}: {item.message}{suffix}")
+                    if args.suggest:
+                        _print_suggestion(item)
         if args.pedantic:
             print(f"\n{len(results)} file(s): {total_errors} error(s), {total_advisories} advisory notice(s).")
         else:

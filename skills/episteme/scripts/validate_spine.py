@@ -89,8 +89,8 @@ VOID_TAGS = {
 SCHEMAS: dict[str, set[str]] = {
     "root": {
         "version", "slug", "title", "depth", "entry_profile", "revision",
-        "entryState", "sources", "concepts", "edges", "symbols", "claims",
-        "model", "visualHandoff",
+        "entryState", "sources", "concepts", "edges", "symbols", "glossary",
+        "claims", "model", "visualHandoff",
     },
     "entry": {"id", "label"},
     "source": {"id", "label", "kind", "path", "uri", "sha256", "locator"},
@@ -100,6 +100,7 @@ SCHEMAS: dict[str, set[str]] = {
     },
     "edge": {"from", "to", "relation"},
     "symbol": {"id", "symbol", "quantity", "domainUnits", "spokenForm", "onScreen", "conceptId"},
+    "glossaryEntry": {"conceptId", "preferred", "aliases", "spoken", "definition"},
     "claim": {
         "id", "kind", "statement", "epistemic", "hedgeNote", "scope",
         "predicate", "exportKey", "counterexample", "conceptIds", "sourceRefs",
@@ -539,6 +540,51 @@ def validate_spine(
         concepts[cid] = c
     if not any(c.get("status") == "core" for c in concepts.values()):
         errs.append("concepts: at least one 'core' concept required")
+
+    # 3b. Optional glossary: known concept IDs, non-empty strings, unambiguous names
+    if "glossary" in spine:
+        raw_glossary = spine.get("glossary")
+        if not isinstance(raw_glossary, list):
+            errs.append("spine.glossary: must be a list")
+        else:
+            glossary_names: dict[str, tuple[int, str]] = {}
+            for i, item in enumerate(raw_glossary):
+                w = f"glossary[{i}]"
+                g = check_obj(item, "glossaryEntry", w, errs, ("conceptId", "preferred"))
+                if g is None:
+                    continue
+                cid = g.get("conceptId")
+                if isinstance(cid, str) and cid.strip() and cid not in concepts:
+                    errs.append(f"{w}.conceptId: unknown concept {cid!r}")
+                names: list[tuple[str, str]] = []
+                pref = g.get("preferred")
+                if isinstance(pref, str) and pref.strip():
+                    names.append(("preferred", pref))
+                for key in ("spoken", "definition"):
+                    if key in g:
+                        val = g.get(key)
+                        if not isinstance(val, str) or not val.strip():
+                            errs.append(f"{w}.{key}: non-empty string required")
+                if "aliases" in g:
+                    aliases = g.get("aliases")
+                    if not isinstance(aliases, list):
+                        errs.append(f"{w}.aliases: must be a list of non-empty strings")
+                    else:
+                        for j, alias in enumerate(aliases):
+                            if not isinstance(alias, str) or not alias.strip():
+                                errs.append(f"{w}.aliases[{j}]: non-empty string required")
+                            else:
+                                names.append((f"aliases[{j}]", alias))
+                for field, name in names:
+                    norm = _norm_token(name).casefold()
+                    prior = glossary_names.get(norm)
+                    if prior is not None and prior[0] != i:
+                        errs.append(
+                            f"{w}.{field}: glossary name {name!r} conflicts with "
+                            f"glossary[{prior[0]}].{prior[1]} (case-insensitive)"
+                        )
+                    elif prior is None:
+                        glossary_names[norm] = (i, f"{field} {name!r}")
 
     # 4. Edges: DAG acyclicity + entry-state/causes grounding + zero unused prereqs
     preds: dict[str, set[str]] = {cid: set() for cid in concepts}
@@ -1182,6 +1228,61 @@ def self_test() -> None:
         if assets_spine.is_file():
             ex_errs, _ = validate_spine(assets_spine)
             assert ex_errs == [], f"spine.example.json failed: {ex_errs}"
+
+        # 14. Optional glossary: valid forms pass; invalid keys, IDs, list types, blanks, and collisions fail
+        gloss = copy.deepcopy(base_spine)
+        gloss["glossary"] = [
+            {
+                "conceptId": "K02", "preferred": "Search interval", "aliases": ["search window"],
+                "spoken": "Search interval", "definition": "Positions still under consideration.",
+            },
+            {"conceptId": "K01", "preferred": "Linear scan", "aliases": [], "spoken": "linear scan"},
+        ]
+        assert run_case(gloss, "glossary_ok") == []
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["unexpected"] = "x"
+        assert any("unexpected key" in e for e in run_case(bad, "glossary_unknown_key"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["conceptId"] = "K99"
+        assert any("unknown concept" in e for e in run_case(bad, "glossary_unknown_id"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["conceptId"] = " "
+        assert any("conceptId" in e and "non-empty string" in e for e in run_case(bad, "glossary_blank_id"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["preferred"] = "  "
+        assert any("preferred" in e and "non-empty string" in e for e in run_case(bad, "glossary_blank_pref"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["aliases"] = "search window"
+        assert any("aliases" in e and "list" in e for e in run_case(bad, "glossary_alias_type"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["aliases"] = ["search window", " "]
+        assert any("aliases[1]" in e for e in run_case(bad, "glossary_blank_alias"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][0]["spoken"] = " "
+        assert any("spoken" in e for e in run_case(bad, "glossary_blank_spoken"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][1]["preferred"] = "search INTERVAL"
+        assert any("conflicts" in e for e in run_case(bad, "glossary_pref_collision"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][1]["aliases"] = ["Search Window"]
+        assert any("conflicts" in e for e in run_case(bad, "glossary_alias_collision"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"][1]["aliases"] = ["SEARCH interval"]
+        assert any("conflicts" in e for e in run_case(bad, "glossary_alias_pref_collision"))
+
+        bad = copy.deepcopy(gloss)
+        bad["glossary"] = {"conceptId": "K02", "preferred": "Search interval"}
+        assert any("glossary" in e and "list" in e for e in run_case(bad, "glossary_not_list"))
 
 
 def main() -> int:

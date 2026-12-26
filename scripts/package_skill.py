@@ -14,7 +14,7 @@ def main():
         if backup.exists() or backup.is_symlink():
             raise SystemExit(f"Move {legacy} out of dist before packaging. Backup already exists: {backup}")
         legacy.rename(backup)
-    for name in ("episteme", "rhapsode", "mimesis", "epos", "parable", "lexis"):
+    for name in ("episteme", "rhapsode", "mimesis", "epos", "parable", "lexis", "akroasis"):
         skill = root / "skills" / name
         output = output_dir / f"{name}.skill"
         files = [

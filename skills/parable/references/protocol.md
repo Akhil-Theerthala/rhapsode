@@ -89,7 +89,7 @@ Send each candidate reviewer only:
 - Frozen candidate artifact, plus learner-facing script and plan for video.
 - The matching reviewer brief and rubric slice.
 
-Do not send author rationale, rejected alternatives, earlier drafts, previous scores, critique history, plan-review logs, or sibling reports. For a series review, include the series manifest, shared spine, and all episode plans, but still exclude author reasoning and prior judgments.
+Do not send author rationale, rejected alternatives, earlier drafts, previous scores, critique history, plan-review logs, or sibling reports. For a series review, include the series manifest, shared spine, and all episode plans, but still exclude author reasoning and prior judgments. Reviewers work from the packet and their rubric slice without loading target skills, authoring guides, or both modality packs.
 
 ## Council aggregation and adjudication
 
@@ -119,7 +119,8 @@ Author rules:
 
 1. Fix root causes across related locations and merge duplicate exposition into one teaching home.
 2. Keep the spine byte-immutable on presentation-only edits. Send factual or model corrections to Episteme. Do not edit the spine directly.
-3. Pass every deterministic gate on the canonical path before freezing `v<N>`. Return a change list mapping edits to finding IDs.
+3. For prose changes, load only the owning authoring guide: `lexis` for Web written registers or `akroasis` for spoken narration.
+4. Pass every deterministic gate on the canonical path before freezing `v<N>`. Return a change list mapping edits to finding IDs.
 
 ## Regression guard and rollback
 

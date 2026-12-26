@@ -4,10 +4,12 @@
 
 - **Depth, `entry_profile`, review effort & tier:** `depth`: {{low | medium | high}} | `entry_profile`: {{novice | practitioner | advanced}} | review effort: {{low | medium | high | ultra}} | Tier {{A | B | C}}
 - **Spine:** {{`../spine/spine.json`, `../../<series-slug>/spine/spine.json` for episodes, or `null` for an explicit waiver}}. **Revision:** {{N or unverified}}
-- **Episode only:** `seriesPath: "../../<series-slug>/series.json"`. Assigned concepts: {{primaryConceptIds}}. Recall: {{recallConceptIds}}.
+- **Episode only:** `seriesPath: "../../<series-slug>/series.json"`. Assigned concepts: {{primaryConceptIds}}. Recall: {{recallConceptIds}}. **Episode recap and pronunciation continuity:** {{prior episode context passed to Akroasis, plus shared spoken forms and pronunciation rules}}.
 - **Manifest pointer:** `.lesson/<slug>/manifest.json` (`modalities.video.{activeVersion,planPath,deliveredPath,captionsPath,parableDir,completion,spineRevision,spineSha256,stale}`)
 - **Sources & SHA-256:** {{inherited from `spine.json`, or paths and hashes for all supplied resources on a waived standalone run}}
-- **Learner floor & objective:** {{who watches, what they already know, and target capability}}
+- **Expected outcome & intended use:** {{what the viewer should explain or do, and how they will use the video. Use intake answers or provisional assumptions}}
+- **Current status & concrete baseline:** {{who watches, what they already know or can do, with one concrete topic example}}
+- **Remaining gap:** {{what feels fuzzy or blocks them now, and what the video must close}}
 - **Format & presentation:** `1920x1080 @ 30fps` | `chrome: "none"` | `captionsMode: "{{sidecar | burned}}"`
 - **Narration:** {{`off`, or `elevenlabs`, `.env` path (never opened), model `eleven_v4`, `languageCode`, chosen voice name/ID and profile}}
 - **Sound design:** {{`minimal` when narrated: looping room tone (`-22 dB` relative gain) + 4–6 micro-SFX via `narrate.py --generate-sfx`; or `off`}}
@@ -15,7 +17,9 @@
 
 ## Presenter and retention plan
 
-- **Voice energy baseline:** {{e.g., warm, curious, clear close-mic presenter — conversational, never monotone or salesy}}
+Narration, presenter voice, and listener adaptation come from `akroasis`. Mimesis supplies only the active passage, learner goal, `entry_profile`, `depth`, relevant terms, and factual constraints. For Epos episodes, add the episode recap and pronunciation continuity.
+
+- **Voice energy baseline:** {{from Akroasis, e.g., warm, curious, clear close-mic presenter — conversational, never monotone or salesy}}
 - **10-second Cold Open ("What, then Why"):** {{striking scale, paradox, or real broken intuition before naming the mechanism}}
 - **Central question & starting misconception:** {{one answerable question; learner's genuine misconception in plain words}}
 - **Curiosity loop & re-hooks:** {{open loop pulling across scenes + 60–90 s micro-rehooks / pattern interrupts}}

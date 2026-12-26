@@ -8,7 +8,7 @@ description: >-
 
 # Episteme
 
-Episteme prepares and protects the **verified spine** for every Paideia deliverable. It owns source review, learner settings, prerequisite order, concept coverage, symbols, claims, the reference model, `exports.json`, and spine validation. Rhapsode, Mimesis, and Epos read this spine. Parable requests changes through Episteme.
+Episteme prepares and protects the **verified spine** for every Paideia deliverable. It owns source review, learner settings, prerequisite order, concept coverage, symbols, claims, optional glossary terms, the reference model, `exports.json`, revisions, and spine validation. Rhapsode, Lexis, Mimesis, Akroasis, and Epos read this spine. Parable requests changes through Episteme.
 
 In commands below, `<episteme-dir>` is this skill's installed directory, for example `~/.agents/skills/episteme`. Keep all spine artifacts inside `.lesson/<slug>/spine/`:
 
@@ -19,20 +19,33 @@ In commands below, `<episteme-dir>` is this skill's installed directory, for exa
 
 If a valid `spine.json` already exists, reuse it after validation. Do not re-author it unless the request or a review changes its meaning.
 
+## Learner intake (ask once)
+
+Before authoring a new spine or a major audience rewrite, check the request and prior turn for two inputs:
+
+1. **Expected outcome and intended use:** what the learner should explain or do, and how they will use the result.
+2. **Current status and concrete background:** what the learner already knows or can do, what feels fuzzy, and one concrete topic example.
+
+If either input is missing, STOP and ask only the missing items in one short turn. Use up to 4 crisp questions (include missing source files if needed), then wait for the answer before authoring. For learners other than the user, ask about those learners. Never infer prior knowledge from topic difficulty alone.
+
+Skip asking when both inputs are already answered, when reusing a matching verified spine, or on a narrow factual or model fix. If the user asks to skip questions or interaction is unavailable, proceed with explicit provisional assumptions in `review.json` `notes`. Make them easy to correct.
+
+Record answers in existing fields only. Set `entry_profile` from the stated baseline and `depth` from the intended outcome. Store the concrete baseline, remaining gap, and intake notes in `entryState` and `review.json` `notes`. Add no new keys to `spine.json`. Pass expected outcome, intended use, known baseline, remaining gap, and `depth` downstream so later skills reuse them without asking again.
+
 ## 1. Review sources, scope, and learner settings
 
 Read all supplied material. Inventory what it teaches, assumes, omits, contradicts, or leaves unresolved. Compute lowercase SHA-256 digests for every local source file. Fill blocking gaps from reliable primary sources only.
 
 Record these controls separately in `spine.json`, `review.json`, and downstream plans:
 
-- **`entry_profile`** — `novice`, `practitioner`, or `advanced`. It sets the starting floor and scaffolding. A user instruction wins. If omitted, infer from the request and sources and state the choice. Accept `course_baseline` only as a legacy alias for `practitioner`, and `researcher` as a legacy alias for `advanced`.
-- **`depth`** — `low`, `medium`, or `high`. It sets target cognitive rigor. It does not set review effort.
+- **`entry_profile`** — `novice`, `practitioner`, or `advanced`. It sets the starting floor and scaffolding. Set it from the learner's stated background and intake answers. A user instruction wins. Accept `course_baseline` only as a legacy alias for `practitioner`, and `researcher` as a legacy alias for `advanced`.
+- **`depth`** — `low`, `medium`, or `high`. It sets target cognitive rigor. Set it from the expected outcome and intended use. It does not set review effort.
 - **`review_effort`** — resolved by Parable when it runs, from `low` to `ultra`. It changes review rigor and budget only. It never changes learner background or target depth.
 - **Scope** — cover every essential concept in the supplied scope. Defer a concept only when the user explicitly requests a time-boxed subset or approves a deferral. Record its `deferReason` in `spine.json`.
 
 Use [Sources and scope](references/sources-and-scope.md) for the source audit, depth table, and `entry_profile` calibration. Set `entry_profile` and `depth` from user intent, not from a review tier.
 
-**Ready when:** source digests, `depth`, `entry_profile`, concept scope, and every user-approved deferral are recorded in `spine.json` with explicit source boundaries.
+**Ready when:** intake answers or provisional assumptions are recorded in `review.json` notes. Source digests, `depth`, `entry_profile`, concept scope, and every user-approved deferral are recorded in `spine.json` with explicit source boundaries.
 
 ## 2. Author the spine and prerequisite order
 
@@ -41,10 +54,11 @@ Write `.lesson/<slug>/spine/spine.json` with schema version `1`, a positive `rev
 - `entryState`, `sources`, and `concepts` with `groundingPattern`, `summary`, `boundary`, and `status` (`core`, `prereq`, `boundary`, or `deferred`).
 - `edges` forming an acyclic `requires`/`causes` DAG plus `contrasts_with`/`example_of` relations.
 - `symbols` with a strict 1:1 symbol-to-quantity bijection and TTS-safe `spokenForm` and `onScreen`.
+- Optional `glossary` entries with `conceptId`, `preferred`, and optional `aliases`, `spoken`, and `definition`.
 - Atomic hedged `claims` with scope, predicate, export key, counterexample, concept links, and source links.
 - `model` metadata and optional `visualHandoff`.
 
-Validate structure, source hashes, DAG acyclicity, entry-state grounding, symbol bijection, and claim links before export:
+Validate structure, source hashes, DAG acyclicity, entry-state grounding, symbol bijection, glossary names, and claim links before export:
 
 ```bash
 python3 <episteme-dir>/scripts/validate_spine.py .lesson/<slug>/spine/spine.json --pre-export
@@ -77,9 +91,9 @@ python3 <episteme-dir>/scripts/validate_spine.py .lesson/<slug>/spine/spine.json
 
 ## 4. Review changes and protect the spine
 
-Episteme is the only skill that edits `spine.json`, `exports.json`, or `model.*`. Rhapsode, Mimesis, Epos, and Parable treat them as read-only. When Parable finds a factual or model defect, it sends a correction request to Episteme. When Parable selects an earlier revision for rollback, Episteme restores the spine files and records a new revision.
+Episteme owns the spine, including `glossary`, learner settings, sources, and revisions. Episteme is the only skill that edits `spine.json`, `exports.json`, or `model.*`. Rhapsode, Lexis, Mimesis, Akroasis, Epos, and Parable treat them as read-only. Written and spoken task owners request factual, term, learner, or model changes through Episteme. When Parable selects an earlier revision for rollback, Episteme restores the spine files and records a new revision.
 
-Use [Change review](references/change-review.md) to decide whether a source, scope, learner, model, presentation, or rollback change needs a new review. For every accepted change:
+Use [Change review](references/change-review.md) for spine changes and its [Bounded handoff](references/change-review.md#bounded-handoff-to-written-and-spoken-tasks) section for routine handoffs. For a written or spoken task, hand off only the active passage plus relevant terms, notation, and factual conditions. Include expected outcome, intended use, known baseline, remaining gap, `depth`, and `entry_profile`. For every accepted change:
 
 1. Increment `revision`. For a rollback, assign the new revision number to the restored snapshot.
 2. Update `review.json` with the trigger, checks passed, and checks still open.

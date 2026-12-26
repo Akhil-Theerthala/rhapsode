@@ -33,7 +33,7 @@ Every taught concept needs a grounded passage; a concept appearing only in a tab
 ## Bind conclusions and harmonize registers
 
 - **Bind every computed claim.** Generate the smallest factual clause carrying each computed comparison, change, direction, algebraic factor, or guard inside `exports.json`. Embed that **bound claim** verbatim via `data-claim="<id>"` across worked text, captions, feedback, answers, and accessible text so narrative never strengthens or drifts from the model.
-- **Keep prose in two clean web registers (`lexis`).** Write motivation, framing, transitions, and conceptual grounding in **`guide`** register (ISO 24495-1 plain language, `data-register="guide"`). Write formal definitions, step procedures, warnings, boundary conditions, and checkpoint answers in **`spec`** / **`step`** registers (STE-lite exactness, `data-register="spec"` or `"step"`).
+- **Keep prose in the written web registers (`lexis`).** Write motivation, framing, transitions, and conceptual grounding in **`guide`** register (ISO 24495-1 plain language, `data-register="guide"`). Write formal definitions, step procedures, warnings, boundary conditions, and checkpoint answers in **`spec`** / **`step`** registers (STE-lite exactness, `data-register="spec"` or `"step"`). HTML lessons use these three written registers only.
 - **Test every intuition against the model.** Plug every story's numbers and boundary values into the exact rule or control. Revise the explanation or state the validity limit whenever an intuition hits a hidden edge.
 
 ## Symbols, vocabulary, and worked traces

@@ -6,6 +6,7 @@ Usage:
   python3 check_lesson.py lesson.html --exports exports.json --lint-style path/to/lint_style.py --pedantic
   python3 check_lesson.py --self-test
 
+Forwards --spine to a Lexis linter only when lint_style.py --help advertises it.
 Uses only the Python 3.9+ standard library.
 """
 from __future__ import annotations
@@ -656,6 +657,7 @@ def run_peer_lint(
     *,
     explicit_lint: str | Path | None = None,
     pedantic: bool = False,
+    spine: str | Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Invoke lexis/scripts/lint_style.py (or legacy clear-guide-writing) from trusted roots."""
     lint_script = find_peer_script(
@@ -677,8 +679,12 @@ def run_peer_lint(
         text=True,
         check=False,
     )
-    supports_html = "--register" in (help_proc.stdout + help_proc.stderr)
+    help_text = help_proc.stdout + help_proc.stderr
+    supports_html = "--register" in help_text
     cmd_base = [sys.executable, str(lint_script)] + (["--pedantic"] if pedantic else [])
+    # Feature-detect the Lexis-only flag so legacy clear-guide-writing stays compatible.
+    if spine is not None and "--spine" in help_text:
+        cmd_base.extend(["--spine", str(spine)])
 
     if supports_html:
         proc = subprocess.run(cmd_base + [str(html_path)], capture_output=True, text=True, check=False)
@@ -889,6 +895,81 @@ def self_test() -> None:
             if orig_lint_env is not None:
                 os.environ["CLEAR_GUIDE_LINT"] = orig_lint_env
 
+    # 12. --spine reaches Lexis only when its --help advertises it (legacy compatible)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        html_path = tmp / "lesson.html"
+        html_path.write_text(good_html, encoding="utf-8")
+        spine_path = tmp / "spine.json"
+        spine_path.write_text(json.dumps(good_spine), encoding="utf-8")
+
+        def write_linter(name: str, help_text: str, code: int = 0, output: str = "") -> tuple[Path, Path]:
+            script = tmp / f"{name}.py"
+            argv_file = tmp / f"{name}.argv.json"
+            script.write_text(
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                f"HELP = {help_text!r}\n"
+                "if '--help' in sys.argv:\n"
+                "    print(HELP)\n"
+                "    raise SystemExit(0)\n"
+                f"Path({str(argv_file)!r}).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+                f"print({output!r})\n"
+                f"raise SystemExit({code})\n",
+                encoding="utf-8",
+            )
+            return script, argv_file
+
+        modern, modern_argv = write_linter(
+            "modern-lexis",
+            "options: --register auto --spine PATH --pedantic",
+            output="note [guide] advisory notice",
+        )
+        errs, notes = run_peer_lint(
+            html_path, [("guide", "Warm explanation.")], explicit_lint=modern, pedantic=True, spine=spine_path
+        )
+        assert errs == [], errs
+        assert any("advisory notice" in n for n in notes), notes
+        argv = json.loads(modern_argv.read_text(encoding="utf-8"))
+        assert "--pedantic" in argv and str(html_path) in argv, argv
+        assert argv[argv.index("--spine") + 1] == str(spine_path), argv
+
+        older_lexis, older_argv = write_linter("older-lexis", "options: --register auto --pedantic")
+        errs, _ = run_peer_lint(html_path, [], explicit_lint=older_lexis, spine=spine_path)
+        assert errs == [], errs
+        argv = json.loads(older_argv.read_text(encoding="utf-8"))
+        assert "--spine" not in argv and str(html_path) in argv, argv
+
+        legacy, legacy_argv = write_linter("legacy", "usage: lint_style.py paths")
+        errs, _ = run_peer_lint(
+            html_path, [("spec", "Cache size is 16 items.")], explicit_lint=legacy, spine=spine_path
+        )
+        assert errs == [], errs
+        argv = json.loads(legacy_argv.read_text(encoding="utf-8"))
+        assert "--spine" not in argv and str(html_path) not in argv, argv
+        assert Path(argv[-1]).name == "extracted-prose.md", argv
+
+        failing, _ = write_linter("failing", "options: --register --spine PATH", code=1, output="ERROR: hard failure")
+        errs, _ = run_peer_lint(html_path, [], explicit_lint=failing, pedantic=True, spine=spine_path)
+        assert len(errs) == 1 and "exit 1" in errs[0], errs
+
+        cli_html = tmp / "cli.html"
+        cli_html.write_text(
+            '<!doctype html><html lang="en"><body><main><p data-register="guide">'
+            + " ".join(["Binary search halves a sorted row cleanly each step."] * 22)
+            + "</p></main></body></html>",
+            encoding="utf-8",
+        )
+        cli_spine = tmp / "cli-spine.json"
+        cli_spine.write_text(json.dumps({"version": 1, "claims": []}), encoding="utf-8")
+        cli_proc = subprocess.run(
+            [sys.executable, str(Path(__file__)), str(cli_html), "--spine", str(cli_spine), "--lint-style", str(modern)],
+            capture_output=True, text=True, check=False,
+        )
+        assert cli_proc.returncode == 0, cli_proc.stdout + cli_proc.stderr
+        argv = json.loads(modern_argv.read_text(encoding="utf-8"))
+        assert argv[argv.index("--spine") + 1] == str(cli_spine), argv
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -928,7 +1009,9 @@ def main() -> int:
         args.extract_prose.parent.mkdir(parents=True, exist_ok=True)
         args.extract_prose.write_text(emit_prose_markdown(registers, fence_v2=True), encoding="utf-8")
 
-    lint_errs, lint_notes = run_peer_lint(args.html, registers, explicit_lint=args.lint_style, pedantic=args.pedantic)
+    lint_errs, lint_notes = run_peer_lint(
+        args.html, registers, explicit_lint=args.lint_style, pedantic=args.pedantic, spine=args.spine
+    )
     errors.extend(lint_errs)
 
     for note in lint_notes:
